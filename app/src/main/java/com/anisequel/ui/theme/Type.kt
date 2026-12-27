@@ -94,6 +94,36 @@ private const val HERO_TITLE_LEADING = 30f / 22f
 private const val HERO_TITLE_TRACKING = -0.4f / 22f
 
 /**
+ * Expressive display emphasis for the one hero number or greeting on a screen.
+ *
+ * Material 3 Expressive gives hero moments a heavier weight and tighter tracking
+ * without changing the scale's own leading. Both numbers stay ratios of the
+ * style's font size, so they survive Settings > Type & reading exactly like
+ * [asHeroTitle]; a literal `.copy(letterSpacing = (-0.5).sp)` would freeze the
+ * tracking at 100% while the glyphs grew.
+ */
+internal fun TextStyle.asExpressiveDisplay(): TextStyle = copy(
+    fontWeight = FontWeight.ExtraBold,
+    letterSpacing = fontSize * HERO_DISPLAY_TRACKING
+)
+
+/**
+ * The heading-weight counterpart to [asExpressiveDisplay] for a card's hero
+ * title (the Wrap-Up archetype, the empty-state title). Same scale and leading;
+ * only the weight and tracking move, so the dense cards around it stay quiet.
+ */
+internal fun TextStyle.asExpressiveEmphasis(): TextStyle = copy(
+    fontWeight = FontWeight.ExtraBold,
+    letterSpacing = fontSize * HERO_EMPHASIS_TRACKING
+)
+
+/** `displayMedium`'s -0.5sp tracking as a share of its 42sp font size. */
+private const val HERO_DISPLAY_TRACKING = -0.5f / 42f
+
+/** `headlineMedium`'s -0.3sp tracking as a share of its 26sp font size. */
+private const val HERO_EMPHASIS_TRACKING = -0.3f / 26f
+
+/**
  * The Compose family for one of the platform's five generic faces.
  *
  * Kept out of [SystemFont] itself because that enum lives in `data/repository`,

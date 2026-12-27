@@ -131,6 +131,11 @@ class PosterStudioLayoutTest {
      * The progress bar used to be the item, so the preview below it moved 4dp when
      * the design landed and back when the artwork did - under the reader's eye, at
      * the moment the poster appeared.
+     *
+     * The reserved height is now 12dp rather than the old flat bar's 4dp: the wavy
+     * indicator has a 12dp minimum and a fixed 4dp slot squeezed and clipped its
+     * crests. Reserving the full wave height keeps both promises - the poster still
+     * does not move, and the wave is drawn whole.
      */
     @Test
     fun `the waiting bar holds its own line`() {
@@ -139,7 +144,7 @@ class PosterStudioLayoutTest {
             "the waiting bar is composed conditionally again, so the poster jumps " +
                 "when the design finishes loading",
             code.contains("private fun PosterLoadLine(") &&
-                code.contains("height(4.dp)") &&
+                code.contains("height(12.dp)") &&
                 // Unconditional, and always given the same slot: the state it reads
                 // moved into `PosterReadiness`, the line stayed where it was.
                 code.contains("PosterLoadLine(active = readiness.isPreparing)")

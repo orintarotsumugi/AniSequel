@@ -67,6 +67,15 @@ val LocalWatchOrderEnabled = compositionLocalOf { true }
 val LocalSetWatchOrderEnabled = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
 
 /**
+ * Whether Home opens with its rotating greeting above the shortcuts.
+ *
+ * Read by both the loaded Home page and its skeleton so turning the greeting
+ * off does not leave a greeting-shaped placeholder that collapses on the first
+ * answer. The switch in Interface > Nova Home is the only writer.
+ */
+val LocalShowHomeGreeting = staticCompositionLocalOf { true }
+
+/**
  * Whether Home draws its "Made for You" rail.
  *
  * The rail also carries a hide control in its own header, so this local is what

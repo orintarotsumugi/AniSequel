@@ -32,8 +32,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -52,10 +54,12 @@ import com.anisequel.domain.ui.HomeSequelStyle
 import com.anisequel.domain.ui.MadeForYouStyle
 import com.anisequel.domain.ui.NovaHomeSection
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
+import com.anisequel.ui.components.expressive.expressiveShape
+import com.anisequel.ui.components.expressive.rememberShapeMorphProgress
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
-import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * The order the new Home draws its four shelves in.
@@ -104,8 +108,28 @@ internal fun InterfaceNovaHomeSection(
     // shelf refusing to move. Off for the drag's length, on at the drop.
     SettingsScrollColumn(scrollEnabled = dragged == null) {
         SectionCard(
+            title = "Home greeting",
+            icon = AppVectorIcons.AnimeSparkle,
+            iconShape = expressiveShape(ExpressiveShapes.burst),
+            subtitle = "Show the rotating hello above your shortcuts when Home opens."
+        ) {
+            HomeGreetingPreview(enabled = settings.showHomeGreeting)
+            Spacer(modifier = Modifier.height(12.dp))
+            SwitchRow(
+                title = "Show greeting",
+                subtitle = "Off removes only the greeting block. Your shortcuts and " +
+                    "shelves keep their order and place.",
+                checked = settings.showHomeGreeting,
+                onCheckedChange = { show ->
+                    scope.launch { interfacePreferences.setShowHomeGreeting(show) }
+                },
+                modifier = Modifier.testTag("show_home_greeting_switch")
+            )
+        }
+        SectionCard(
             title = "Home shelves",
             icon = AppVectorIcons.Tune,
+            iconShape = expressiveShape(ExpressiveShapes.cookie),
             subtitle = "Drag a row by its handle. The preview shows the shelf you are moving."
         ) {
             Text(
@@ -131,6 +155,14 @@ internal fun InterfaceNovaHomeSection(
                     // detector) travels with the row it belongs to.
                     key(section.storageValue) {
                     val isDragging = dragged == section
+                    // The row outline morphs instead of snapping while it is
+                    // lifted, using the Material 3 Expressive shape helper. The
+                    // progress is read only inside graphicsLayer so the spring
+                    // updates the layer rather than recomposing the row.
+                    val rowShape = rememberShapeMorphProgress(
+                        active = isDragging,
+                        label = "nova_shelf_row_shape_${section.storageValue}"
+                    )
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -139,6 +171,12 @@ internal fun InterfaceNovaHomeSection(
                             .heightIn(min = SectionRowHeight - 8.dp)
                             .zIndex(if (isDragging) 1f else 0f)
                             .graphicsLayer {
+                                shape = ExpressiveShapes.morph(
+                                    from = ExpressiveShapes.largeIncreased,
+                                    to = ExpressiveShapes.extraLarge,
+                                    progress = rowShape.value
+                                )
+                                clip = true
                                 translationY = if (isDragging) dragOffset else 0f
                                 // A lifted row reads as lifted: a breath of scale
                                 // under the finger, in the draw phase, so the
@@ -146,8 +184,7 @@ internal fun InterfaceNovaHomeSection(
                                 val lift = if (isDragging) 1.03f else 1f
                                 scaleX = lift
                                 scaleY = lift
-                            }
-                            .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner)),
+                            },
                         color = if (isDragging) {
                             MaterialTheme.colorScheme.secondaryContainer
                         } else {
@@ -158,7 +195,7 @@ internal fun InterfaceNovaHomeSection(
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
                                 .testTag("nova_home_section_${section.storageValue}"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -256,6 +293,7 @@ internal fun InterfaceNovaHomeSection(
         SectionCard(
             title = "Made for You style",
             icon = AppVectorIcons.ViewGrid,
+            iconShape = expressiveShape(ExpressiveShapes.flower),
             subtitle = settings.madeForYouStyle.blurb
         ) {
             MadeForYouStylePreview(style = settings.madeForYouStyle, entries = previewEntries)
@@ -298,14 +336,90 @@ internal fun InterfaceNovaHomeSection(
 private val SectionRowHeight = 84.dp
 
 /**
+ * A small drawing of the Home greeting, dimmed when the switch is off.
+ *
+ * The tile is a fixed-square decorative Material shape, the one place a
+ * `RoundedPolygon` may be used: the box is 40dp by 40dp so `toShape()` maps a
+ * square onto a square instead of stretching it. The text stays on the settled
+ * wording rather than cycling through the greeting pool, so the preview cannot
+ * animate while the reader is reading the switch beside it.
+ */
+@Composable
+private fun HomeGreetingPreview(enabled: Boolean) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            // One step below the enclosing SectionCard's extraLarge corners.
+            .clip(ExpressiveShapes.largeIncreased)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(expressiveShape(ExpressiveShapes.cookie))
+                .background(MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = AppVectorIcons.AnimeSparkle,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .alpha(if (enabled) 1f else 0.45f)
+        ) {
+            Text(
+                text = if (enabled) "Good to see you" else "Greeting hidden",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = if (enabled) {
+                    "ready for another episode?"
+                } else {
+                    "Home starts with your shortcuts."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/**
+ * The Material 3 Expressive silhouette each shelf thumb is masked into.
+ *
+ * One fixed shape per shelf, in the same family the Settings icon tiles use, so
+ * the four rows read as siblings without repeating a silhouette twice. The
+ * caller always draws this on a square tile: `RoundedPolygon` is authored on a
+ * square perimeter and would stretch into an oval on a wide, short box.
+ */
+@Composable
+private fun shelfPreviewShape(section: NovaHomeSection): Shape = when (section) {
+    NovaHomeSection.CONTINUE_WATCHING -> expressiveShape(ExpressiveShapes.cookie)
+    NovaHomeSection.ARRIVING -> expressiveShape(ExpressiveShapes.burst)
+    NovaHomeSection.MISSED_SEQUELS -> expressiveShape(ExpressiveShapes.diamond)
+    NovaHomeSection.RECOMMENDATIONS -> expressiveShape(ExpressiveShapes.flower)
+}
+
+/**
  * A schematic of the real shelf, in the shape that shelf is currently set to.
  *
  * Not a live preview (that would buy four network-backed composables on a
  * settings page), but no longer style-blind bars either: the Missed Sequels thumb
  * follows [HomeSequelStyle] and the Recommendations thumb follows
- * [MadeForYouStyle], drawn from the reader's own covers at the size a 72dp
- * ordering thumb allows. A thumb that ignored both settings showed the same
- * picture whatever the reader had chosen one page over.
+ * [MadeForYouStyle], drawn from the reader's own covers at the size a 60dp
+ * expressive square thumb allows. The square is clipped to the shelf's Material
+ * shape, so the decorative silhouette never stretches. A thumb that ignored both
+ * settings showed the same picture whatever the reader had chosen one page over.
  */
 @Composable
 private fun NovaSectionPreview(
@@ -316,11 +430,13 @@ private fun NovaSectionPreview(
 ) {
     Box(
         modifier = Modifier
-            .width(72.dp)
-            .height(54.dp)
-            .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
+            // 60dp plus the row's 8dp vertical padding on each side keeps the row
+            // at its 76dp measured height, so the 84dp drag step still lands on
+            // the next row instead of drifting under the finger.
+            .size(60.dp)
+            .clip(shelfPreviewShape(section))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(6.dp)
+            .padding(8.dp)
     ) {
         when (section) {
             NovaHomeSection.CONTINUE_WATCHING -> Row(

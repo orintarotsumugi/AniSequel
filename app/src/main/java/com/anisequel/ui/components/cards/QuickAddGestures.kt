@@ -2,8 +2,6 @@ package com.anisequel.ui.components.cards
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.Modifier
@@ -100,9 +98,8 @@ internal fun Modifier.quickAddGestures(
                                 holdProgress.snapTo(0f)
                                 holdProgress.animateTo(
                                     targetValue = 1f,
-                                    animationSpec = tween(
-                                        durationMillis = holdDurationMs.toInt(),
-                                        easing = LinearEasing
+                                    animationSpec = ExpressiveMotion.holdFill(
+                                        durationMillis = holdDurationMs.toInt()
                                     )
                                 )
                                 // Hold reached 100% -> Trigger watching!

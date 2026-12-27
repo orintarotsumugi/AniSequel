@@ -2,7 +2,7 @@
 
 How AniSequel uses Material 3 Expressive shapes, motion, and type, and how to add
 to the system without creating a second scale. **Local sources audited:
-2026-12-26.** The companion [MATERIAL3_SHAPES.md](MATERIAL3_SHAPES.md) holds the
+2026-12-27.** The companion [MATERIAL3_SHAPES.md](MATERIAL3_SHAPES.md) holds the
 deeper shape history, official references, exceptions, and shape-only checklist.
 
 The local reference checkout `reference/AniSync` (inspected at `b6b84fdd`) was
@@ -17,9 +17,11 @@ unless this guide says they were adopted.
 | --- | --- |
 | `ui/components/expressive/ExpressiveShapes.kt` | Shape tokens, corner scale, decorative `RoundedPolygon` tokens, morph helpers |
 | `ui/theme/ExpressiveTheme.kt` | The eight `Shapes` slots available in material3 1.5.0 |
-| `ui/components/expressive/ExpressiveMotion.kt` | Named spring/fade/color/offset/size tokens and the live `speed` state |
+| `ui/components/expressive/ExpressiveMotion.kt` | Named spring/fade/color/offset/size tokens, `MotionEmphasis` / `HeroMotionScope`, and the live `speed` state |
+| `ui/components/expressive/ExpressiveIndicators.kt` | Gated `ExpressiveLoadingIndicator` / contained loader and `WavyIndeterminateProgressBar` |
 | `ui/components/expressive/PressModifiers.kt` | `Modifier.bouncyPress` and `Modifier.expressiveHoldGesture` |
-| `ui/theme/Theme.kt` | `MaterialExpressiveTheme` wiring, `MotionStyle` to `MotionScheme` mapping, `InstantMotionScheme` |
+| `ui/theme/Theme.kt` | `MaterialExpressiveTheme` wiring and the canvas/color scheme hosts |
+| `ui/theme/MotionScheme.kt` | Per-`MotionStyle` `StyleMotionScheme` implementing all six `MotionScheme` slots |
 | `data/repository/AppearanceOptions.kt` | `MotionStyle` enum, storage values, default `CHILL` |
 | `ui/theme/Type.kt` | The single 15-role Material 3 type scale, scaled by the reader's type setting |
 | `app/src/test/java/com/anisequel/ExpressiveShapesTest.kt` | Shape scale values, capsule geometry, morph endpoints, theme slots |
@@ -33,11 +35,15 @@ unless this guide says they were adopted.
 | A fixed corner radius in a `Canvas`, per-corner shape, or non-`Shape` API | `RoundedCornerShape(ExpressiveShapes.LargeCorner)`, or the `*Corner` `Dp` token |
 | A capsule that can grow with its label or font scale | `ExpressiveShapes.full` (existing `pill` / `pillSoft` call sites remain valid) |
 | A control that changes outline between two rounded shapes | `ExpressiveShapes.morph` + `rememberShapeMorphProgress` |
+| A hero arrival that should feel louder than its quiet neighbours | `HeroMotionScope` + `rememberHeroArrivalScale` |
 | Decorative artwork on a fixed square (icon tile, orb) | A decorative token from `ExpressiveShapes` + `expressiveShape(...)` |
 | A decorative polygon that morphs every frame | `Morph` + `Morph.writeSilhouette(...)` inside `drawBehind` |
 | An app-driven spring, fade, color, slide, size, count, or press | A named `ExpressiveMotion` token |
-| A Material component's built-in animation | Let `MaterialExpressiveTheme` supply its `motionScheme` |
-| Typography | `MaterialTheme.typography.*`; never hardcode a call-site `fontSize` |
+| A Material component's built-in animation | Let `MaterialExpressiveTheme` supply its per-style `motionScheme` |
+| A progress/loading state | `WavyIndeterminateProgressBar` / `WavyProgressBar`, or the gated `ExpressiveLoadingIndicator` |
+| An action with a primary job and a secondary detail | Material `SplitButtonLayout` (see Update actions) |
+| A pill/segment toggle | Material `ToggleButton` |
+| Typography | `MaterialTheme.typography.*`; never hardcode a call-site `fontSize`; use `asExpressiveDisplay` / `asExpressiveEmphasis` for hero emphasis |
 
 ## 3. Theme wiring
 
@@ -45,8 +51,9 @@ unless this guide says they were adopted.
 the private `ExpressiveThemeHost`, which invokes `MaterialExpressiveTheme`:
 
 - `colorScheme = animatedColorScheme`
-- `motionScheme = MotionScheme.standard()`, `MotionScheme.expressive()`, or the
-  app's `InstantMotionScheme` (all six specs return `snap()`)
+- `motionScheme = motionSchemeFor(motionStyle)` — `StyleMotionScheme` in
+  `ui/theme/MotionScheme.kt`, with its own spatial and effects springs per
+  `MotionStyle` (see §6.1); `INSTANT` returns `snap()` for all six slots
 - `shapes = com.anisequel.ui.theme.ExpressiveShapes`
 - `typography = anisequelTypography(fontScale, family)`
 
@@ -133,6 +140,8 @@ tokens. Each has a real fixed-square call site in the app.
 | Token | Material preset | Meaning / current call site |
 | --- | --- | --- |
 | `orb` | `Cookie9Sided` | `ExpressiveEmptyOrb`; also morphs to `SoftBurst` |
+| `softBurst` | `SoftBurst` | Wrap-Up icon cycles and expressive loading artwork |
+| `clover` | `Clover8Leaf` | Wrap-Up icon cycles |
 | `cookie` | `Cookie4Sided` | Settings and Wrap-Up fixed-square icon tiles |
 | `burst` | `Burst` | Settings / motion icon tiles |
 | `diamond` | `Diamond` | Settings type/icon tiles |
@@ -210,8 +219,9 @@ Do not animate a corner radius with `animateDpAsState`: a `dp` lerp reaches a
 capsule at only one fixed height and leaves a stale radius when the control
 resizes. Existing morph call sites include chips (`medium -> full`), segmented
 controls (outside `medium/large`, inside `extraSmall/small`), buttons
-(`medium -> full`), the hold-to-plan button (`small -> full`), and the
-theme-song card (`medium -> large`).
+(`medium -> full`), the hold-to-plan button (`small -> full`), the
+theme-song card (`medium -> large`), and the unread pill
+(`extraSmall -> full`).
 
 ### 5.2 Decorative polygon morphs
 
@@ -243,14 +253,14 @@ dimension, and can leave a margin for a halo.
 Settings picker order. `DEFAULT` is `CHILL`. Legacy storage values
 `"expressive"` and `"standard"` map to `CHILL` and `SMOOTH`.
 
-| Style | Material `motionScheme` | App token physics |
+| Style | Material `motionScheme` (`StyleMotionScheme`) | App token physics |
 | --- | --- | --- |
-| `INSTANT` | `InstantMotionScheme` (all specs `snap()`) | Every app token returns `snap()`; indefinite loops are suppressed where they are decorative |
-| `SMOOTH` | `MotionScheme.standard()` | `NoBouncy`, `StiffnessMedium` |
-| `SNAPPY` | `MotionScheme.standard()` | `NoBouncy`, `StiffnessHigh` |
-| `CHILL` (default) | `MotionScheme.expressive()` | Spatial tokens use their expressive damping/stiffness; effects/color use `NoBouncy` with the token's stiffness |
-| `FLOATY` | `MotionScheme.expressive()` | Spatial: `LowBouncy` / `StiffnessLow`; effects/color: `NoBouncy` / `StiffnessLow` |
-| `DREAMY` | `MotionScheme.expressive()` | Spatial: `LowBouncy` / `StiffnessVeryLow`; effects/color: `NoBouncy` / `StiffnessVeryLow` |
+| `INSTANT` | All six specs return `snap()` | Every app token returns `snap()`; indefinite loops are suppressed where they are decorative |
+| `SMOOTH` | Spatial `NoBouncy`, `StiffnessMedium` (slow `MediumLow`); effects `NoBouncy`, `StiffnessMedium` | `NoBouncy`, `StiffnessMedium` |
+| `SNAPPY` | Spatial `NoBouncy`, `StiffnessHigh` (slow `Medium`); effects `NoBouncy`, `StiffnessHigh` | `NoBouncy`, `StiffnessHigh` |
+| `CHILL` (default) | Spatial `MediumBouncy`, `StiffnessMedium` (slow `MediumLow`); effects `NoBouncy`, fast `Medium` / default `MediumLow` / slow `Low` | Spatial tokens use their expressive damping/stiffness; effects/color use `NoBouncy` with the token's stiffness |
+| `FLOATY` | Spatial `LowBouncy`, `StiffnessLow`; effects `NoBouncy`, `StiffnessLow` | Spatial: `LowBouncy` / `StiffnessLow`; effects/color: `NoBouncy` / `StiffnessLow` |
+| `DREAMY` | Spatial `LowBouncy`, `StiffnessVeryLow`; effects `NoBouncy`, `StiffnessVeryLow` | Spatial: `LowBouncy` / `StiffnessVeryLow`; effects/color: `NoBouncy` / `StiffnessVeryLow` |
 
 `PressSpatialIn` is the one `noOvershoot` exception: on `FLOATY`/`DREAMY` it
 keeps the softer stiffness but uses `NoBouncy`, so going down cannot dip below
@@ -266,6 +276,13 @@ Use the right layer:
 - If you need a scheme spec directly in a composable, read
   `MaterialTheme.motionScheme` and `remember` it. Do not inline a literal
   `spring(...)` at a call site.
+- **Local emphasis.** Dense screens keep the quiet standard tokens; a hero
+  surface (the Nova greeting, the Wrap-Up headline card) opts into
+  `HeroMotionScope { ... }`, which provides `MotionEmphasis.Hero` through
+  `LocalMotionEmphasis`. Inside it, `expressiveSpatialSpec()` returns
+  `HeroSpatial` and effects tokens resolve to `HeroEffects`.
+  `rememberHeroArrivalScale(key)` is the reusable arrival scale for a hero
+  element, keyed so it replays only when its content actually changes.
 
 ### 6.2 Token reference
 
@@ -298,6 +315,12 @@ value type the token is for; pick by the type the API requires, not by a cast.
 | `FastSpatialDp` | `FiniteAnimationSpec<Dp>` | Dp radius/elevation where overshoot is acceptable |
 | `SettleSpatialDp` | `FiniteAnimationSpec<Dp>` | Dp with a hard lower bound (for example blur radius that must not go negative) |
 | `OrbMorph` | `InfiniteRepeatableSpec<Float>` | Empty-state orb breathing cycle: 650ms rest + 2650ms travel, reverse repeat |
+| `HeroSpatial` | `FiniteAnimationSpec<Float>` | Louder spatial spring used under `HeroMotionScope` |
+| `HeroEffects` | `FiniteAnimationSpec<Float>` | Non-overshooting hero effect spec |
+| `RefreshMorphSpatial` | `FiniteAnimationSpec<Float>` | Pull-to-refresh shape-morph spring (damping 0.6, stiffness 200, visibility threshold 0.1) |
+| `holdFill(durationMillis)` | `FiniteAnimationSpec<Float>` | Hold-to-plan / gesture fill progress, linear and duration-keyed |
+| `waveTurn(durationMillis)` | `FiniteAnimationSpec<Float>` | Wavy track/slider travelling phase, linear and duration-keyed |
+| `linearLoop(durationMillis)` | `DurationBasedAnimationSpec<Float>` | Constant-speed periodic sweep (shimmer, drift, wavy rings/progress, refresh clocks) |
 
 ### 6.3 Usage rules and examples
 
@@ -390,6 +413,10 @@ Helpers for derived style live beside the scale:
 - `TextStyle.asHeroTitle()` derives hero leading/tracking as ratios of
   `headlineSmall`'s own font size (30/22 leading, -0.4/22 tracking), so the
   lockup is identical at 100% and survives the type setting.
+- `TextStyle.asExpressiveDisplay()` and `TextStyle.asExpressiveEmphasis()`
+  derive the heavier display/emphasis treatment for hero moments (Nova greeting,
+  Wrap-Up headline and fact tiles) from the base style, never a call-site
+  `fontSize`.
 - A custom imported font wins while it resolves; the chosen system face is the
   fallback. The resolved family is passed into the one typography builder.
 
@@ -404,6 +431,16 @@ Helpers for derived style live beside the scale:
   Both come from the same numbers in `ExpressiveShapes.kt`.
 - **Morph, don't snap, selection outlines.** Route new controls through
   `morph` + `rememberShapeMorphProgress`.
+- **Prefer Material's expressive controls for the matching job.** The update
+  card uses `SplitButtonLayout` for Download plus Release notes; the activity
+  calendar range switch uses `ToggleButton`. Do not hand-roll a split action or
+  segmented toggle beside them.
+- **Progress is wavy or gated morphing.** Indeterminate progress and loaders use
+  `WavyIndeterminateProgressBar`/`ExpressiveLoadingIndicator`; determinate
+  bars use `WavyProgressBar`. Classic `LinearProgressIndicator` /
+  `CircularProgressIndicator` are retired in UI code.
+- **Hero emphasis stays local.** Wrap only the hero surface in
+  `HeroMotionScope`; do not raise the default tokens or wrap a whole screen.
 - **Decorative polygon tiles stay fixed-square.** The existing icon tiles are
   34dp or 40dp squares; the empty orb is a fixed 80dp square.
 - **Do not "clean up" documented exceptions.** User-configurable card radius,
@@ -438,15 +475,15 @@ name or value into AniSequel without checking the table below.
 MaterialShapes presets used in the reference are `Cookie9Sided`,
 `Cookie12Sided`, `Sunny`, `Flower`, `SoftBurst`, `Clover8Leaf`,
 `Clover4Leaf`, `Ghostish`, and `Circle`. AniSequel's token object deliberately
-exposes only the six decorative presets with real fixed-square call sites
-(`orb`, `cookie`, `burst`, `diamond`, `gem`, `flower`); its pull-to-refresh
-renderer uses additional presets internally.
+exposes only the eight decorative presets with real fixed-square call sites
+(`orb`, `softBurst`, `clover`, `cookie`, `burst`, `diamond`, `gem`,
+`flower`); its pull-to-refresh renderer uses additional presets internally.
 
 ### 9.2 Motion and typography inventory
 
 | Reference area | Reference implementation | AniSequel equivalent / difference |
 | --- | --- | --- |
-| Motion style | Two-value `MotionStyle` (`EXPRESSIVE`, `STANDARD`), default `EXPRESSIVE`, mapped with `toMotionScheme()` | Six-value `MotionStyle` (Instant, Smooth, Snappy, Chill default, Floaty, Dreamy) mapped in `Theme.kt` |
+| Motion style | Two-value `MotionStyle` (`EXPRESSIVE`, `STANDARD`), default `EXPRESSIVE`, mapped with `toMotionScheme()` | Six-value `MotionStyle` (Instant, Smooth, Snappy, Chill default, Floaty, Dreamy) each mapped to its own `MotionScheme` in `MotionScheme.kt` |
 | Motion scheme access | `AppMotion` memoized `MaterialTheme.motionScheme` wrappers: `rememberSlowSpatialSpec` (`Rect`), `rememberOffsetSpatialSpec` (`IntOffset`), `rememberSizeSpatialSpec` (`IntSize`), float spatial default/fast/slow, effects default/fast/slow, color default/fast; `settlingAt(threshold)` restores a visibility threshold on theme springs | `ExpressiveMotion` typed tokens cover app-driven motion and already encode thresholds/types; `MaterialExpressiveTheme` supplies the scheme to Material components. No separate `AppMotion` layer |
 | Motion constants | `MotionConstants`: `STAGGER_DELAY_MS = 40`, `PRESSED_SCALE = 0.95f`, `SHIMMER_DURATION_MS = 1200`, `AMBIENT_CYCLE_MS = 12000` | AniSequel's press defaults are `0.94f` for `bouncyPress` and `0.96f` for hold gestures; ambient loops live with their components and must respect `INSTANT` |
 | Transition helpers | `FadeThrough` (fade + scale `0.92f`), `fastFadeThroughTransition`, `StaggeredAnimatedVisibility` with `StaggerDirection` | Not ported; AniSequel's route and list transitions use `ExpressiveMotion` tokens directly |

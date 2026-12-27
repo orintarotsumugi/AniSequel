@@ -96,6 +96,15 @@ class InterfacePreferences(private val context: Context) {
          */
         val WATCH_ORDER_ENABLED = booleanPreferencesKey("watch_order_enabled")
         val SHOW_RECOMMENDATION_RAIL = booleanPreferencesKey("show_recommendation_rail")
+        /**
+         * Whether Home opens with its rotating greeting above the shortcuts.
+         *
+         * Its own key rather than a field on another switch: the greeting is the
+         * first thing Home draws on every resume, and a reader who wants a
+         * shorter page that starts at their lists should not have to hide a shelf
+         * or a rail to get it. Absent means on, so an upgrade changes nothing.
+         */
+        val SHOW_HOME_GREETING = booleanPreferencesKey("show_home_greeting")
         val MADE_FOR_YOU_STYLE = stringPreferencesKey("made_for_you_style")
         val HOME_SEQUEL_STYLE = stringPreferencesKey("home_sequel_style")
         val NOVA_HOME_SECTION_ORDER = stringPreferencesKey("nova_home_section_order")
@@ -200,6 +209,14 @@ class InterfacePreferences(private val context: Context) {
          * writes this key; Interface > Nova Home sections is the way back.
          */
         val showRecommendationRail: Boolean = true,
+        /**
+         * Whether the new Home draws its rotating greeting above the shortcuts.
+         *
+         * On by default because every install before this key had the greeting,
+         * and turning it off only removes the greeting block - the shortcuts and
+         * every shelf below stay exactly where they were.
+         */
+        val showHomeGreeting: Boolean = true,
         /** How Home's recommendation rail draws each pick; see [MadeForYouStyle]. */
         val madeForYouStyle: MadeForYouStyle = MadeForYouStyle.DEFAULT,
         /**
@@ -337,6 +354,7 @@ class InterfacePreferences(private val context: Context) {
                 showContinueRail = preferences[Keys.SHOW_CONTINUE_RAIL] ?: true,
                 watchOrderEnabled = preferences[Keys.WATCH_ORDER_ENABLED] ?: true,
                 showRecommendationRail = preferences[Keys.SHOW_RECOMMENDATION_RAIL] ?: true,
+                showHomeGreeting = preferences[Keys.SHOW_HOME_GREETING] ?: true,
                 madeForYouStyle = MadeForYouStyle.fromStorage(
                     preferences[Keys.MADE_FOR_YOU_STYLE]
                 ),
@@ -463,6 +481,19 @@ class InterfacePreferences(private val context: Context) {
     suspend fun setShowRecommendationRail(show: Boolean) {
         context.interfaceDataStore.edit { preferences ->
             preferences[Keys.SHOW_RECOMMENDATION_RAIL] = show
+        }
+    }
+
+    /**
+     * Shows or hides the rotating greeting at the top of Home.
+     *
+     * Only the greeting block is removed: the shortcuts keep their place and no
+     * shelf order is rewritten, so turning the greeting back on restores the page
+     * exactly as it was.
+     */
+    suspend fun setShowHomeGreeting(show: Boolean) {
+        context.interfaceDataStore.edit { preferences ->
+            preferences[Keys.SHOW_HOME_GREETING] = show
         }
     }
 
@@ -632,7 +663,7 @@ class InterfacePreferences(private val context: Context) {
     }
 
     /**
-     * Back to the shipped progress bar, density, rail, card style, poster source and bar position.
+     * Back to the shipped progress bar, density, rail, Home greeting, card style, poster source and bar position.
      *
      * The progress bar style is cleared here because it describes how the title
      * page draws, and leaving it behind made a reset restore everything except the
@@ -644,6 +675,7 @@ class InterfacePreferences(private val context: Context) {
             preferences.remove(Keys.PROGRESS_BAR_STYLE)
             preferences.remove(Keys.LIBRARY_VIEW)
             preferences.remove(Keys.SHOW_CONTINUE_RAIL)
+            preferences.remove(Keys.SHOW_HOME_GREETING)
             preferences.remove(Keys.HOME_SEQUEL_STYLE)
             preferences.remove(Keys.MAIN_BAR_LIFT)
             preferences.remove(Keys.CARD_TITLE_SCALE)

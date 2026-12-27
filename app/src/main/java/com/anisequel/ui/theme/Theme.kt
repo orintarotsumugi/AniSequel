@@ -3,9 +3,6 @@ package com.anisequel.ui.theme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.MotionScheme
-import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.snap
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -825,28 +822,6 @@ private fun rememberResolvedColorScheme(
     }
 }
 
-/**
- * Implementing `MotionScheme` is the documented route
- * (m3.material.io/styles/motion) for making every built-in M3 component
- * switch to a caller-supplied curve. This one is a no-op curve: every
- * animation it hands out is `snap()`, so Material components resolve the
- * transition instantly. It has the same cardinality as the standard scheme,
- * just with the duration set to zero.
- *
- * The app's own springs and fades do not go through MaterialExpressiveTheme;
- * they read [com.anisequel.ui.components.expressive.ExpressiveMotion.speed],
- * which the same preference drives.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private object InstantMotionScheme : MotionScheme {
-    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = snap()
-    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = snap()
-    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = snap()
-    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = snap()
-    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = snap()
-    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = snap()
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ExpressiveThemeHost(
@@ -855,15 +830,13 @@ private fun ExpressiveThemeHost(
     typography: androidx.compose.material3.Typography,
     content: @Composable () -> Unit
 ) {
+    // Recomputed per style rather than remembered: the six specs are tiny value
+    // objects and rebuilding on recomposition is cheaper than holding a stale
+    // scheme if the style changes while the host stays composed.
+    val motionScheme = motionSchemeFor(motionStyle)
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
-        motionScheme = when (motionStyle) {
-            com.anisequel.data.repository.MotionStyle.INSTANT -> InstantMotionScheme
-            com.anisequel.data.repository.MotionStyle.SMOOTH -> MotionScheme.standard()
-            com.anisequel.data.repository.MotionStyle.SNAPPY -> MotionScheme.standard()
-            com.anisequel.data.repository.MotionStyle.CHILL -> MotionScheme.expressive()
-            com.anisequel.data.repository.MotionStyle.FLOATY, com.anisequel.data.repository.MotionStyle.DREAMY -> MotionScheme.expressive()
-        },
+        motionScheme = motionScheme,
         shapes = ExpressiveShapes,
         typography = typography,
         content = content

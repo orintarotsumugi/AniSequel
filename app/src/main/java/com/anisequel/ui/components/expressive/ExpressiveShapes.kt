@@ -84,6 +84,22 @@ object ExpressiveShapes {
     val flower: RoundedPolygon get() = MaterialShapes.Flower
 
     /**
+     * A softer burst than [burst]: the points are rounder and the silhouette
+     * reads as an alert badge rather than a star. Call site: the Wrap-Up
+     * milestone tiles, which cycle the decorative slots.
+     */
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    val softBurst: RoundedPolygon get() = MaterialShapes.SoftBurst
+
+    /**
+     * A four-leaf clover: the Material loading sequence's "clover" endpoint and
+     * the rounded-square relative of [flower]. Call site: the Wrap-Up trophy
+     * header tile after a completed milestone.
+     */
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    val clover: RoundedPolygon get() = MaterialShapes.Clover4Leaf
+
+    /**
      * A true capsule: straight sides, semicircular ends, at any size.
      *
      * This used to be `MaterialShapes.Pill` converted through

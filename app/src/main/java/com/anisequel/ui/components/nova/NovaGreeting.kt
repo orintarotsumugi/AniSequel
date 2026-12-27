@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -30,7 +31,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.anisequel.data.repository.MotionStyle
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.expressive.HeroMotionScope
+import com.anisequel.ui.components.expressive.rememberHeroArrivalScale
 import com.anisequel.ui.components.rememberIsResumed
+import com.anisequel.ui.theme.asExpressiveDisplay
 
 /**
  * Reading pace of the greeting's second line, independent of the display.
@@ -188,60 +192,66 @@ fun NovaGreeting(viewerName: String, modifier: Modifier = Modifier) {
         onPauseOrDispose { }
     }
     val greeting = greetings[greetingIndex]
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Crossfade(
-            targetState = greeting,
-            animationSpec = ExpressiveMotion.DefaultEffects,
-            label = "nova_greeting"
-        ) { current ->
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    // The name is the one word on this screen that belongs to
-                    // the reader, so it is the one word in the accent colour
-                    // rather than another run of body text.
-                    text = buildAnnotatedString {
-                        // A name is the part of the greeting that belongs to the
-                        // reader; when the viewer query has not answered yet there
-                        // is no name, and "Hey, " with a dangling comma reads as a
-                        // broken string rather than as a greeting.
-                        append(current.first)
-                        if (viewerName.isNotBlank()) {
-                            append(", ")
-                            withStyle(
-                                SpanStyle(
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            ) { append(viewerName) }
-                        }
-                    },
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                TypewriterLine(
-                    text = current.second,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Find your favourite anime or manga, manhwa or whatever you like!",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(0.92f)
-                )
+    HeroMotionScope {
+        val arrival = rememberHeroArrivalScale(greeting)
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .graphicsLayer {
+                    scaleX = arrival.value
+                    scaleY = arrival.value
+                },
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Crossfade(
+                targetState = greeting,
+                animationSpec = ExpressiveMotion.DefaultEffects,
+                label = "nova_greeting"
+            ) { current ->
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        // The name is the one word on this screen that belongs to
+                        // the reader, so it is the one word in the accent colour
+                        // rather than another run of body text.
+                        text = buildAnnotatedString {
+                            // A name is the part of the greeting that belongs to the
+                            // reader; when the viewer query has not answered yet there
+                            // is no name, and "Hey, " with a dangling comma reads as a
+                            // broken string rather than as a greeting.
+                            append(current.first)
+                            if (viewerName.isNotBlank()) {
+                                append(", ")
+                                withStyle(
+                                    SpanStyle(
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                ) { append(viewerName) }
+                            }
+                        },
+                        style = MaterialTheme.typography.headlineMedium.asExpressiveDisplay(),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    TypewriterLine(
+                        text = current.second,
+                        style = MaterialTheme.typography.headlineSmall.asExpressiveDisplay(),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Find your favourite anime or manga, manhwa or whatever you like!",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(0.92f)
+                    )
+                }
             }
         }
     }
@@ -307,7 +317,6 @@ private fun TypewriterLine(
     Text(
         text = text.take(shown) + if (typing) "▏" else "",
         style = style,
-        fontWeight = FontWeight.Bold,
         color = color,
         textAlign = TextAlign.Center,
         modifier = Modifier

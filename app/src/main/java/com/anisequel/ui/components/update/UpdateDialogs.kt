@@ -17,7 +17,6 @@ import com.anisequel.ui.components.icons.outlined.NewReleases
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Surface
@@ -39,6 +38,8 @@ import com.anisequel.data.update.formatRate
 import com.anisequel.data.update.parseReleaseNotes
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.ReleaseNotes
+import com.anisequel.ui.components.expressive.WavyIndeterminateProgressBar
+import com.anisequel.ui.components.expressive.WavyProgressBar
 
 /**
  * The startup prompt.
@@ -527,9 +528,9 @@ fun DownloadProgress(
 
     Column(modifier = modifier.fillMaxWidth().testTag("update_download_progress")) {
         if (progress == null) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            WavyIndeterminateProgressBar(modifier = Modifier.fillMaxWidth())
         } else {
-            LinearProgressIndicator(
+            WavyProgressBar(
                 progress = { progress },
                 modifier = Modifier.fillMaxWidth()
             )

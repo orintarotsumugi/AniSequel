@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -59,7 +58,7 @@ import com.anisequel.ui.components.ShimmerBox
 import com.anisequel.ui.components.rememberShimmerPhase
 import com.anisequel.ui.components.rememberFullHeightSheetState
 import com.anisequel.ui.components.expressive.ExpressiveMotion
-import com.anisequel.ui.components.expressive.ExpressiveShapes
+import com.anisequel.ui.components.expressive.WavyProgressBar
 import com.anisequel.ui.components.expressive.bouncyPress
 import java.util.Locale
 
@@ -420,12 +419,11 @@ internal fun NovaStatsCard(
                     // announced an episode total: an empty bar over "0 / 0" would
                     // be the quick editor's old lie in a different shape.
                     if (watchTimeFraction != null && estimatedTotalWatchTime != null) {
-                        LinearProgressIndicator(
+                        WavyProgressBar(
                             progress = { watchTimeFraction.coerceIn(0f, 1f) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(ExpressiveShapes.full),
+                                .height(6.dp),
                             color = MaterialTheme.colorScheme.tertiary,
                             trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.16f)
                         )

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +45,8 @@ import com.anisequel.domain.usecase.WrapUpMilestone
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
+import com.anisequel.ui.components.expressive.WavyProgressBar
+import com.anisequel.ui.theme.asExpressiveEmphasis
 import kotlin.math.min
 
 /** The persona card: one readable character derived from genres and habits. */
@@ -122,8 +123,7 @@ internal fun WrapUpArchetypeCard(
                         )
                         Text(
                             text = archetype.title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.headlineSmall.asExpressiveEmphasis(),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -203,8 +203,7 @@ internal fun WrapUpBestMonthCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = best.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge.asExpressiveEmphasis(),
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
@@ -311,12 +310,11 @@ internal fun WrapUpMilestonesCard(
                         )
                         if (!milestone.unlocked) {
                             Spacer(modifier = Modifier.height(4.dp))
-                            LinearProgressIndicator(
+                            WavyProgressBar(
                                 progress = { milestone.progress.coerceIn(0f, 1f) },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(4.dp)
-                                    .clip(ExpressiveShapes.pill),
+                                    .height(4.dp),
                                 color = accent,
                                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                             )
