@@ -242,10 +242,11 @@ class UpdatePromptDesignTest {
     }
 
     private fun findProjectRoot(): File {
-        var candidate = File(System.getProperty("user.dir") ?: ".").absoluteFile
+        var candidate: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (candidate != null) {
-            if (File(candidate, "gradle.properties").isFile) return candidate
-            candidate = candidate.parentFile
+            val dir = candidate
+            if (File(dir, "gradle.properties").isFile) return dir
+            candidate = dir.parentFile
         }
         error("could not locate project root")
     }
