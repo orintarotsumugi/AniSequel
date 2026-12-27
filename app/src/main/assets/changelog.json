@@ -1,6 +1,39 @@
 {
   "versions": [
     {
+      "version": "3.5.8",
+      "entries": [
+        {
+          "title": "New expressive update prompt and install guide",
+          "detail": "The update dialog now leads with a colour-coded hero showing the version and download size, draws each release note as a tone-matched card with its description, presents download progress as a tonal card with percentage and speed, and pairs the main action with a spring-loaded shape-morphing button beside an equal-weight Later button. The important-update screen uses the same hero and pinned action, and the install-permission guide now walks through numbered step cards before opening Settings."
+        },
+        {
+          "title": "Profile activity switcher spans the full bar",
+          "detail": "The Activity, Friends and Messages buttons on your own profile now share one full-width capsule matching the profile tabs above, with equal-width segments, radio-button accessibility labels and the same selection and press motion. Global stays optional and last, and turning that stream off no longer makes it jump back on later when the setting is re-enabled."
+        },
+        {
+          "title": "Choose the real home-screen app icon",
+          "detail": "App icon & logo now offers four built-in launcher icons: Classic, Ink, Paper and Blue. Selecting one switches the actual launcher entry through Android activity aliases the next time AniSequel goes to the background, so no second shortcut or widget is added. Some launchers take a moment or a restart to show the new icon. An arbitrary custom picture still cannot become the launcher icon on Android, so your own image remains the in-app logo and the pinned home-screen shortcut."
+        },
+        {
+          "title": "One logo across the app",
+          "detail": "The sign-in hero and the test notification now show the logo you chose instead of separate hard-coded logos. Your custom picture updates immediately inside the app and appears in the test notification, while the launcher icon follows the built-in choice above."
+        },
+        {
+          "title": "Settings controls share one Material 3 Expressive style",
+          "detail": "Buttons, dialog actions and choice chips throughout Settings now use the shared SettingsButton and SettingsChoiceChip components. The button grew loading and custom content colour support so saving actions and destructive text links use the same 48dp floor and shape morph as the rest of the app, and every Settings chip now has the same capsule shape, selection feedback and touch target."
+        },
+        {
+          "title": "Notification intervals wrap instead of scrolling",
+          "detail": "The alert interval picker on the Notifications page now lays its chips out in a wrapping flow, so every interval is visible at once instead of hiding past the right edge in a horizontal scroll."
+        },
+        {
+          "title": "Display controls live beside Display size",
+          "detail": "Full-screen mode moved from Device Manager to the Type & display page as its own Display section, keeping every screen-size choice together. App logo moved from Look & layout to the Device & app group, and settings search results now point to the new locations."
+        }
+      ]
+    },
+    {
       "version": "3.5.7",
       "entries": [
         {

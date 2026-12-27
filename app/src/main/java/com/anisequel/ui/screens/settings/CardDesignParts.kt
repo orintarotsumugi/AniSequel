@@ -26,7 +26,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -38,7 +37,6 @@ import com.anisequel.domain.ui.PosterOverlays
 import com.anisequel.domain.ui.PosterSource
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveShapes
-import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.navigation.MainTab
 import kotlin.math.roundToInt
 
@@ -354,14 +352,12 @@ internal fun CardPosterPart(
                 .testTag("poster_source_row")
         ) {
             PosterSource.entries.forEach { option ->
-                ExpressiveStateChip(
+                SettingsChoiceChip(
                     label = option.displayName,
                     selected = option == posterSource,
                     onClick = { onPosterSource(option) },
-                    minTouchTargetHeight = 48.dp,
-                    role = Role.RadioButton,
-                    onClickLabel = "Draw card posters from ${option.displayName}",
-                    modifier = Modifier.testTag("poster_source_${option.storageValue}")
+                    testTag = "poster_source_${option.storageValue}",
+                    onClickLabel = "Draw card posters from ${option.displayName}"
                 )
             }
         }

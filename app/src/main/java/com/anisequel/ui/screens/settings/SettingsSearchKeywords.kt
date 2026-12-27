@@ -20,9 +20,10 @@ internal val settingsPageKeywords = mapOf(
         "poster design shelf bar lift info page",
     SettingsPage.TYPE_AND_DISPLAY to "font text size reading accessibility scale " +
         "title scroll dpi density display size automatic manual ui zoom bigger " +
-        "smaller device panel presets exact",
-    SettingsPage.APP_LOGO to "logo icon picture photo image custom app icon " +
-        "home screen shortcut crop circle square avatar",
+        "smaller device panel presets exact full screen fullscreen immersive " +
+        "system bars hide status navigation edge to edge",
+    SettingsPage.APP_LOGO to "logo icon picture photo image custom app icon launcher " +
+        "classic ink paper blue home screen shortcut crop circle square avatar",
     SettingsPage.JOKES to "ani chan jokes pill humour humor top bottom edge " +
         "everywhere scope position placement",
     SettingsPage.SEASONAL to "snow petals leaves seasonal sky animation " +
@@ -33,8 +34,8 @@ internal val settingsPageKeywords = mapOf(
         "background periodic check interval schedule permission channel test " +
         "categories likes replies mentions messages follows airing media updates " +
         "submissions battery optimisation",
-    SettingsPage.DEVICE to "device phone performance cache lock full screen " +
-        "frame rate diagnostics dpi",
+    SettingsPage.DEVICE to "device phone performance cache lock " +
+        "frame rate diagnostics dpi storage backup",
     SettingsPage.ACCOUNT to "anilist account sign in login oauth client id " +
         "profile viewer list counts",
     SettingsPage.UPDATES to "updates version changelog release notes download " +
@@ -54,8 +55,8 @@ internal val interfaceSectionKeywords = mapOf(
     InterfaceSection.CARD_TEXT to "card name score title size bold rating caption",
     InterfaceSection.CARD_POSTER to "poster art source betterposters overlays " +
         "unique seasons rating genre trend",
-    InterfaceSection.MOTION to "animation motion display system bars " +
-        "fullscreen immersive edge swipe",
+    InterfaceSection.MOTION to "animation motion style sample replay " +
+        "press spring feel",
     InterfaceSection.PULL_TO_REFRESH to "pull to refresh refresh animation " +
         "indicator spinner morph sunny cookie flower pixel cat dog ball " +
         "swipe down reload lists",
@@ -77,7 +78,9 @@ internal val typeSectionKeywords = mapOf(
     TypeSection.TEXT to "font typeface text size reading accessibility title " +
         "scroll marquee saved google fonts long",
     TypeSection.SCALE to "dpi density display size automatic manual scale " +
-        "bigger smaller zoom panel device"
+        "bigger smaller zoom panel device",
+    TypeSection.DISPLAY to "full screen fullscreen immersive system bars hide " +
+        "status navigation edge to edge"
 )
 
 internal val jokeSectionKeywords = mapOf(

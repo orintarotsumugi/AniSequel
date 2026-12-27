@@ -21,10 +21,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -67,7 +65,6 @@ import com.anisequel.data.repository.LogoShape
 import com.anisequel.domain.logo.LogoCropMath
 import com.anisequel.ui.components.AppLogo
 import com.anisequel.ui.components.AppVectorIcons
-import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -114,6 +111,7 @@ internal fun AppLogoSettingsPage(modifier: Modifier = Modifier) {
                 hasCustom = hasCustom,
                 customShape = customShape,
                 refreshKey = refreshKey,
+                onMessage = ::show,
                 onPick = {
                     runCatching {
                         picker.launch(
@@ -192,15 +190,17 @@ private fun LogoLandingColumn(
     hasCustom: Boolean,
     customShape: LogoShape,
     refreshKey: Int,
+    onMessage: (String) -> Unit,
     onPick: () -> Unit,
     onReset: () -> Unit,
     onAddShortcut: () -> Unit
 ) {
     SettingsScrollColumn {
+        AppIconSettingsCard(onMessage = onMessage)
         SectionCard(
             title = "Your logo",
             icon = AppVectorIcons.PhotoUpload,
-            subtitle = "Used everywhere inside AniSequel right away. The home-screen shortcut carries the same picture outside the app."
+            subtitle = "A custom picture for inside AniSequel and the home-screen shortcut. Android can't use your own picture as the launcher icon."
         ) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 AppLogo(modifier = Modifier.size(128.dp), refreshKey = refreshKey)
@@ -245,8 +245,8 @@ private fun LogoLandingColumn(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Android keeps the original icon as well. The shortcut is a second icon " +
-                    "showing your picture — on some launchers the original can be hidden.",
+                text = "The shortcut is a second icon showing your picture. Your app icon " +
+                    "stays the icon chosen above — on some launchers the original can be hidden.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -256,16 +256,17 @@ private fun LogoLandingColumn(
             icon = AppVectorIcons.SectionAbout
         ) {
             Text(
-                text = "Your picture is cropped here and kept only on this device. " +
-                    "The logo AniSequel shows inside the app changes saved, with no " +
-                    "restart — here, on the About screen, and anywhere the app " +
-                    "signs its name. One honest limit: Android does not let an " +
-                    "app redraw its own home-screen icon, so the launcher icon " +
-                    "stays the default no matter what you pick. The shortcut " +
-                    "above is how your picture reaches the home screen instead. " +
-                    "If anything goes wrong while reading or saving, the " +
-                    "previous logo stays — and the default AniSequel logo is " +
-                    "always one tap away above.",
+                text = "The App icon card switches the actual home-screen icon between " +
+                    "the built-in designs, the same way other Android apps offer icon " +
+                    "choices; the launcher applies it once you leave AniSequel. " +
+                    "Your own picture is cropped here and kept only on this device. " +
+                    "It changes the logo AniSequel shows inside the app immediately — " +
+                    "here, on the About screen, in sign-in and in notifications — with " +
+                    "no restart. One honest limit: Android does not let an app turn an " +
+                    "arbitrary image into its launcher icon, so your picture reaches " +
+                    "the home screen through the shortcut above instead. If anything " +
+                    "goes wrong while reading or saving, the previous logo stays — and " +
+                    "the default logo is always one tap away above.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -507,22 +508,15 @@ private fun LogoCropActionsRow(
             modifier = Modifier.testTag("app_logo_cancel")
         )
         Spacer(Modifier.weight(1f))
-        // Raw Button, deliberately: Save carries a loading indicator beside
-        // its label while saving, and the shared SettingsButton's label-only
-        // content has no slot for it. It keeps the same 48dp floor by hand.
-        Button(
+        // Save carries the shared loading indicator while the crop writes.
+        SettingsButton(
+            text = if (isSaving) "Saving…" else "Save logo",
             onClick = {
                 if (initialised && containerPx > 0f) onSave()
             },
             enabled = initialised && !isSaving,
-            shapes = settingsButtonShapes(),
-            modifier = Modifier.testTag("app_logo_save")
-        ) {
-            if (isSaving) {
-                ExpressiveLoadingIndicator(modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(if (isSaving) "Saving…" else "Save logo")
-        }
+            loading = isSaving,
+            testTag = "app_logo_save"
+        )
     }
 }

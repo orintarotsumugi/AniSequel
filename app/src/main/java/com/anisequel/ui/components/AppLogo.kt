@@ -28,7 +28,8 @@ import com.anisequel.data.repository.LogoShape
 @Composable
 fun AppLogo(
     modifier: Modifier = Modifier,
-    refreshKey: Int = 0
+    refreshKey: Int = 0,
+    contentDescription: String? = null
 ) {
     val context = LocalContext.current
     var custom by remember(refreshKey) { mutableStateOf<Bitmap?>(null) }
@@ -62,7 +63,7 @@ fun AppLogo(
         if (bitmap != null && !bitmap.isRecycled) {
             Image(
                 bitmap = bitmap.asImageBitmap(),
-                contentDescription = null,
+                contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
@@ -70,7 +71,7 @@ fun AppLogo(
             Box(Modifier.fillMaxSize().background(Color.Black)) {
                 Image(
                     painter = painterResource(R.drawable.ic_launcher_foreground),
-                    contentDescription = null,
+                    contentDescription = contentDescription,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize()
                 )

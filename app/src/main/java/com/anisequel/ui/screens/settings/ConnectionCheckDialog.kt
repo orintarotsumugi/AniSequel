@@ -13,13 +13,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,7 +41,6 @@ import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.HeartRepairScene
 import com.anisequel.ui.components.HeartbreakScene
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
-import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.theme.AniSequelTheme
 import com.anisequel.ui.viewmodel.ApiStatusProbeState
 import com.anisequel.ui.viewmodel.ApiStatusUi
@@ -202,10 +199,11 @@ fun ConnectionCheckDialog(
 
                 if (!celebrating && !touchingGrass) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    TextButton(
-                        onClick = onDismiss,
-                        shapes = settingsButtonShapes()
-                    ) { Text("Close") }
+                    SettingsButton(
+                        text = "Close",
+                        variant = SettingsButtonVariant.Text,
+                        onClick = onDismiss
+                    )
                 }
             }
         }
@@ -291,13 +289,11 @@ private fun UnknownContent(onCheck: () -> Unit) {
         textAlign = TextAlign.Center
     )
     Spacer(modifier = Modifier.height(16.dp))
-    Button(
-        onClick = onCheck,
-        shapes = settingsButtonShapes(),
-        modifier = Modifier.bouncyPress(pressedScale = 0.96f)
-    ) {
-        Text("Check now")
-    }
+    SettingsButton(
+        text = "Check now",
+        variant = SettingsButtonVariant.Filled,
+        onClick = onCheck
+    )
 }
 
 @Composable
@@ -365,25 +361,17 @@ private fun BrokenContent(
         modifier = Modifier.fillMaxWidth()
     )
     Spacer(modifier = Modifier.height(16.dp))
-    Button(
-        onClick = { probe.probe() },
-        shapes = settingsButtonShapes(),
-        modifier = Modifier.bouncyPress(pressedScale = 0.96f)
-    ) {
-        Text("Try again")
-    }
-    TextButton(
-        onClick = onTouchGrass,
-        shapes = settingsButtonShapes()
-    ) {
-        Icon(
-            imageVector = AppVectorIcons.Grass,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(modifier = Modifier.size(8.dp))
-        Text("Go touch grass")
-    }
+    SettingsButton(
+        text = "Try again",
+        variant = SettingsButtonVariant.Filled,
+        onClick = { probe.probe() }
+    )
+    SettingsButton(
+        text = "Go touch grass",
+        variant = SettingsButtonVariant.Text,
+        icon = AppVectorIcons.Grass,
+        onClick = onTouchGrass
+    )
 }
 
 @Composable
@@ -409,15 +397,14 @@ private fun GrassContent(onBack: () -> Unit, onClose: () -> Unit) {
         textAlign = TextAlign.Center
     )
     Spacer(modifier = Modifier.height(16.dp))
-    Button(
-        onClick = onBack,
-        shapes = settingsButtonShapes(),
-        modifier = Modifier.bouncyPress(pressedScale = 0.96f)
-    ) {
-        Text("I'm back")
-    }
-    TextButton(
-        onClick = onClose,
-        shapes = settingsButtonShapes()
-    ) { Text("Not now") }
+    SettingsButton(
+        text = "I'm back",
+        variant = SettingsButtonVariant.Filled,
+        onClick = onBack
+    )
+    SettingsButton(
+        text = "Not now",
+        variant = SettingsButtonVariant.Text,
+        onClick = onClose
+    )
 }

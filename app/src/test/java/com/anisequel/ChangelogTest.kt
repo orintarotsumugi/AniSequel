@@ -310,6 +310,32 @@ class ChangelogTest {
     }
 
     /**
+     * Every entry carries a description, not just a title.
+     *
+     * A title like "Fixed a crash" names the kind of change without saying what
+     * changed, and the update prompt now renders the detail under every title as
+     * the sentence a reader decides whether to update from. An entry with a blank
+     * detail is a heading with no explanation; the XML-less JSON can hold one, so
+     * this guards the hand-edited file.
+     */
+    @Test
+    fun `every release note carries a description`() {
+        val missing = changelog.load().versions.orEmpty()
+            .flatMap { version ->
+                version.entries.orEmpty().mapNotNull { entry ->
+                    val title = entry.title?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    if (entry.detail.isNullOrBlank()) "${version.version}: $title" else null
+                }
+            }
+        assertTrue(
+            "assets/changelog.json entries without a detail description: $missing. " +
+                "The update prompt draws the detail under each title, so a title-only " +
+                "entry leaves the reader with no explanation of what changed.",
+            missing.isEmpty()
+        )
+    }
+
+    /**
  * `1.0.24` → 1024 with base 1000, so the sort is numeric.
  *
  * String comparison is wrong here for the same reason the workflow compares patch

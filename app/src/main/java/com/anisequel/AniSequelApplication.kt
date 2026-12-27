@@ -6,6 +6,8 @@ import coil.ImageLoaderFactory
 import com.anisequel.data.diagnostics.CrashReports
 import com.anisequel.data.diagnostics.DiagnosticsSession
 import com.anisequel.data.network.NetworkClient
+import androidx.lifecycle.ProcessLifecycleOwner
+import com.anisequel.data.repository.AppIconManager
 import com.anisequel.data.repository.AuthRepository
 import com.anisequel.data.repository.AuthRepositoryImpl
 import com.anisequel.data.repository.DantotsuCommentsRepository
@@ -41,6 +43,17 @@ class AniSequelApplication : Application(), ImageLoaderFactory {
      */
     val dantotsuCommentsRepository: DantotsuCommentsRepository by lazy {
         DantotsuCommentsRepository(applicationContext, authRepository)
+    }
+
+    /**
+     * Switches the launcher <activity-alias> when the app backgrounds.
+     *
+     * One process-wide instance so the Settings page and the lifecycle observer
+     * share the same chosen icon; the alias swap itself only happens in onStop,
+     * because disabling the alias that launched the task would finish it.
+     */
+    val appIconManager: AppIconManager by lazy {
+        AppIconManager(applicationContext)
     }
 
     /**
@@ -84,6 +97,9 @@ class AniSequelApplication : Application(), ImageLoaderFactory {
         // these reads is recorded like any other rather than lost in the first
         // milliseconds of the process.
         StartupWarmup.begin(this, authRepository)
+        // ProcessLifecycleOwner fires onStop only when the whole app is in the
+        // background, so a rotation or a dialog does not switch the alias.
+        appIconManager.bindTo(ProcessLifecycleOwner.get().lifecycle)
     }
 
     override fun newImageLoader(): ImageLoader = NetworkClient.createImageLoader(this)
