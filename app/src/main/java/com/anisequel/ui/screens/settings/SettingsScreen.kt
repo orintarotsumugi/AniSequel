@@ -14,6 +14,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -351,21 +352,19 @@ fun SettingsScreen(
     // tabs keep theirs.
     val pageStateHolder = rememberSaveableStateHolder()
 
-    BackHandler {
-        when {
-            // The inbox opens this route directly on Notifications. Back there
-            // should return to the inbox, not reveal a Settings hub the reader
-            // never visited; a page they navigated to from that hub still steps
-            // back to the hub as usual.
-            page != null && !(startOnNotifications && page == SettingsPage.NOTIFICATIONS) -> {
-                page = null
-                targetSection = null
-            }
-            searchQuery.isNotBlank() -> searchQuery = ""
-            else -> onNavigateBack()
-        }
-    }
+    SettingsBackHandler(
+        page = page,
+        searchQuery = searchQuery,
+        startOnNotifications = startOnNotifications,
+        onNavigateBack = onNavigateBack,
+        onClearPage = {
+            page = null
+            targetSection = null
+        },
+        onClearSearch = { searchQuery = "" }
+    )
 
+    val connectionHealthy = if (apiUi.isChecking) null else apiUi.reachability.health()
     Scaffold(
         modifier = modifier.fillMaxSize().testTag("settings_screen"),
         containerColor = MaterialTheme.colorScheme.surface
@@ -379,25 +378,24 @@ fun SettingsScreen(
                 LocalSettingsV2 provides settingsV2,
                 LocalSettingsV2RowValues provides v2RowValues
             ) {
-            GuardedAnimatedContent(
-                targetState = page,
-                transitionSpec = { settingsLevelTransition() },
-                label = "settings_page_transition",
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("settings_tab_content")
-            ) { destination ->
-                pageStateHolder.SaveableStateProvider(
-                    key = destination?.name ?: HUB_SAVEABLE_KEY
-                ) {
-                    if (destination == null) {
+                SettingsPageTransition(
+                    page = page,
+                    settingsV2 = settingsV2,
+                    startOnNotifications = startOnNotifications,
+                    pageStateHolder = pageStateHolder,
+                    onNavigateBack = onNavigateBack,
+                    onClearPage = {
+                        page = null
+                        targetSection = null
+                    },
+                    hubContent = {
                         SettingsHubRoot(
                             viewer = viewer,
                             watchedCount = totalWatchedCount,
                             missedCount = totalMissedCount,
                             summaries = summaries,
                             connectionLabel = connectionLabel,
-                            connectionHealthy = if (apiUi.isChecking) null else apiUi.reachability.health(),
+                            connectionHealthy = connectionHealthy,
                             onClose = onNavigateBack,
                             onOpen = {
                                 targetSection = null
@@ -420,79 +418,41 @@ fun SettingsScreen(
                             searchQuery = searchQuery,
                             onSearchQueryChange = { searchQuery = it }
                         )
-                    } else {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            // A page that owns a nested stack draws the header for
-                            // whatever level is open; drawing one here as well was
-                            // the stacking: "Interface" above "Card design" above
-                            // "Card shape", three rows of title before a control.
-                            if (!destination.ownsHeader) {
-                                SettingsSubHeader(
-                                    title = destination.title,
-                                    subtitle = destination.subtitle,
-                                    onBack = {
-                                        // The inbox opened this route on
-                                        // Notifications directly. Its own
-                                        // back button must agree with system
-                                        // Back and return there, not reveal
-                                        // an unvisited Settings hub.
-                                        if (startOnNotifications && destination == SettingsPage.NOTIFICATIONS) {
-                                            onNavigateBack()
-                                        } else {
-                                            page = null
-                                            targetSection = null
-                                        }
-                                    }
-                                )
+                    },
+                    pageContent = { destination ->
+                        SettingsPageContent(
+                            page = destination,
+                            authViewModel = authViewModel,
+                            themePreferences = themePreferences,
+                            jokePreferences = jokePreferences,
+                            appLockPreferences = appLockPreferences,
+                            refreshIntervalPreferences = refreshIntervalPreferences,
+                            arrivingPreferences = arrivingPreferences,
+                            quickAddPreferences = quickAddPreferences,
+                            libraryPreferences = libraryPreferences,
+                            mainTabPreferences = mainTabPreferences,
+                            changelogRepository = changelogRepository,
+                            seasonalPreferences = seasonalPreferences,
+                            devicePreferences = devicePreferences,
+                            interfacePreferences = interfacePreferences,
+                            notificationPreferencesStore = notificationPreferencesStore,
+                            notificationReadStore = notificationReadStore,
+                            notificationAlertStore = notificationAlertStore,
+                            viewer = viewer,
+                            onOpenNotifications = onOpenNotifications,
+                            onNavigateToLogin = onNavigateToLogin,
+                            totalWatchedCount = totalWatchedCount,
+                            totalMissedCount = totalMissedCount,
+                            cardPreviewEntries = cardPreviewEntries,
+                            targetSection = targetSection,
+                            onTargetConsumed = { targetSection = null },
+                            onClosePage = {
+                                page = null
+                                targetSection = null
                             }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f)
-                            ) {
-                                val pageContent: @Composable () -> Unit = {
-                                SettingsPageContent(
-                                    page = destination,
-                                    authViewModel = authViewModel,
-                                    themePreferences = themePreferences,
-                                    jokePreferences = jokePreferences,
-                                    appLockPreferences = appLockPreferences,
-                                    refreshIntervalPreferences = refreshIntervalPreferences,
-                                    arrivingPreferences = arrivingPreferences,
-                                    quickAddPreferences = quickAddPreferences,
-                                    libraryPreferences = libraryPreferences,
-                                    mainTabPreferences = mainTabPreferences,
-                                    changelogRepository = changelogRepository,
-                                    seasonalPreferences = seasonalPreferences,
-                                    devicePreferences = devicePreferences,
-                                    interfacePreferences = interfacePreferences,
-                                    notificationPreferencesStore = notificationPreferencesStore,
-                                    notificationReadStore = notificationReadStore,
-                                    notificationAlertStore = notificationAlertStore,
-                                    viewer = viewer,
-                                    onOpenNotifications = onOpenNotifications,
-                                    onNavigateToLogin = onNavigateToLogin,
-                                    totalWatchedCount = totalWatchedCount,
-                                    totalMissedCount = totalMissedCount,
-                                    cardPreviewEntries = cardPreviewEntries,
-                                    targetSection = targetSection,
-                                    onTargetConsumed = { targetSection = null },
-                                    onClosePage = {
-                                        page = null
-                                        targetSection = null
-                                    }
-                                )
-                                }
-                                if (settingsV2 && SettingsV2Catalog.isStudio(destination)) {
-                                    SettingsV2Studio(page = destination) { pageContent() }
-                                } else {
-                                    pageContent()
-                                }
-                            }
-                        }
+                        )
                     }
-                }
-            }
+                )
             }
 
             if (showConnectionCheck) {
@@ -500,6 +460,113 @@ fun SettingsScreen(
                     probe = apiProbe,
                     onDismiss = { showConnectionCheck = false }
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Handles Back from the system: close a page, clear an active search, or leave
+ * Settings. The inbox opens this route directly on Notifications, so Back there
+ * returns to the inbox rather than revealing a hub the reader never visited.
+ */
+@Composable
+private fun SettingsBackHandler(
+    page: SettingsPage?,
+    searchQuery: String,
+    startOnNotifications: Boolean,
+    onNavigateBack: () -> Unit,
+    onClearPage: () -> Unit,
+    onClearSearch: () -> Unit
+) {
+    BackHandler {
+        when {
+            page != null && !(startOnNotifications && page == SettingsPage.NOTIFICATIONS) -> onClearPage()
+            searchQuery.isNotBlank() -> onClearSearch()
+            else -> onNavigateBack()
+        }
+    }
+}
+
+/**
+ * Keeps the hub and the page bodies in one keyed state holder under the shared
+ * page transition, so scroll positions and page-local drafts survive a round
+ * trip through the shelf.
+ */
+@Composable
+private fun SettingsPageTransition(
+    page: SettingsPage?,
+    settingsV2: Boolean,
+    startOnNotifications: Boolean,
+    pageStateHolder: SaveableStateHolder,
+    onNavigateBack: () -> Unit,
+    onClearPage: () -> Unit,
+    hubContent: @Composable () -> Unit,
+    pageContent: @Composable (SettingsPage) -> Unit
+) {
+    GuardedAnimatedContent(
+        targetState = page,
+        transitionSpec = { settingsLevelTransition() },
+        label = "settings_page_transition",
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("settings_tab_content")
+    ) { destination ->
+        pageStateHolder.SaveableStateProvider(
+            key = destination?.name ?: HUB_SAVEABLE_KEY
+        ) {
+            if (destination == null) {
+                hubContent()
+            } else {
+                SettingsDestinationPage(
+                    destination = destination,
+                    settingsV2 = settingsV2,
+                    onBack = {
+                        // The inbox opened this route on Notifications directly.
+                        // Its own back button must agree with system Back and
+                        // return there, not reveal an unvisited Settings hub.
+                        if (startOnNotifications && destination == SettingsPage.NOTIFICATIONS) {
+                            onNavigateBack()
+                        } else {
+                            onClearPage()
+                        }
+                    },
+                    content = { pageContent(destination) }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * One page body under its shared header. A page that owns a nested stack draws
+ * its own header; drawing one here as well stacked three titles before the
+ * first control on Theme and Interface.
+ */
+@Composable
+private fun SettingsDestinationPage(
+    destination: SettingsPage,
+    settingsV2: Boolean,
+    onBack: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        if (!destination.ownsHeader) {
+            SettingsSubHeader(
+                title = destination.title,
+                subtitle = destination.subtitle,
+                onBack = onBack
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        ) {
+            if (settingsV2 && SettingsV2Catalog.isStudio(destination)) {
+                SettingsV2Studio(page = destination) { content() }
+            } else {
+                content()
             }
         }
     }

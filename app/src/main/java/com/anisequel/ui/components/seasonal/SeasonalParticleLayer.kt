@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -50,15 +51,21 @@ private const val SEASONAL_SEED = 20261103
 
 private const val TAU = 6.2831855f
 
-/** One cycle of travel is a little taller than the screen, so nothing pops. */
-private const val TRAVEL_FACTOR = 1.3f
-private const val TRAVEL_MARGIN = 0.15f
+/** One cycle of travel is slightly taller than the screen, so nothing pops. */
+private const val TRAVEL_FACTOR = 1.22f
+private const val TRAVEL_MARGIN = 0.11f
 
-/** The band at each end of a particle's travel over which it fades in or out. */
+/** The band inside each screen edge over which a shape fades in or out. */
 private const val EDGE_FADE = 0.08f
 
 /** Below this a flake is a rounding error on the background, not a drawn shape. */
 private const val MIN_VISIBLE_ALPHA = 0.01f
+
+/** The horizontal reach of a touch on the drift, as a fraction of screen width. */
+private const val SCATTER_RADIUS = 0.16f
+
+/** A touch this far above the crest still counts as touching the drift. */
+private const val SCATTER_TOUCH_MARGIN = 0.045f
 
 /** How many times faster than the sway a shape rolls over: one roll is two sways. */
 private const val TUMBLE_RATE = 1.4f
@@ -95,10 +102,20 @@ private const val MAX_STEP_SECONDS = 0.1f
 private const val STEP_EPSILON_SECONDS = 1e-6f
 
 /** How much of the layer's width a full gust from one side can displace a shape. */
-private const val GUST_WIDTH = 0.16f
+private const val GUST_WIDTH = 0.14f
 
 /** How much of the layer's height a full vertical gust can displace a shape. */
-private const val GUST_HEIGHT = 0.06f
+private const val GUST_HEIGHT = 0.055f
+
+/** How far outside each side edge a wrapped particle travels while invisible. */
+private const val HORIZONTAL_MARGIN = 0.12f
+
+/** The travelling ripple a side gust adds, so the sky bends as a field, not one slab. */
+private const val WIND_WAVE_WIDTH = 0.026f
+private const val WIND_WAVE_HEIGHT = 0.014f
+
+/** One radian turn as a fraction, for rotation without dividing by tau twice. */
+private const val INV_TAU = 1f / TAU
 
 /**
  * The seasonal overlay's drawing surface.
@@ -197,13 +214,31 @@ fun SeasonalParticleLayer(
         seasonalParticles(effect = effect, density = density, seed = seed, quality = quality)
     }
     val baseDp = remember(sizeScale) { particleSizeDp(sizeScale) }
+    // Pixel sizes are resolved here rather than inside the draw lambda: density is
+    // constant for a configuration, and converting dp on every frame was pure work
+    // repeated sixty times a second.
+    val localDensity = LocalDensity.current
+    val basePx = remember(baseDp, localDensity) { with(localDensity) { baseDp.dp.toPx() } }
     // One palette lookup per effect, not one branch and modulo per particle per
     // frame. The shape code keeps the per-variant default for the pile and the
     // Settings glyph; the sky passes the resolved one in.
-    val palettes = remember(effect) { particlePalettes(effect) }
+    val palettes = remember(effect) {
+        particlePalettes(effect)
+    }
+    // Resolve each particle's palette once per sky instead of a `when` and modulo
+    // inside the draw loop sixty times a second.
+    val skyPalettes = remember(effect, particles) {
+        particles.map { paletteAt(palettes, it.variant) }
+    }
     val speed = remember(speedScale) { particleSpeedScale(speedScale) }
     val depth = remember(pileDepth) { pileDepthScale(pileDepth) }
     val strongWind = remember(windStrength) { windStrengthScale(windStrength) }
+    val pileMaxHeightPx = remember(depth, localDensity) {
+        with(localDensity) { (MAX_SEASONAL_PILE_DP * depth).dp.toPx() }
+    }
+    // One reusable sample instead of a fresh object on every frame in both the
+    // settling loop and the draw callback.
+    val windSample = remember { WindSample() }
 
     var clock by remember { mutableFloatStateOf(0f) }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
@@ -223,10 +258,15 @@ fun SeasonalParticleLayer(
     val pile = remember(effect, settle, seed) {
         seasonalPileFor(effect = effect, settle = settle, seed = seed)
     }
+    val scatter = remember(effect, settle, seed) {
+        // Start at the current tap count so an old tap from before this layer existed
+        // cannot carve the fresh drift.
+        PileScatter().also { it.lastTapSerial = SeasonalWind.tapSerial }
+    }
 
     LaunchedEffect(
         animating, effect, density, speed, settle, reactToWind, windStrength, viewport,
-        frameHz
+        frameHz, seed
     ) {
         if (!animating) return@LaunchedEffect
         seasonalClock(1f / frameHz) { step, frameNanos ->
@@ -234,6 +274,23 @@ fun SeasonalParticleLayer(
             clock += step
             if (reactToWind) SeasonalWind.decay(step, frameNanos)
             val field = pile ?: return@seasonalClock
+            windSample.read(reactToWind)
+            if (scatterPileAtTap(
+                    pile = field,
+                    scatter = scatter,
+                    tapSerial = windSample.tapSerial,
+                    tapX = SeasonalWind.pulseX,
+                    tapY = SeasonalWind.pulseY,
+                    viewportHeight = viewport.height,
+                    rootHeight = SeasonalWind.viewportHeightPx(),
+                    pileMaxHeightPx = pileMaxHeightPx,
+                    seconds = clock
+                )
+            ) {
+                // Settle the rims back into the hollow with the same diffusion pass a
+                // landing uses; the draw shortens the burst as the mound compacts.
+                field.relax(amount = if (quality.relaxPiles) 0.10f else 0f)
+            }
             val landed = settlePile(
                 pile = field,
                 particles = particles,
@@ -242,7 +299,7 @@ fun SeasonalParticleLayer(
                 previousSeconds = previous,
                 seconds = clock,
                 viewportWidth = viewport.width,
-                wind = thisWind(reactToWind),
+                wind = windSample,
                 windStrength = strongWind
             )
             // Only after a landing. Relaxing on every frame smoothed the drift into a
@@ -276,23 +333,25 @@ fun SeasonalParticleLayer(
         // `clock` is read here, in the draw phase, and nowhere above it: the whole
         // point of the layer is that a frame costs a repaint rather than a
         // recomposition of the page behind it.
+        windSample.read(reactToWind)
         drawSeasonalSky(
             effect = effect,
             particles = particles,
             pile = pile,
-            palettes = palettes,
-            baseDp = baseDp,
+            palettes = skyPalettes,
+            basePx = basePx,
             seconds = clock,
             speedScale = speed,
             settleVisible = settleVisible,
             showTapRipple = showTapRipple,
-            wind = thisWind(reactToWind),
+            wind = windSample,
             windStrength = strongWind,
-            pileDepthScale = depth,
+            pileMaxHeightPx = pileMaxHeightPx,
             quality = quality,
             path = path,
             glyphPath = glyphPath,
-            placement = placement
+            placement = placement,
+            scatter = scatter
         )
     }
 }
@@ -326,32 +385,86 @@ private fun seasonalPileFor(
     SeasonalPile(seed = seed + effect.ordinal * 97 + 17)
 }
 
-/** The wind's contribution to one frame, or nothing when interaction is off. */
-private class WindSample(val gust: Float, val lift: Float, val pulse: Float) {
-    companion object {
-        val None = WindSample(0f, 0f, 0f)
-    }
+/**
+ * Turns a touch on the drift into a hollow and a kick-up burst.
+ *
+ * Runs in the layer's clock rather than the draw so the mutation to the pile
+ * happens once per tap and cannot depend on how often Compose redraws. The
+ * viewport height check keeps the Settings preview from scattering every time the
+ * reader taps the bottom of the app while the full-screen overlay is the layer
+ * the touch actually landed on.
+ */
+private fun scatterPileAtTap(
+    pile: SeasonalPile,
+    scatter: PileScatter,
+    tapSerial: Long,
+    tapX: Float,
+    tapY: Float,
+    viewportHeight: Int,
+    rootHeight: Int,
+    pileMaxHeightPx: Float,
+    seconds: Float
+): Boolean {
+    if (tapSerial == scatter.lastTapSerial) return false
+    scatter.lastTapSerial = tapSerial
+    if (viewportHeight <= 0 || viewportHeight != rootHeight) return false
+    if (pileMaxHeightPx <= 0.5f) return false
+    val x = tapX.coerceIn(0f, 1f)
+    val y = tapY.coerceIn(0f, 1f)
+    val level = pile.heightAt(x)
+    if (level <= 0.02f) return false
+    val topFraction = 1f - level * pileMaxHeightPx / viewportHeight
+    if (y < topFraction - SCATTER_TOUCH_MARGIN) return false
+    val peak = pile.scatter(xFraction = x, radius = SCATTER_RADIUS, strength = 1f)
+    if (peak <= 0f) return false
+    scatter.trigger(
+        tapSerial = tapSerial,
+        x = x,
+        level = level,
+        seconds = seconds,
+        strength = (peak / 0.12f).coerceIn(0.35f, 1f),
+        seed = x * 91.7f + level * 37.3f
+    )
+    return true
 }
 
-/**
- * The three wind values, read together.
- *
- * Read once per frame rather than at each place they are used: the draw, the drift's
- * shear and the settling all ask the same question, and four separate
- * `if (reactToWind)` is four chances for the sky and the pile to disagree about which
- * gust they are in - which shows up as the drift leaning while the flakes above it do
- * not.
- */
-private fun thisWind(reactToWind: Boolean): WindSample =
-    if (!reactToWind) {
-        WindSample.None
-    } else {
-        WindSample(
-            gust = (SeasonalWind.gust + SeasonalWind.breeze * 0.62f).coerceIn(-1f, 1f),
-            lift = SeasonalWind.lift,
-            pulse = SeasonalWind.pulse
-        )
+/** The wind's contribution to one frame, reused instead of rebuilt every frame. */
+private class WindSample {
+    var gust: Float = 0f
+    var lift: Float = 0f
+    var pulse: Float = 0f
+    var travelX: Float = 0f
+    var travelY: Float = 0f
+    var tapSerial: Long = 0L
+
+    /**
+     * Reads the wind values together, or clears them when interaction is off.
+     *
+     * Read once per frame rather than at each place they are used: the draw, the drift's
+     * shear and the settling all ask the same question, and separate `if (reactToWind)`
+     * branches are chances for the sky and the pile to disagree about which gust they are
+     * in - which shows up as the drift leaning while the flakes above it do not. Reusing
+     * the holder keeps a frame loop allocation-free.
+     */
+    fun read(reactToWind: Boolean) {
+        // Read even with interaction off: a touch on the drift should still move
+        // the bank when settling is on and wind is not.
+        tapSerial = SeasonalWind.tapSerial
+        if (!reactToWind) {
+            gust = 0f
+            lift = 0f
+            pulse = 0f
+            travelX = 0f
+            travelY = 0f
+            return
+        }
+        gust = (SeasonalWind.gust + SeasonalWind.breeze * 0.62f).coerceIn(-1f, 1f)
+        lift = SeasonalWind.lift
+        pulse = SeasonalWind.pulse
+        travelX = SeasonalWind.travelX
+        travelY = SeasonalWind.travelY
     }
+}
 
 /**
  * Deposits the shapes whose cycle wrapped during this step.
@@ -390,7 +503,11 @@ private fun settlePile(
                     sinWrapped(angle * 2.15f) * particle.flutter * 0.42f
                 ) * particle.sway
             val drift = effect.windResponse * (0.78f + 0.30f * particle.flutter)
-            val landing = particle.x + sway + gust * drift * GUST_WIDTH
+            val windX = (gust * GUST_WIDTH + wind.travelX * windStrength) * drift
+            val wave = sinWrapped(
+                seconds * 1.15f + particle.phase + particle.x * TAU
+            ) * abs(gust) * drift * WIND_WAVE_WIDTH
+            val landing = wrap(particle.x + sway + windX + wave)
             pile.deposit(
                 xFraction = landing.coerceIn(0f, 1f),
                 mass = particle.size,
@@ -420,23 +537,23 @@ private fun DrawScope.drawSeasonalSky(
     particles: List<SeasonalParticle>,
     pile: SeasonalPile?,
     palettes: List<ParticlePalette>,
-    baseDp: Float,
+    basePx: Float,
     seconds: Float,
     speedScale: Float,
     settleVisible: Boolean,
     showTapRipple: Boolean,
     wind: WindSample,
     windStrength: Float,
-    pileDepthScale: Float,
+    pileMaxHeightPx: Float,
     quality: SeasonalQualityTier,
     path: Path,
     glyphPath: Path,
-    placement: Placement
+    placement: Placement,
+    scatter: PileScatter
 ) {
     val width = size.width
     val height = size.height
     if (width <= 0f || height <= 0f) return
-    val basePx = baseDp.dp.toPx()
     // Volatile fields, read once per frame instead of twice per particle. The
     // pulse coordinates only matter while a pulse is alive, so a still sky costs
     // no reads at all.
@@ -448,18 +565,20 @@ private fun DrawScope.drawSeasonalSky(
         drawSeasonalPile(
             effect = effect,
             pile = pile,
-            maxHeightPx = (MAX_SEASONAL_PILE_DP * pileDepthScale).dp.toPx(),
+            maxHeightPx = pileMaxHeightPx,
             shear = wind.gust * windStrength,
             alpha = 1f,
             path = path,
             glyphPath = glyphPath,
             glyphStep = quality.pileGlyphStep,
             highDetail = quality.detailedDrawing,
-            seconds = seconds
+            seconds = seconds,
+            scatter = scatter
         )
     }
 
-    particles.forEach { particle ->
+    for (index in particles.indices) {
+        val particle = particles[index]
         particlePlacement(
             particle = particle,
             effect = effect,
@@ -470,11 +589,13 @@ private fun DrawScope.drawSeasonalSky(
             gust = wind.gust,
             lift = wind.lift,
             windStrength = windStrength,
+            travelX = wind.travelX,
+            travelY = wind.travelY,
             pulse = wind.pulse,
             pulseX = pulseX,
             pulseY = pulseY,
             into = placement
-        ) ?: return@forEach
+        ) ?: continue
         drawSeasonalParticle(
             effect = effect,
             center = placement.center,
@@ -482,7 +603,7 @@ private fun DrawScope.drawSeasonalSky(
             rotationDegrees = placement.rotationDegrees,
             alpha = placement.alpha,
             variant = particle.variant,
-            palette = paletteAt(palettes, particle.variant),
+            palette = palettes[index],
             path = path,
             flatten = placement.flatten,
             highDetail = quality.detailedDrawing
@@ -621,15 +742,15 @@ private class Placement {
 /**
  * One particle's place at [seconds], or null when it has faded past drawing.
  *
- * The travel is one cycle taller than the screen ([TRAVEL_FACTOR]) and starts
- * [TRAVEL_MARGIN] above it, so a flake is never born or killed on screen - it
- * enters from above, and the [EDGE_FADE] band at each end of the cycle is what the
- * reader actually sees.
+ * The travel is slightly taller than the screen ([TRAVEL_FACTOR]) and starts
+ * [TRAVEL_MARGIN] above it, so a flake is never wrapped while visible. The
+ * [EDGE_FADE] band is measured from the drawn screen edges - wind can push a
+ * shape across one early - so the hand-off after a wrap is never a pop.
  *
- * Wind is layered on top of the closed-form path rather than integrated into it:
- * the gust is an offset that decays to zero, so the sky leans and comes back
- * without having to remember where every flake was. That is also what keeps a
- * paused-and-resumed sky in the right place.
+ * Wind is layered on top of the closed-form path: the instantaneous gust, the
+ * carried travel and a travelling ripple are all pure functions of the frame's
+ * values, so a paused-and-resumed sky lands in the right place without storing
+ * per-particle velocity.
  *
  * Pure, and outside the draw lambda, because the loop that calls it is the layer's
  * whole cost: leaving the arithmetic inline made the composable the most branchy
@@ -645,6 +766,8 @@ private fun particlePlacement(
     gust: Float,
     lift: Float,
     windStrength: Float,
+    travelX: Float,
+    travelY: Float,
     pulse: Float,
     pulseX: Float,
     pulseY: Float,
@@ -654,10 +777,9 @@ private fun particlePlacement(
     val progress = wrap(particle.y + particle.speed * speedScale * seconds)
     // A little gravity within one fall. The cycle's position is still linear in time -
     // the wrap depends on that - but the drawn height eases in, so a flake covers the
-    // top of the screen slightly slower than the bottom. It is a 14% difference at
-    // mid-screen, enough that the field does not look like it is on rails; the fade at
-    // each end hides the restart.
-    val fall = progress * (0.72f + 0.28f * progress)
+    // top of the screen slightly slower than the bottom. The screen-edge fade hides the
+    // restart, so the field does not read as on rails.
+    val fall = progress * (0.74f + 0.26f * progress)
     var y = fall * travel - height * TRAVEL_MARGIN
     // The sine is evaluated on a phase wrapped into one turn. `seconds` grows for as
     // long as the layer is alive, so every harmonic's argument would otherwise drift
@@ -666,21 +788,32 @@ private fun particlePlacement(
     // the harmonics each wrap their own scaled angle instead of sharing one wrapped
     // value (wrapping once and multiplying would restart the wave every cycle).
     val swayAngle = seconds * particle.swayRate * TAU + particle.phase
+    val drift = effect.windResponse * windStrength * (0.78f + 0.30f * particle.flutter)
+    // Gusts widen the arc a little, so a windy sky looks more agitated rather than
+    // simply translated by the same offset. Bounded so strong wind never becomes a blur.
+    val windFlutter = 1f + abs(gust) * drift * 0.65f
     // Primary sway plus a faster, smaller figure-eight. A single sine is a
     // pendulum; the second harmonic is what makes a leaf tumble instead of
     // slide, and a flake drift instead of march.
     var x = width * particle.x +
-        sinWrapped(swayAngle) * particle.sway * width +
-        sinWrapped(swayAngle * 2.15f) * particle.sway * particle.flutter * width * 0.42f
-    y += sinWrapped(swayAngle * 0.85f + 0.6f) * height * 0.014f * particle.flutter
+        sinWrapped(swayAngle) * particle.sway * width * windFlutter +
+        sinWrapped(swayAngle * 2.15f) * particle.sway * particle.flutter * width * 0.42f *
+        windFlutter
+    y += sinWrapped(swayAngle * 0.85f + 0.6f) * height * 0.014f *
+        particle.flutter * windFlutter
 
-    // A leaf catches more air than a flake. The multiplier comes from the shape so
-    // this loop has no per-shape branches; the flutter term makes the gust reach an
-    // individual particle slightly differently, so the sky bends as a field rather
-    // than every shape sliding by the same number of pixels.
-    val drift = effect.windResponse * windStrength * (0.78f + 0.30f * particle.flutter)
-    x += gust * drift * width * GUST_WIDTH
-    y -= lift * drift * height * GUST_HEIGHT
+    // Wind is a slow carried offset plus the instantaneous gust, with a travelling
+    // ripple on top. The ripple phase depends on the particle's own x and phase, so a
+    // gust rolls through the field in bands instead of moving every flake in lockstep.
+    val wavePhase = seconds * 1.15f + particle.phase + particle.x * TAU
+    val gustX = (gust * GUST_WIDTH + travelX) * drift
+    val gustY = (lift * GUST_HEIGHT + travelY) * drift
+    val gustMagnitude = abs(gust)
+    x += gustX * width +
+        sinWrapped(wavePhase) * gustMagnitude * drift * width * WIND_WAVE_WIDTH
+    y -= gustY * height +
+        sinWrapped(wavePhase * 1.7f + 0.4f) * gustMagnitude * drift * height *
+        WIND_WAVE_HEIGHT
 
     if (pulse > 0.01f && windStrength > 0.01f) {
         val originX = pulseX * width
@@ -701,6 +834,17 @@ private fun particlePlacement(
         }
     }
 
+    // Wrap sideways instead of letting wind blow particles offscreen for good. The
+    // invisible margin is where the wrap happens, and [xEdge] fades a shape in and out
+    // across that margin so the hand-off at the opposite edge is never a pop.
+    val marginPx = width * HORIZONTAL_MARGIN
+    val spanPx = width + marginPx * 2f
+    x = wrap((x + marginPx) / spanPx) * spanPx - marginPx
+    val xEdge = min(
+        (x + marginPx) / marginPx,
+        (width + marginPx - x) / marginPx
+    ).coerceIn(0f, 1f)
+
     // The turn over. A flat shape is drawn squeezed across its own axis as it rolls
     // and mirrored for the second half, so the reader sees the underside come round.
     // [SeasonalEffect.tumbleResponse] decides how far, because a six-armed flake keeps
@@ -710,18 +854,25 @@ private fun particlePlacement(
     val face = (1f - effect.tumbleResponse * (1f - abs(roll))).coerceAtLeast(MIN_FACE_RATIO)
     val underside = roll < 0f
 
-    val edge = min(progress, 1f - progress) / EDGE_FADE
+    // Fade at the screen edges, not at the cycle ends. A particle spends part of its
+    // cycle off-screen above and below; tying the fade to progress meant it finished
+    // fading in while still off-screen and then appeared at full opacity on the top
+    // edge. Measuring the drawn y gives a real fade-in and fade-out on the glass,
+    // including when wind pushes a shape across an edge early.
+    val fadeHeight = height * EDGE_FADE
+    val yEdge = min(y / fadeHeight, (height - y) / fadeHeight).coerceIn(0f, 1f)
     // The far half of a turn is the underside: the same silhouette, less light. The
     // squeeze alone said "turning", but a leaf coming back round was drawn as bright
     // as the face it left, which read as a mirror rather than a back side.
-    val alpha = particle.alpha * edge.coerceIn(0f, 1f) *
+    val alpha = particle.alpha * yEdge * xEdge *
         if (underside) UNDER_FACE_LIGHT else 1f
     if (alpha <= MIN_VISIBLE_ALPHA) return null
 
     into.center = Offset(x, y)
     into.alpha = alpha
-    into.rotationDegrees = wrap((particle.spin * seconds + particle.phase) / TAU) * 360f +
-        gust * drift * 34f +
+    into.rotationDegrees = wrap((particle.spin * seconds + particle.phase) * INV_TAU) * 360f +
+        gust * drift * 30f +
+        travelX * 46f * effect.windResponse +
         sinWrapped(swayAngle * 1.35f) * particle.flutter * 22f
     into.flatten = if (underside) -face else face
     return into

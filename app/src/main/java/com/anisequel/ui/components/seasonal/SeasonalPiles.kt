@@ -10,7 +10,9 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import com.anisequel.domain.seasonal.SeasonalEffect
 import com.anisequel.domain.seasonal.SeasonalPile
 import com.anisequel.domain.seasonal.isWinterSnow
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.sin
 
 /**
@@ -24,19 +26,19 @@ import kotlin.math.sin
 private class PileInk(val fill: Color, val rim: Color, val shadow: Color)
 
 private val SNOW_INK = PileInk(
-    fill = Color(0xFFDCEBF8),
-    rim = Color(0xFFFBFDFF),
-    shadow = Color(0xFFA8C8E2)
+    fill = Color(0xFFD8EAFA),
+    rim = Color(0xFFFFFFFF),
+    shadow = Color(0xFF8FB9DE)
 )
 private val CRYSTAL_INK = PileInk(
-    fill = Color(0xFFD2E8F8),
+    fill = Color(0xFFCCE5F8),
     rim = Color(0xFFF7FCFF),
-    shadow = Color(0xFF8FB6D4)
+    shadow = Color(0xFF78ACD6)
 )
 private val NEEDLE_INK = PileInk(
-    fill = Color(0xFFD8ECF6),
-    rim = Color(0xFFF4FAFF),
-    shadow = Color(0xFF9CBFD8)
+    fill = Color(0xFFD4EAF7),
+    rim = Color(0xFFF7FCFF),
+    shadow = Color(0xFF86B4D8)
 )
 private val SAKURA_INK = PileInk(
     fill = Color(0xFFEFB4C9),
@@ -86,11 +88,89 @@ private fun pileInk(effect: SeasonalEffect): PileInk = when (effect) {
     SeasonalEffect.MAPLE -> MAPLE_INK
     SeasonalEffect.OAK -> OAK_INK
     SeasonalEffect.GINKGO -> GINKGO_INK
-    // The seed is the one shape that does not settle, so this is only reached if a
-    // caller ignores SeasonalEffect.settles. Kept rather than left out because the
-    // drawing reads a colour for every shape, and a drift of pale seeds is what it
-    // would look like if that ever happened.
+    // Pale seed fluff gathered into a drift: lighter than the leaf inks so the
+    // parachute hairs read against the bottom edge.
     SeasonalEffect.DANDELION -> DANDELION_INK
+}
+
+/**
+ * Per-effect character for a drift.
+ *
+ * Snow packs smooth and bright; leaves and petals leave a looser, lumpier heap
+ * with a warmer rim and a deeper contact shadow. These used to be one set of
+ * numbers for every shape, which made a leaf pile look like brown snow.
+ */
+private class PileStyle(
+    val grainScale: Float,
+    val glyphScale: Float,
+    val rimAlpha: Float,
+    val shadowAlpha: Float,
+    val sheenAlpha: Float,
+    val buriedPass: Boolean,
+    val sparkle: Boolean
+)
+
+private val WINTER_PILE_STYLE = PileStyle(
+    grainScale = 0.85f,
+    glyphScale = 1f,
+    rimAlpha = 0.88f,
+    shadowAlpha = 0.17f,
+    sheenAlpha = 0.10f,
+    buriedPass = false,
+    sparkle = true
+)
+
+private val LEAF_PILE_STYLE = PileStyle(
+    grainScale = 1.2f,
+    glyphScale = 1.05f,
+    rimAlpha = 0.74f,
+    shadowAlpha = 0.21f,
+    sheenAlpha = 0.06f,
+    buriedPass = true,
+    sparkle = false
+)
+
+private fun pileStyle(effect: SeasonalEffect): PileStyle = when (effect) {
+    SeasonalEffect.SNOW,
+    SeasonalEffect.POWDER,
+    SeasonalEffect.CRYSTAL,
+    SeasonalEffect.NEEDLE -> WINTER_PILE_STYLE
+    else -> LEAF_PILE_STYLE
+}
+
+/**
+ * The last touch that disturbed the drift, shared by the clock and the draw.
+ *
+ * Plain mutable fields rather than snapshot state: the layer already redraws
+ * every stepped frame, so writing snapshot state here would invalidate the draw
+ * twice, the same reason [SeasonalWind] stays volatile fields. The clock fills
+ * this when a tap lands on the bank and the draw reads it once per frame.
+ */
+internal class PileScatter {
+    var lastTapSerial: Long = 0L
+    var active: Boolean = false
+    var startedSeconds: Float = 0f
+    var xFraction: Float = 0.5f
+    var level: Float = 0f
+    var strength: Float = 0f
+    var seed: Float = 0f
+
+    fun trigger(
+        tapSerial: Long,
+        x: Float,
+        level: Float,
+        seconds: Float,
+        strength: Float,
+        seed: Float
+    ) {
+        lastTapSerial = tapSerial
+        active = true
+        xFraction = x.coerceIn(0f, 1f)
+        this.level = level.coerceIn(0f, 1f)
+        startedSeconds = seconds
+        this.strength = strength.coerceIn(0f, 1f)
+        this.seed = seed
+    }
 }
 
 /**
@@ -127,7 +207,8 @@ internal fun DrawScope.drawSeasonalPile(
     glyphPath: Path,
     glyphStep: Int = 3,
     highDetail: Boolean = true,
-    seconds: Float = 0f
+    seconds: Float = 0f,
+    scatter: PileScatter? = null
 ) {
     if (maxHeightPx <= 0.5f || alpha <= 0.01f) return
     val width = size.width
@@ -141,6 +222,7 @@ internal fun DrawScope.drawSeasonalPile(
     // look like it gathered on the floor look like a shelf. Nothing is drawn on the
     // bar itself: the snow that used to cap the pill covered the control's icons at
     // a deep drift, and the reader asked the weather to stay off the chrome.
+    val style = pileStyle(effect)
     val frame = PileFrame(
         width = width,
         ground = height,
@@ -148,21 +230,38 @@ internal fun DrawScope.drawSeasonalPile(
         shear = wind,
         alpha = alpha,
         samplingShift = wind * 0.07f,
-        columns = pile.columns
+        columns = pile.columns,
+        grainScale = style.grainScale
     )
     val ink = pileInk(effect)
-    val glyphRadius = pileGlyphRadius(effect, maxHeightPx)
+    val glyphRadius = pileGlyphRadius(effect, maxHeightPx) * style.glyphScale
+    val palettes = particlePalettes(effect)
 
     buildPileSilhouette(pile, frame, path)
-    drawPileBody(path, ink, frame)
-    drawRestingGlyphs(effect, pile, frame, glyphPath, glyphRadius, step, highDetail)
-    if (effect.isWinterSnow && highDetail) {
+    drawPileBody(path, ink, frame, style)
+    drawRestingGlyphs(
+        effect, palettes, pile, frame, glyphPath, glyphRadius, step, highDetail, style
+    )
+    if (style.sparkle && highDetail) {
         drawPileSparkle(pile, ink, frame, step + 1, seconds)
     }
     if (abs(frame.shear) > 0.18f) {
         drawBlownGrains(pile, ink, frame, glyphRadius)
     }
     drawPileGroundLine(ink, frame)
+    if (scatter != null) {
+        drawPileScatter(
+            effect = effect,
+            palettes = palettes,
+            pile = pile,
+            frame = frame,
+            glyphPath = glyphPath,
+            glyphRadius = glyphRadius,
+            scatter = scatter,
+            seconds = seconds,
+            highDetail = highDetail
+        )
+    }
 }
 
 /**
@@ -180,7 +279,8 @@ private class PileFrame(
     val shear: Float,
     val alpha: Float,
     val samplingShift: Float,
-    val columns: Int
+    val columns: Int,
+    val grainScale: Float
 ) {
     /** The drift's normalised height at [index], with a slow settle worked into it. */
     fun surfaceAt(pile: SeasonalPile, index: Int): Float {
@@ -189,7 +289,10 @@ private class PileFrame(
         // completed a cycle every ~two columns, which at 48 columns is a 40-pixel zigzag
         // along the crest - a bank drawn with a comb. These wavelengths are 20 and 8
         // columns, so the surface undulates instead of buzzing.
-        val grain = sin(index * 0.31f + 0.7f) * 0.012f + sin(index * 0.77f + 2.1f) * 0.006f
+        val grain = (
+            sin(index * 0.31f + 0.7f) * 0.012f +
+                sin(index * 0.77f + 2.1f) * 0.006f
+            ) * grainScale
         return (pile.heightAt(fraction) + grain).coerceIn(0f, 1f)
     }
 
@@ -238,19 +341,32 @@ private fun DrawScope.buildPileSilhouette(pile: SeasonalPile, frame: PileFrame, 
  * to above the ground so the closed path's base line is not drawn across the bar or
  * the bottom of the screen as a seam.
  */
-private fun DrawScope.drawPileBody(path: Path, ink: PileInk, frame: PileFrame) {
+private fun DrawScope.drawPileBody(
+    path: Path,
+    ink: PileInk,
+    frame: PileFrame,
+    style: PileStyle
+) {
     val alpha = frame.alpha
     drawPath(path, ink.fill.copy(alpha = alpha * 0.96f))
-    // One shadow band, not two: the second pass was a full re-tessellation of the
-    // silhouette for a difference the eye cannot separate at this depth, and the rim
-    // stroke below already gives the crest its edge.
+    // A lit band near the crest and a darker band toward the ground give the bank
+    // a lit top and a thick base without another silhouette pass. Both are clipped
+    // fills of the same path, so the silhouette is still built once.
+    if (style.sheenAlpha > 0f) {
+        clipRect(
+            top = frame.ground - frame.maxHeightPx,
+            bottom = frame.ground - frame.maxHeightPx * 0.58f
+        ) {
+            drawPath(path, ink.rim.copy(alpha = alpha * style.sheenAlpha))
+        }
+    }
     clipRect(top = frame.ground - frame.maxHeightPx * 0.55f) {
-        drawPath(path, ink.shadow.copy(alpha = alpha * 0.16f))
+        drawPath(path, ink.shadow.copy(alpha = alpha * style.shadowAlpha))
     }
     clipRect(top = 0f, bottom = frame.ground - 1f) {
         drawPath(
             path = path,
-            color = ink.rim.copy(alpha = alpha * 0.84f),
+            color = ink.rim.copy(alpha = alpha * style.rimAlpha),
             style = Stroke(width = 1.4f + frame.maxHeightPx * 0.016f)
         )
     }
@@ -265,14 +381,19 @@ private fun DrawScope.drawPileBody(path: Path, ink: PileInk, frame: PileFrame) {
  */
 private fun DrawScope.drawRestingGlyphs(
     effect: SeasonalEffect,
+    palettes: List<ParticlePalette>,
     pile: SeasonalPile,
     frame: PileFrame,
     glyphPath: Path,
     glyphRadius: Float,
     step: Int,
-    highDetail: Boolean
+    highDetail: Boolean,
+    style: PileStyle
 ) {
-    val buried = if (highDetail) 1 else 0
+    // Winter flakes are tiny and near-white on a near-white bank: the buried pass
+    // spent a second carpet of full snowflake paths for marks the eye cannot
+    // separate from the drift, so snow keeps the sunlit surface pass only.
+    val buried = if (highDetail && style.buriedPass) 1 else 0
     for (pass in 0..buried) {
         val buriedPass = pass == 1
         // The buried pass is half as dense as the surface one. It exists to give the
@@ -290,6 +411,8 @@ private fun DrawScope.drawRestingGlyphs(
                 glyphRadius * 0.18f
             }
             val radius = glyphRadius * (0.72f + level * 0.55f) * if (buriedPass) 0.82f else 1f
+            val variant =
+                (index * 31 + effect.ordinal * 7 + pass * 13) % effect.variantCount
             drawSeasonalParticle(
                 effect = effect,
                 center = Offset(
@@ -299,11 +422,83 @@ private fun DrawScope.drawRestingGlyphs(
                 radius = radius,
                 rotationDegrees = sin(index * 2.31f + pass) * 48f + frame.shear * 22f,
                 alpha = frame.alpha * (if (buriedPass) 0.32f else 0.58f) + level * 0.28f,
-                variant = (index * 31 + effect.ordinal * 7 + pass * 13) % effect.variantCount,
+                variant = variant,
                 path = glyphPath,
-                highDetail = highDetail
+                highDetail = highDetail,
+                palette = paletteAt(palettes, variant)
             )
         }
+    }
+}
+
+/** How long the kicked-up pieces from a touched drift take to settle. */
+private const val SCATTER_DURATION = 1.05f
+
+/**
+ * The shapes kicked out of the drift by a touch.
+ *
+ * Drawn from the last [PileScatter] rather than simulated: the touch has already
+ * carved the hollow into the pile, and this is the visible aftermath - the same
+ * glyphs that were resting there lifting out in an arc and falling back down.
+ * Every feasible effect uses its own shape, so touching a snow bank throws flakes
+ * and touching a maple drift throws leaves. The count scales with the touched
+ * height so a thin dusting gives a small puff and a deep bank a fuller one.
+ */
+private fun DrawScope.drawPileScatter(
+    effect: SeasonalEffect,
+    palettes: List<ParticlePalette>,
+    pile: SeasonalPile,
+    frame: PileFrame,
+    glyphPath: Path,
+    glyphRadius: Float,
+    scatter: PileScatter,
+    seconds: Float,
+    highDetail: Boolean
+) {
+    if (!scatter.active) return
+    val age = seconds - scatter.startedSeconds
+    if (age < 0f || age > SCATTER_DURATION) return
+    val strength = scatter.strength.coerceIn(0f, 1f)
+    if (strength <= 0.01f) return
+    val progress = (age / SCATTER_DURATION).coerceIn(0f, 1f)
+    val centerColumn = (scatter.xFraction * frame.columns).toInt()
+        .coerceIn(0, frame.columns - 1)
+    val settledLevel = minOf(scatter.level, frame.surfaceAt(pile, centerColumn))
+    val startY = frame.heightY(scatter.level)
+    val endY = frame.heightY(settledLevel)
+    val originX = scatter.xFraction * frame.width
+    val count = (4 + (scatter.level * 8f).toInt()).coerceIn(4, 10)
+    val arc = sin(progress * PI.toFloat())
+    val push = 1f - (1f - progress) * (1f - progress)
+    val fade = (1f - progress * progress).coerceIn(0f, 1f)
+    val travel = frame.width * (0.03f + 0.10f * push * strength)
+    for (index in 0 until count) {
+        val slot = (index + 0.5f) / count * 2f - 1f
+        val jitter = sin(scatter.seed + index * 2.37f) * 0.42f
+        val side = (slot + jitter * 0.28f).coerceIn(-1.15f, 1.15f)
+        val variant = (
+            (index * 31 + effect.ordinal * 7 + scatter.seed.toInt()) % effect.variantCount +
+                effect.variantCount
+            ) % effect.variantCount
+        val launch = 0.42f + 0.34f * abs(sin(scatter.seed * 1.7f + index * 1.93f))
+        val radius = glyphRadius *
+            (0.76f + 0.26f * abs(sin(scatter.seed + index * 1.29f))) *
+            (1f - progress * 0.12f) *
+            (0.82f + scatter.level * 0.3f)
+        val x = originX + side * travel
+        val y = startY + (endY - startY) * progress -
+            frame.maxHeightPx * launch * strength * arc
+        drawSeasonalParticle(
+            effect = effect,
+            center = Offset(x.coerceIn(0f, frame.width), y),
+            radius = radius,
+            rotationDegrees = sin(scatter.seed + index) * 42f + side * 260f * push,
+            alpha = fade * (0.74f + scatter.level * 0.24f),
+            variant = variant,
+            path = glyphPath,
+            highDetail = highDetail,
+            palette = paletteAt(palettes, variant)
+        )
     }
 }
 
@@ -321,8 +516,8 @@ private fun DrawScope.drawPileSparkle(
         val sparkle = 0.45f + 0.55f * sin(seconds * 2.1f + index * 0.7f)
         if (sparkle < 0.72f) continue
         drawCircle(
-            color = ink.rim.copy(alpha = frame.alpha * 0.22f * sparkle),
-            radius = 1.15f,
+            color = ink.rim.copy(alpha = frame.alpha * 0.34f * sparkle),
+            radius = 1.25f,
             center = Offset(frame.xAt(index), frame.heightY(level) - 1.6f)
         )
     }
