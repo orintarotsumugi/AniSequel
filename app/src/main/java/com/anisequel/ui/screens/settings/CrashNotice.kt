@@ -9,7 +9,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -104,34 +103,38 @@ internal fun CrashNoticeDialog() {
             }
         },
         confirmButton = {
-            TextButton(
+            SettingsButton(
+                text = "Copy report",
+                variant = SettingsButtonVariant.Text,
                 onClick = {
                     copyToClipboard(context, text)
                     dismissed = true
-                },
-                shapes = settingsButtonShapes()
-            ) { Text("Copy report") }
+                }
+            )
         },
         dismissButton = {
             // Close keeps the report for the diagnostics page (or the next
             // launch's notice) and simply leaves. Without it the only ways
             // out were Copy, Delete, or an undiscoverable back/outside tap -
             // a reader who had read the notice had no labelled way to say so.
-            TextButton(
-                onClick = { showingReport = true },
-                shapes = settingsButtonShapes()
-            ) { Text("Show report") }
-            TextButton(
-                onClick = { dismissed = true },
-                shapes = settingsButtonShapes()
-            ) { Text("Close") }
-            TextButton(
+            SettingsButton(
+                text = "Show report",
+                variant = SettingsButtonVariant.Text,
+                onClick = { showingReport = true }
+            )
+            SettingsButton(
+                text = "Close",
+                variant = SettingsButtonVariant.Text,
+                onClick = { dismissed = true }
+            )
+            SettingsButton(
+                text = "Delete report",
+                variant = SettingsButtonVariant.Text,
                 onClick = {
                     CrashReports.clear(context)
                     dismissed = true
-                },
-                shapes = settingsButtonShapes()
-            ) { Text("Delete report") }
+                }
+            )
         }
     )
 }

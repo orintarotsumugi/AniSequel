@@ -100,7 +100,8 @@ Upstream license:
 Upstream references used for the adapted behaviour include
 `app/src/main/java/com/anisync/android/domain/recap/PeriodChange.kt`,
 `app/src/main/java/com/anisync/android/domain/stats/ActivityInsights.kt` and
-`app/src/main/java/com/anisync/android/domain/recap/RecapStory.kt`, plus
+`app/src/main/java/com/anisync/android/domain/recap/RecapStory.kt`,
+`app/src/main/java/com/anisync/android/data/AppIconManager.kt`, plus
 `app/src/main/java/com/anisync/android/presentation/share/studio/ShareStudioScreen.kt`,
 `StudioPanels.kt`, `StudioCapture.kt`, `ShareStudioUiState.kt`,
 `app/src/main/java/com/anisync/android/presentation/share/cards/ShareCardModels.kt`
@@ -129,6 +130,7 @@ tree.
 | `app/src/main/java/com/anisequel/ui/poster/PosterExporterDialog.kt` | Added AniSync's studio Reset action to the poster top bar with an Undo snackbar that restores the previous design and guards duplicate taps. Kept AniSequel's preview/layout panels and existing state wiring. |
 | `app/src/main/java/com/anisequel/ui/poster/PosterExporterViewModel.kt` | Added `resetDesign()` and `restoreDesign(design)` backing the Reset design + Undo flow, routed through the existing normalized design update and debounced persistence. No upstream code copied verbatim. |
 | `app/src/main/java/com/anisequel/ui/screens/profile/ActivityWrapUpScreen.kt` | Passed the profile `siteUrl` into `buildWrapUpShareCard` so the export studio can copy and share the real profile link. |
+| `app/src/main/java/com/anisequel/data/repository/AppIconManager.kt` | New file adapted from AniSync's `app/src/main/java/com/anisync/android/data/AppIconManager.kt`: keeps the `activity-alias` enable-before-disable swap, the persisted icon choice, the `enabledIcon()` fallback and the process-background timing (with `DONT_KILL_APP`). Replaced Hilt `@Singleton` with an Application-owned instance, renamed prefs and aliases, changed the default alias to `LauncherIconClassic`, replaced AniSync's icon set with AniSequel's Classic/Ink/Paper/Blue adaptive icons, and trimmed the enum to alias name and label; Settings composes its previews from the icon layers. |
 
 ## AniSync license text
 

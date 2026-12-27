@@ -272,11 +272,12 @@ internal object SettingsSearch {
         add(
             searchResult(
                 id = "display",
-                page = SettingsPage.DEVICE,
+                sectionName = TypeSection.DISPLAY.name,
+                page = SettingsPage.TYPE_AND_DISPLAY,
                 title = "Full-screen mode",
                 subtitle = "Hide the status and navigation bars",
-                eyebrow = "Device Manager",
-                icon = AppVectorIcons.DevicePhone,
+                eyebrow = "Type & display · Display",
+                icon = AppVectorIcons.FullscreenExpand,
                 keywords = "immersive display bars edge to edge",
                 priority = 10
             )

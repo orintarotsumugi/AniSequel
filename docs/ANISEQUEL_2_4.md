@@ -1,7 +1,7 @@
 # AniSequel 2.4 — redesign and engineering plan
 
 > **Historical document.** This is the redesign and audit plan that shipped in
-> AniSequel 2.4. The current release is 3.3.4; the code and the live release
+> AniSequel 2.4. The current release is 3.5.8; the code and the live release
 > notes live in [assets/changelog.json](../app/src/main/assets/changelog.json)
 > and [README.md](../README.md). Keep this file for the original direction,
 > guardrails and acceptance criteria, not as a description of the current app.

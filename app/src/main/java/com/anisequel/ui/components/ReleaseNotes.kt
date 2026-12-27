@@ -45,13 +45,18 @@ import com.anisequel.data.update.releaseNoteTone
  *
  * ## Colour, without inventing categories
  *
- * Each note carries a tone inferred from its title (`releaseNoteTone`) and a dot
- * plus a one-word label in that tone's colour. This is the update's only
- * at-a-glance answer to "what kind of release is this": six paragraphs of
- * `bodySmall` in a dialog all look identical, and a reader who only cares about a
- * crash fix should not have to read six titles to find it. The categories are the
- * app's own outcomes - New, Fix, Faster, Changed, Note - rather than a taxonomy
- * the changelog does not actually record.
+ * Each note carries a tone inferred from its title (`releaseNoteTone`) and is drawn
+ * as a card in that tone's M3 container, with a tone chip and matching code/emphasis
+ * colour. This is the update's only at-a-glance answer to "what kind of release is
+ * this": six paragraphs of `bodySmall` in a dialog all look identical, and a reader
+ * who only cares about a crash fix should not have to read six titles to find it.
+ * The categories are the app's own outcomes - New, Fix, Faster, Changed, Note -
+ * rather than a taxonomy the changelog does not actually record.
+ *
+ * The card colour is a *container/content pair* from the current scheme, never a
+ * raw hue: it keeps contrast in light and dark and under dynamic colour. The update
+ * hero reads the first note's pair through [releaseToneColors], so the header and
+ * the lede card are the same colour family instead of two hand-picked tints.
  *
  * ## Markup
  *
@@ -84,34 +89,101 @@ fun ReleaseNotes(
     }
 }
 
+/**
+ * The four roles one tone needs, as M3 colour-scheme pairs.
+ *
+ * [container]/[onContainer] are the card surface; [accent]/[onAccent] are the
+ * small strong hit (the tone chip, the hero's icon tile and the tone dot). Both
+ * pairs are scheme roles, so the colour survives a light/dark switch and a
+ * dynamic-colour palette.
+ */
+internal data class ReleaseToneColors(
+    val container: Color,
+    val onContainer: Color,
+    val accent: Color,
+    val onAccent: Color
+)
+
+/**
+ * The current scheme's colour pair for [tone].
+ *
+ * Shared by the note cards below and the update hero
+ * (`ui/components/update/UpdatePromptParts.kt`), so the hero cannot drift to a
+ * different tint than the entry it is summarising. NOTE uses the neutral
+ * surface pair rather than a fourth accent: an unclassified entry has no
+ * category to shout about.
+ */
+@Composable
+internal fun releaseToneColors(tone: ReleaseNoteTone): ReleaseToneColors {
+    val scheme = MaterialTheme.colorScheme
+    return when (tone) {
+        ReleaseNoteTone.NEW -> ReleaseToneColors(
+            container = scheme.tertiaryContainer,
+            onContainer = scheme.onTertiaryContainer,
+            accent = scheme.tertiary,
+            onAccent = scheme.onTertiary
+        )
+        ReleaseNoteTone.FIX -> ReleaseToneColors(
+            container = scheme.primaryContainer,
+            onContainer = scheme.onPrimaryContainer,
+            accent = scheme.primary,
+            onAccent = scheme.onPrimary
+        )
+        ReleaseNoteTone.IMPROVE -> ReleaseToneColors(
+            container = scheme.secondaryContainer,
+            onContainer = scheme.onSecondaryContainer,
+            accent = scheme.secondary,
+            onAccent = scheme.onSecondary
+        )
+        ReleaseNoteTone.CHANGE -> ReleaseToneColors(
+            container = scheme.errorContainer,
+            onContainer = scheme.onErrorContainer,
+            accent = scheme.error,
+            onAccent = scheme.onError
+        )
+        ReleaseNoteTone.NOTE -> ReleaseToneColors(
+            container = scheme.surfaceContainerHighest,
+            onContainer = scheme.onSurface,
+            accent = scheme.onSurfaceVariant,
+            onAccent = scheme.surface
+        )
+    }
+}
+
+/** The tone a release's hero should take: its first note's, or NEW when none. */
+internal fun releaseNotesTone(notes: List<ReleaseNote>): ReleaseNoteTone =
+    notes.firstOrNull()?.let { releaseNoteTone(it.title) } ?: ReleaseNoteTone.NEW
+
 @Composable
 private fun ReleaseNoteCard(note: ReleaseNote) {
     val tone = remember(note.title) { releaseNoteTone(note.title) }
-    val toneColor = toneColor(tone)
+    val palette = releaseToneColors(tone)
+    val codeBackground = palette.accent.copy(alpha = 0.14f)
 
     Surface(
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.medium,
+        color = palette.container,
+        contentColor = palette.onContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.Top
         ) {
-            // The dot stays a bullet, not an icon: at 7dp the colour is the
-            // signal and a glyph would be a smudge. Its tone colour is what
-            // makes a six-note dialog scannable.
+            // The dot stays a bullet, not an icon: at 8dp the colour is the
+            // signal and a glyph would be a smudge. Its accent is the same hit
+            // as the chip, which is what makes a six-note dialog scannable.
             Box(
                 modifier = Modifier
-                    .padding(top = 6.dp, end = 10.dp)
-                    .size(7.dp)
+                    .padding(top = 5.dp, end = 10.dp)
+                    .size(8.dp)
                     .clip(CircleShape)
-                    .background(toneColor)
+                    .background(palette.accent)
             )
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = noteMarkup(note.title),
+                        text = noteMarkup(note.title, palette.accent, codeBackground),
                         // The title is the only line a reader scanning six notes
                         // actually reads. SemiBold rendered as the body's own
                         // medium face under several of the imported fonts, which
@@ -119,36 +191,34 @@ private fun ReleaseNoteCard(note: ReleaseNote) {
                         // paragraph. Bold is a real face here, not ExtraBold.
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
+                        color = palette.onContainer,
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(modifier = Modifier.size(6.dp))
-                    Text(
-                        text = tone.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = toneColor
-                    )
+                    Surface(
+                        shape = MaterialTheme.shapes.extraSmall,
+                        color = palette.accent,
+                        contentColor = palette.onAccent
+                    ) {
+                        Text(
+                            text = tone.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
                 }
                 note.detail?.takeIf { it.isNotBlank() }?.let { detail ->
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = noteMarkup(detail),
+                        text = noteMarkup(detail, palette.accent, codeBackground),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = palette.onContainer.copy(alpha = 0.86f)
                     )
                 }
             }
         }
     }
-}
-
-@Composable
-private fun toneColor(tone: ReleaseNoteTone): Color = when (tone) {
-    ReleaseNoteTone.NEW -> MaterialTheme.colorScheme.tertiary
-    ReleaseNoteTone.FIX -> MaterialTheme.colorScheme.primary
-    ReleaseNoteTone.IMPROVE -> MaterialTheme.colorScheme.secondary
-    ReleaseNoteTone.CHANGE -> MaterialTheme.colorScheme.error
-    ReleaseNoteTone.NOTE -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 /**
@@ -160,9 +230,7 @@ private fun toneColor(tone: ReleaseNoteTone): Color = when (tone) {
  * stray backtick should look like a typo, not swallow the rest of the sentence.
  */
 @Composable
-private fun noteMarkup(text: String): AnnotatedString {
-    val codeColor = MaterialTheme.colorScheme.primary
-    val codeBackground = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+private fun noteMarkup(text: String, codeColor: Color, codeBackground: Color): AnnotatedString {
     return remember(text, codeColor, codeBackground) {
         buildAnnotatedString {
             var cursor = 0

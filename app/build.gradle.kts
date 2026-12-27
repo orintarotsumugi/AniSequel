@@ -6,8 +6,8 @@
  * from gradle.properties here - they are asserted to match by
  * `VersionBaselineTest`, which is what keeps the two copies honest.
  */
-val BASELINE_VERSION_NAME = "3.5.7"
-val BASELINE_VERSION_CODE = 791
+val BASELINE_VERSION_NAME = "3.5.8"
+val BASELINE_VERSION_CODE = 792
 
 plugins {
   alias(libs.plugins.android.application)
@@ -286,6 +286,7 @@ dependencies {
   // poll of the existing AniList notification document - there is no push
   // service and no Firebase dependency. See `NotificationAlertsScheduler`.
   implementation(libs.androidx.work.runtime.ktx)
+  implementation(libs.androidx.lifecycle.process)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)

@@ -508,10 +508,10 @@ The updater reads `update.json` published as a GitHub Release asset:
 
 ```json
 {
-  "version": "3.3.4",
-  "version_code": 768,
-  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.3.4",
-  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.3.4/anisequel-universal.apk",
+  "version": "3.5.8",
+  "version_code": 792,
+  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.5.8",
+  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.5.8/anisequel-universal.apk",
   "notes": "- First release entry: description..."
 }
 ```
