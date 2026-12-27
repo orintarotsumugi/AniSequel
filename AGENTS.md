@@ -122,9 +122,10 @@ the reason it has not been made.
 - **A version pin that looks stale is usually load-bearing.** `material3` is pinned
   *above* the Compose BOM because the Expressive component set (LoadingIndicator,
   the wavy progress indicators, SplitButton, the morphing ButtonGroup) only exists
-  in the 1.5 line - the BOM still resolves the stable 1.4.0. Both the BOM and the
-  pin now sit on the Compose 1.12 line and require compileSdk 37; the reasoning
-  lives inline in `gradle/libs.versions.toml`. Read it before "tidying" it.
+  in the 1.5 line - the BOM still resolves the stable 1.4.0. The BOM now provides
+  Compose 1.13.1 and maps material3 1.5.0, and both require compileSdk 37.1 in
+  this app; the reasoning lives inline in `gradle/libs.versions.toml`. Read it
+  before "tidying" it.
 - **Scope every dependency.** `ui-tooling-preview` is `debugImplementation`, not
   `implementation`. A release APK has no business shipping preview tooling.
 - **Do not add `-keep` rules on `androidx.compose`.** R8 and

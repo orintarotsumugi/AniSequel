@@ -4,12 +4,16 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.anisequel.ui.components.detail.CoverFlightCurve
 import com.anisequel.ui.components.detail.DetailCoverFlightState
 import com.anisequel.ui.components.detail.DetailCoverTarget
+import com.anisequel.ui.components.detail.coverFlightTrailEnvelope
+import com.anisequel.ui.components.detail.coverFlightTrailProgress
 import com.anisequel.ui.components.detail.coverTravelRect
+import com.anisequel.ui.components.detail.flightShape
 import com.anisequel.ui.components.detail.toScreenRect
 import com.anisequel.ui.components.detail.toWindowRect
 import org.junit.Assert.assertEquals
@@ -95,20 +99,30 @@ class DetailCoverFlightTest {
             source.contains("contentScale = ContentScale.Crop")
         )
         assertTrue(
-            "the corner radius is not the page's shape, so the copy's corners do " +
-                "not travel with the frame the stroke draws",
-            source.contains("flightShape(originCornerPx, target.shape, p, size, this)")
+            "the copy's shape is not morphed frame by frame between the card and " +
+                "the page, so a circle, mixed corners or a cut-corner shape snaps",
+            source.contains("flightShape(originShape, originCornerPx, target.shape, p)")
         )
         assertTrue(
-            "the copy does not learn the pressed cover's corner, so a card with a " +
-                "different Settings corner takes off with the hero's corners",
+            "the copy does not learn the pressed cover's full shape and corner, so " +
+                "a card with a different Settings shape takes off with the hero's",
             source.contains("clipShape.cornerRadiusPx(rect.size, density)") &&
-                source.contains("originCornerPx = originCornerPx")
+                source.contains("clipShape") &&
+                source.contains("originShape = origin?.shape") &&
+                source.contains("originCornerPx = origin?.cornerRadiusPx")
+        )
+        assertTrue(
+            "the copy carries no poster-coloured wake, so the flight leaves no " +
+                "trace of the cover it came from",
+            source.contains(".coverFlightTrail(") &&
+                source.contains("color = target.tint") &&
+                source.contains("targetShape = target.shape")
         )
         assertTrue(
             "the copy carries the page's own poster shadow at the landing, so the " +
                 "hand-off drops a halo off a poster that had one a frame earlier",
-            source.contains("target.elevation.toPx() * p + 6.dp.toPx() * sin(p * PI).toFloat()")
+            source.contains("target.elevation.toPx() * p + 6.dp.toPx() * sin(p * PI).toFloat()") &&
+                source.contains("ambientShadowColor = target.tint")
         )
     }
 
@@ -238,6 +252,10 @@ class DetailCoverFlightTest {
         assertEquals("the flight must land unscaled", 1f, curve.scaleAt(1f), 0f)
         assertEquals("the flight must start unrotated", 0f, curve.rotationAt(0f), 0f)
         assertEquals("the flight must land unrotated", 0f, curve.rotationAt(1f), 0f)
+        assertEquals("the flight must start unpitched", 0f, curve.pitchAt(0f), 0f)
+        assertEquals("the flight must land unpitched", 0f, curve.pitchAt(1f), 0f)
+        assertEquals("the flight must start unyawed", 0f, curve.yawAt(0f), 0f)
+        assertEquals("the flight must land unyawed", 0f, curve.yawAt(1f), 0f)
         assertTrue(
             "the curve must actually lift the cover at the midpoint",
             curve.scaleAt(0.5f) > 1f && curve.rotationAt(0.5f) != 0f
@@ -724,7 +742,65 @@ class DetailCoverFlightTest {
         assertTrue(
             "the Studio hold-to-view poster never takes the press origin",
             studio.contains("DetailCoverFlight.take(listOf(posterUrl))") &&
-                studio.contains("originCornerPx = coverOrigin?.cornerRadiusPx")
+                studio.contains("originCornerPx = coverOrigin?.cornerRadiusPx") &&
+                studio.contains("originShape = coverOrigin?.shape")
+        )
+    }
+
+    /**
+     * The shape morph is exact at both ends and falls back to the target when
+     * the caller has no origin shape, so no flight can land on a different
+     * outline than the poster it hands over to.
+     */
+    @Test
+    fun `the shape morph keeps the exact endpoints and falls back to the target`() {
+        val card = RoundedCornerShape(4.dp)
+        val hero = RoundedCornerShape(24.dp)
+
+        assertTrue(
+            "progress 0 must draw the pressed card's own shape",
+            flightShape(card, 12f, hero, 0f) === card
+        )
+        assertTrue(
+            "progress 1 must draw the page's exact shape",
+            flightShape(card, 12f, hero, 1f) === hero
+        )
+        assertTrue(
+            "a missing origin must keep the target shape instead of snapping square",
+            flightShape(null, null, hero, 0.5f) === hero
+        )
+        assertTrue(
+            "a square viewer landing must morph to a zero-corner rounded shape",
+            flightShape(card, 12f, RectangleShape, 0.5f) !== card &&
+                flightShape(card, 12f, RectangleShape, 0.5f) !== RectangleShape
+        )
+    }
+
+    /**
+     * The wake is invisible at both ends and sits behind the copy on the way
+     * out as well as on the way in, so neither hand-off leaves a ghost.
+     */
+    @Test
+    fun `the poster-coloured wake is zero at both ends and trails the direction of travel`() {
+        assertEquals("the wake must be invisible at take-off", 0f, coverFlightTrailEnvelope(0f), 0f)
+        assertEquals("the wake must be invisible after landing", 0f, coverFlightTrailEnvelope(1f), 0f)
+        assertTrue(
+            "the wake must be visible mid-flight",
+            coverFlightTrailEnvelope(0.5f) > 0f
+        )
+        assertTrue(
+            "an opening wake must lag behind the copy",
+            coverFlightTrailProgress(0.6f, direction = 1f, lag = 0.1f) < 0.6f
+        )
+        assertTrue(
+            "a closing wake must lag behind the copy in the other direction",
+            coverFlightTrailProgress(0.6f, direction = -1f, lag = 0.1f) > 0.6f
+        )
+        assertEquals(
+            "a trailing sample must never leave the flight's progress range",
+            0f,
+            coverFlightTrailProgress(0.01f, direction = 1f, lag = 0.1f),
+            0f
         )
     }
 

@@ -1,17 +1,24 @@
 package com.anisequel.ui.components.detail
 
+import android.graphics.PathMeasure as AndroidPathMeasure
 import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -44,11 +51,21 @@ internal data class CoverFlightCurve(
     val lift: Float,
     /** Extra scale at the midpoint (1 + zoom), so the cover feels lifted. */
     val zoom: Float,
-    /** Tilt in degrees at the midpoint, alternating sign with the bow. */
-    val tilt: Float
+    /** In-plane tilt in degrees at the midpoint, alternating sign with the bow. */
+    val tilt: Float,
+    /**
+     * Second-harmonic bow: an S-bend that peaks either side of the midpoint,
+     * as a fraction of average cover width. Zero at both ends and at the middle.
+     */
+    val swing: Float = 0f,
+    /** Pitch about the horizontal axis in degrees; zero at both ends. */
+    val pitch: Float = 0f,
+    /** Yaw about the vertical axis in degrees; zero at both ends. */
+    val yaw: Float = 0f
 ) {
     val isStraight: Boolean
-        get() = side == 0f && drift == 0f && lift == 0f && zoom == 0f && tilt == 0f
+        get() = side == 0f && drift == 0f && lift == 0f && zoom == 0f && tilt == 0f &&
+            swing == 0f && pitch == 0f && yaw == 0f
 
     /**
      * The offset from the straight-line rectangle at [progress].
@@ -61,7 +78,8 @@ internal data class CoverFlightCurve(
     fun offset(origin: Rect, target: Rect, progress: Float): Offset {
         val p = progress.coerceIn(0f, 1f)
         val arc = arcAt(p)
-        if (isStraight || arc == 0f) return Offset.Zero
+        val bend = swingAt(p)
+        if (isStraight || (arc == 0f && bend == 0f)) return Offset.Zero
         val dx = target.center.x - origin.center.x
         val dy = target.center.y - origin.center.y
         val length = sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
@@ -71,15 +89,20 @@ internal data class CoverFlightCurve(
         val bow = cover * side
         val sway = cover * drift
         val rise = cover * lift
+        val sBend = cover * swing
         return Offset(
-            x = (perpendicularX * bow + sway) * arc,
-            y = (perpendicularY * bow + rise) * arc
+            x = (perpendicularX * bow + sway) * arc + perpendicularX * sBend * bend,
+            y = (perpendicularY * bow + rise) * arc + perpendicularY * sBend * bend
         )
     }
 
     fun scaleAt(progress: Float): Float = 1f + zoom * arcAt(progress)
 
     fun rotationAt(progress: Float): Float = tilt * arcAt(progress)
+
+    fun pitchAt(progress: Float): Float = pitch * arcAt(progress)
+
+    fun yawAt(progress: Float): Float = yaw * arcAt(progress)
 
     /**
      * `sin(PI * p)`, forced to exactly zero at both ends.
@@ -96,6 +119,19 @@ internal data class CoverFlightCurve(
         return sin(PI * p).toFloat()
     }
 
+    /**
+     * The S-bend envelope, `sin(2 PI p)`, zero at 0, 0.5 and 1.
+     *
+     * Endpoints are again forced exact: the floating-point sine at 1 is not
+     * zero, and an S-bend offset leaked into the landing frame would put the
+     * copy a fraction of a pixel off the poster it is handing over to.
+     */
+    private fun swingAt(progress: Float): Float {
+        val p = progress.coerceIn(0f, 1f)
+        if (p == 0f || p == 0.5f || p == 1f) return 0f
+        return sin(2f * PI * p).toFloat()
+    }
+
     companion object {
         val Straight = CoverFlightCurve(side = 0f, drift = 0f, lift = 0f, zoom = 0f, tilt = 0f)
 
@@ -103,19 +139,25 @@ internal data class CoverFlightCurve(
          * One flight's variation, derived only from [seed].
          *
          * Kept small on purpose: a flight is a hand-off between two rectangles,
-         * not a performer. The bow stays under a sixth of the cover's width and
-         * the tilt under four degrees, so even the largest variation still lands
-         * exactly on the poster and reads as a flourish rather than a wobble.
+         * not a performer. The bow stays under a fifth of the cover's width, the
+         * S-bend under a twentieth, and the 3D turns under six degrees, so even
+         * the largest variation still lands exactly on the poster and reads as a
+         * flourish rather than a wobble.
          */
         fun random(seed: Int): CoverFlightCurve {
             val random = Random(seed)
             val direction = if (random.nextBoolean()) 1f else -1f
-            val side = direction * random.between(0.06f, 0.16f)
+            val side = direction * random.between(0.06f, 0.17f)
             val drift = random.signed(0.055f)
-            val lift = random.signed(0.085f)
-            val zoom = random.between(0.015f, 0.055f)
-            val tilt = direction * random.between(0.6f, 3.2f)
-            return CoverFlightCurve(side, drift, lift, zoom, tilt)
+            val lift = random.signed(0.09f)
+            val zoom = random.between(0.015f, 0.06f)
+            val tilt = direction * random.between(0.6f, 3.6f)
+            // Half the opens get an S-bend, so a run of opens alternates between
+            // one broad arc and an arc that changes mind halfway.
+            val swing = if (random.nextBoolean()) random.signed(0.05f) else 0f
+            val pitch = random.signed(4.5f)
+            val yaw = random.signed(5.5f)
+            return CoverFlightCurve(side, drift, lift, zoom, tilt, swing, pitch, yaw)
         }
 
         private fun Random.between(from: Float, to: Float): Float =
@@ -213,22 +255,161 @@ internal fun Shape.cornerRadiusPx(size: Size, density: Density): Float? = when (
 }
 
 /**
- * The shape the copy draws on this frame: the card's corner at take-off, the
- * page's at the landing, and the straight line between them in between.
+ * The shape the copy draws on this frame: the card's shape at take-off, the
+ * page's at the landing, and a morph between them in between.
  *
- * Falls back to the target shape when either end is not a rounded rectangle, so
- * an unknown shape keeps the old behaviour rather than snapping to a square.
+ * Rounded rectangles (including `CircleShape`, which is a percent-50 rounded
+ * shape, and the per-corner shapes) take [ExpressiveShapes.morph], so every
+ * corner - fixed, percent or px - is interpolated in its own units and the
+ * radius is re-evaluated at the travelling size. That fixes the old flight:
+ * it read only `topStart`, so a card with a different corner on the other
+ * three edges snapped to the hero's shape on the first frame, and a circle
+ * lost its roundness the moment it left the card.
+ *
+ * Any other shape pair - including `AbsoluteRoundedCornerShape`,
+ * `CutCornerShape` and the Material polygon shapes - falls through to
+ * [PathMorphShape]. A missing origin keeps the old fallback to the target so
+ * an unknown caller still lands where it was always going to.
  */
 internal fun flightShape(
+    startShape: Shape?,
     startCornerPx: Float?,
     targetShape: Shape,
-    progress: Float,
-    size: Size,
-    density: Density
+    progress: Float
 ): Shape {
-    val start = startCornerPx ?: return targetShape
-    val end = targetShape.cornerRadiusPx(size, density) ?: return targetShape
-    return RoundedCornerShape(lerp(start, end, progress.coerceIn(0f, 1f)))
+    val p = progress.coerceIn(0f, 1f)
+    val start = startShape ?: startCornerPx?.let { RoundedCornerShape(it) } ?: return targetShape
+    if (p == 0f) return start
+    if (p == 1f) return targetShape
+    val fromRounded = start.roundedOrNull()
+    val toRounded = targetShape.roundedOrNull()
+    if (fromRounded != null && toRounded != null) {
+        return ExpressiveShapes.morph(fromRounded, toRounded, p)
+    }
+    return PathMorphShape(start, targetShape, p)
+}
+
+/**
+ * The rounded shape behind [Shape], or a square stand-in for [RectangleShape].
+ *
+ * The viewer's landing frame is a square `RectangleShape`; treating it as a
+ * zero-corner rounded rectangle lets the same morph run all the way to square
+ * instead of falling into the path sampler for the most common flight in the
+ * app.
+ */
+private fun Shape.roundedOrNull(): RoundedCornerShape? = when {
+    this is RoundedCornerShape -> this
+    this === RectangleShape -> RoundedCornerShape(0f)
+    else -> null
+}
+
+/**
+ * Morphs two arbitrary shape outlines by sampling both paths at the same
+ * points and interpolating those points.
+ *
+ * The app's cover shapes are rounded rectangles today, which have an exact
+ * cheap morph. The fallback exists so a decorative Material polygon shape or
+ * a cut corner used as a press origin still leaves the card as the shape the
+ * reader saw, instead of the old snap to the target on frame one. Both shapes
+ * are sampled with the same contour count, winding direction and start index
+ * so the intermediate outline cannot fold through itself.
+ */
+private class PathMorphShape(
+    private val from: Shape,
+    private val to: Shape,
+    private val progress: Float
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density
+    ): Outline {
+        val fromOutline = from.createOutline(size, layoutDirection, density)
+        val toOutline = to.createOutline(size, layoutDirection, density)
+        val startContours = fromOutline.sampledContours()
+        val endContours = toOutline.sampledContours()
+        if (startContours.isEmpty() || startContours.size != endContours.size) {
+            return toOutline
+        }
+        val blended = Path()
+        for (index in startContours.indices) {
+            val first = startContours[index]
+            val second = endContours[index].alignedTo(first)
+            val t = progress
+            blended.moveTo(lerp(first[0].x, second[0].x, t), lerp(first[0].y, second[0].y, t))
+            for (point in 1 until first.size) {
+                blended.lineTo(lerp(first[point].x, second[point].x, t), lerp(first[point].y, second[point].y, t))
+            }
+            blended.close()
+        }
+        return Outline.Generic(blended)
+    }
+}
+
+private const val CONTOUR_SAMPLES = 64
+
+/** Samples every contour of an outline at [CONTOUR_SAMPLES] equally spaced points. */
+private fun Outline.sampledContours(): List<List<Offset>> {
+    val path = when (this) {
+        is Outline.Rectangle -> Path().apply { addRect(rect) }
+        is Outline.Rounded -> Path().apply { addRoundRect(roundRect) }
+        is Outline.Generic -> path
+    }
+    // Compose's PathMeasure stops at the first contour and does not expose
+    // Android's nextContour(), so read the backing Android path to sample
+    // every contour of a multi-contour outline.
+    val measure = AndroidPathMeasure()
+    measure.setPath(path.asAndroidPath(), false)
+    val contours = mutableListOf<List<Offset>>()
+    val position = FloatArray(2)
+    do {
+        val length = measure.length
+        if (length > 0f) {
+            contours += List(CONTOUR_SAMPLES) { index ->
+                measure.getPosTan(length * index / CONTOUR_SAMPLES, position, null)
+                Offset(position[0], position[1])
+            }
+        }
+    } while (measure.nextContour())
+    return contours
+}
+
+/**
+ * Rotates a contour's sample ring to the index nearest the reference's start,
+ * reversing winding when the two paths were authored in opposite directions.
+ */
+private fun List<Offset>.alignedTo(reference: List<Offset>): List<Offset> {
+    val sameWinding = if (signedArea() * reference.signedArea() < 0f) reversed() else this
+    val count = sameWinding.size
+    var bestShift = 0
+    var bestCost = Float.MAX_VALUE
+    for (shift in 0 until count) {
+        var cost = 0f
+        for (index in 0 until count) {
+            val candidate = sameWinding[(index + shift) % count]
+            val target = reference[index]
+            val dx = candidate.x - target.x
+            val dy = candidate.y - target.y
+            cost += dx * dx + dy * dy
+            if (cost >= bestCost) break
+        }
+        if (cost < bestCost) {
+            bestCost = cost
+            bestShift = shift
+        }
+    }
+    if (bestShift == 0) return sameWinding
+    return List(count) { index -> sameWinding[(index + bestShift) % count] }
+}
+
+private fun List<Offset>.signedArea(): Float {
+    var sum = 0f
+    for (index in indices) {
+        val next = this[(index + 1) % size]
+        val current = this[index]
+        sum += current.x * next.y - next.x * current.y
+    }
+    return sum
 }
 
 /**

@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -90,12 +91,17 @@ internal fun settingsLevelMove(initialState: Any?, targetState: Any?): SettingsL
 internal fun AnimatedContentTransitionScope<*>.settingsLevelTransition(): ContentTransform =
     when (settingsLevelMove(initialState, targetState)) {
         SettingsLevelMove.OPEN -> {
+            // The arriving page takes the larger share of the travel and the
+            // shelf recedes less, so the direction reads as one page covering
+            // the other rather than two cards swapping places. The shelf also
+            // settles to 97%, the exact value CLOSE returns it from, so going
+            // back and forth never jumps at either hand-off.
             val enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
                 slideInHorizontally(
                     animationSpec = ExpressiveMotion.FastSpatialOffset
-                ) { width -> width / 4 } +
+                ) { width -> width / 3 } +
                 scaleIn(
-                    initialScale = 0.98f,
+                    initialScale = 0.97f,
                     animationSpec = ExpressiveMotion.SettleSpatial
                 )
             val exit = fadeOut(animationSpec = ExpressiveMotion.FastEffects) +
@@ -103,26 +109,31 @@ internal fun AnimatedContentTransitionScope<*>.settingsLevelTransition(): Conten
                     animationSpec = ExpressiveMotion.FastSpatialOffset
                 ) { width -> -width / 5 } +
                 scaleOut(
-                    targetScale = 0.99f,
+                    targetScale = 0.97f,
                     animationSpec = ExpressiveMotion.SettleSpatial
                 )
             (enter togetherWith exit) using null
         }
         SettingsLevelMove.CLOSE -> {
             // The shelf returns in place - no travel at all, only the settle
-            // back from the 99% it shrank to when the page covered it, which is
+            // back from the 97% it shrank to when the page covered it, which is
             // the exact reverse of the push above. The page leaves downwards:
-            // the outgoing page falls a tenth of its height and fades, so only
-            // one surface is moving and the eye knows which one left.
+            // the outgoing page falls a tenth of its height, shrinks slightly
+            // away from the reader and fades, so only one surface is moving and
+            // the eye knows which one left.
             val enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
                 scaleIn(
-                    initialScale = 0.99f,
+                    initialScale = 0.97f,
                     animationSpec = ExpressiveMotion.SettleSpatial
                 )
             val exit = fadeOut(animationSpec = ExpressiveMotion.FastEffects) +
                 slideOutVertically(
                     animationSpec = ExpressiveMotion.FastSpatialOffset
-                ) { height -> height / 10 }
+                ) { height -> height / 10 } +
+                scaleOut(
+                    targetScale = 0.96f,
+                    animationSpec = ExpressiveMotion.SettleSpatial
+                )
             ContentTransform(
                 targetContentEnter = enter,
                 initialContentExit = exit,
@@ -132,15 +143,22 @@ internal fun AnimatedContentTransitionScope<*>.settingsLevelTransition(): Conten
         }
         SettingsLevelMove.PEER -> {
             // Same depth, no stack direction to claim: neither page is deeper
-            // than the other, so neither pushes in nor drops away. A plain
-            // crossfade with a small settle says "replaced", which is the only
+            // than the other, so neither pushes in nor drops away. A crossfade
+            // with a small settle and a slight vertical drift says
+            // "replaced" without suggesting a stack direction, which is the only
             // true thing about the move.
             val enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
+                slideInVertically(
+                    animationSpec = ExpressiveMotion.FastSpatialOffset
+                ) { height -> height / 24 } +
                 scaleIn(
                     initialScale = 0.98f,
                     animationSpec = ExpressiveMotion.SettleSpatial
                 )
             val exit = fadeOut(animationSpec = ExpressiveMotion.FastEffects) +
+                slideOutVertically(
+                    animationSpec = ExpressiveMotion.FastSpatialOffset
+                ) { height -> -height / 24 } +
                 scaleOut(
                     targetScale = 0.98f,
                     animationSpec = ExpressiveMotion.SettleSpatial

@@ -32,6 +32,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -175,6 +176,8 @@ fun FullScreenCoverViewer(
      * on the pager's frame.
      */
     originCornerPx: Float? = null,
+    /** The pressed poster's full shape; morphs to square on the pager's frame. */
+    originShape: Shape? = null,
     onDismiss: () -> Unit
 ) {
     // Scale, pan and the measured frame live in one holder: the double-tap, the
@@ -572,6 +575,7 @@ fun FullScreenCoverViewer(
                     target = target,
                     progress = { reveal.value },
                     originCornerPx = originCornerPx,
+                    originShape = originShape,
                     curve = flightCurve
                 )
             }
