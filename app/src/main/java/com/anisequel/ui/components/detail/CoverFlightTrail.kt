@@ -75,11 +75,13 @@ internal fun Modifier.coverFlightTrail(
     startShape: Shape? = null,
     startCornerPx: Float? = null,
     targetShape: Shape = RectangleShape,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    trailStrength: Float = 1f
 ): Modifier = composed {
     val state = remember(origin, target) { CoverFlightTrailState() }
     drawBehind {
-        if (!enabled || color.alpha <= 0f) return@drawBehind
+        val strengthScale = trailStrength.coerceIn(0f, 1f)
+        if (!enabled || color.alpha <= 0f || strengthScale <= 0f) return@drawBehind
         val p = progress().coerceIn(0f, 1f)
         val envelope = coverFlightTrailEnvelope(p)
         if (envelope <= 0f) return@drawBehind
@@ -88,7 +90,7 @@ internal fun Modifier.coverFlightTrail(
         for (index in TRAIL_SAMPLES downTo 1) {
             val sample = coverFlightTrailProgress(p, direction, TRAIL_STEP * index)
             val strength = 1f - (index - 1f) / TRAIL_SAMPLES.toFloat()
-            val alpha = color.alpha * envelope * TRAIL_MAX_ALPHA * strength * strength
+            val alpha = color.alpha * envelope * TRAIL_MAX_ALPHA * strength * strength * strengthScale
             if (alpha <= 0.001f) continue
             val rect = coverTravelRect(origin, target, sample, curve)
             val width = rect.width.roundToInt().coerceAtLeast(1).toFloat()

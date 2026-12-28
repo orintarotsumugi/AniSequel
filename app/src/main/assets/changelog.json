@@ -1,6 +1,27 @@
 {
   "versions": [
     {
+      "version": "3.6.6",
+      "entries": [
+        {
+          "title": "Cover flights start from the right place",
+          "detail": "The full-screen cover viewer now re-checks its dialog window position before every frame, so the artwork no longer starts off-target when the dialog is still being placed or its window moves in split-screen or freeform."
+        },
+        {
+          "title": "Calmer cover flight variation",
+          "detail": "The random bow, drift, lift, zoom, tilt, swing, pitch and yaw are scaled to the smaller of the two cover sizes and kept inside a tighter corridor, so each open still has its own route without carrying the cover away from its path."
+        },
+        {
+          "title": "Motion studio",
+          "detail": "Motion studio is a new Settings page directly below Interface. It puts the real cover flight under a live preview beside its curve sliders, smoothness controls for shadow, trail, edge blur, corner glow and fold depth, page transition styles with open and close speeds, and global spring stiffness and bounce. The existing motion style picker and sample moved there unchanged."
+        },
+        {
+          "title": "Paper closing cover preset and custom flight curves",
+          "detail": "The cover flight editor offers Arc, S-Bend, Straight, Floaty, Springy and Paper closing presets, a per-open variation amount and custom curve sliders. Choosing a preset copies its numbers into the editor, editing a slider marks the flight Custom, and the card-to-page flight and full-screen viewer now draw the chosen shadow, wake, edge blur and fold shading."
+        }
+      ]
+    },
+    {
       "version": "3.6.5",
       "entries": [
         {

@@ -20,8 +20,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawOutline
@@ -46,6 +48,7 @@ import coil.request.ImageRequest
 import com.anisequel.ui.components.cards.LocalCardDesign
 import com.anisequel.ui.components.cards.unseamedCover
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.expressive.MotionStudioRuntime
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
 import kotlin.math.roundToInt
@@ -366,7 +369,9 @@ internal fun SheetCoverFlight(
      * and kept for the close, so the poster returns along the same path it took
      * in instead of picking a new one mid-flight.
      */
-    curve: CoverFlightCurve = CoverFlightCurve.Straight
+    curve: CoverFlightCurve = CoverFlightCurve.Straight,
+    /** Shadow/trail/edge/fold choices; previews pass their draft explicitly. */
+    visuals: CoverFlightVisuals = CoverFlightVisuals.current
 ) {
     if (!target.filled || target.rect.width <= 0f || target.rect.height <= 0f) return
     val context = LocalContext.current
@@ -405,7 +410,8 @@ internal fun SheetCoverFlight(
                 startShape = originShape,
                 startCornerPx = originCornerPx,
                 targetShape = target.shape,
-                enabled = visible
+                enabled = visible,
+                trailStrength = visuals.trailStrength
             )
             .graphicsLayer {
                 alpha = if (visible) 1f else 0f
@@ -429,14 +435,21 @@ internal fun SheetCoverFlight(
                 // tint matches the hero's poster shadow, so the halo belongs to
                 // the title rather than being neutral black.
                 shadowElevation =
-                    target.elevation.toPx() * p + 6.dp.toPx() * sin(p * PI).toFloat()
+                    target.elevation.toPx() * p + 6.dp.toPx() * sin(p * PI).toFloat() * visuals.shadowStrength
                 ambientShadowColor = target.tint
                 spotShadowColor = Color.Black
+                val blur = coverFlightEdgeBlurPx(visuals.edgeBlur, p, density)
+                renderEffect = if (blur > 0f) {
+                    BlurEffect(blur, blur, TileMode.Clamp)
+                } else {
+                    null
+                }
                 // Every corner and every shape the app can give a poster morphs from the card to the hero here.
                 shape = flightShape(originShape, originCornerPx, target.shape, p)
                 clip = true
             }
             .background(target.tint)
+            .coverFlightVisuals(progress = progress, visuals = visuals, bloomColor = target.tint)
             // The page's hairline, carried for the whole flight. The copy used to
             // land without one, so the hero's frame appeared a frame after the
             // poster did - a flash of the only edge the flight did not draw. It is
@@ -619,24 +632,11 @@ internal class DetailCoverFlightState(
     /**
      * 1 while the page's own poster is the one on screen, 0 while the copy is.
      *
-     * Read in the draw phase by the hero, so this changes no layout. The page
-     * draws its poster from its first frame because that is what the copy lands
-     * on; hiding it while the copy is on stage is what makes the hand-off
-     * seamless, since both sides show the same picture over the same rectangle.
-     *
-     * It is tied to [onStage] rather than to the flight's progress, and that is the
-     * fix for two holes at once. Before, the poster was hidden from the first frame
-     * of the open - before the copy had a picture to cover it with - so a slow
-     * decode showed the page's background where its artwork should be. On the way
-     * out the poster stayed drawn until the flight ended, so the page kept a copy
-     * of the poster at the hero's place while the flying copy shrank away from it:
-     * a ghost that outlived the thing it was standing in for. Both are the same
-     * question - is the copy the picture now? - and [onStage] is the answer.
-     *
-     * [painting] is part of the same answer. The copy is composed invisibly while
-     * its picture decodes, and `begin()` releases the page's entrance only after
-     * `copyReady`, so without the flag the first frame after that release would
-     * hide the hero for a copy whose painter is still empty.
+     * Read in the draw phase by the hero, so this changes no layout. It used to
+     * follow the flight's progress, which hid the hero before the copy had a
+     * picture (a slow decode showed the page background) and kept a ghost of the
+     * poster after the close; tying it to [onStage] and [painting] makes the copy
+     * the picture only once it can actually paint.
      */
     val reveal: () -> Float = { if (onStage.value && painting.value && !abandoned.value) 0f else 1f }
 
@@ -677,16 +677,10 @@ internal class DetailCoverFlightState(
     /**
      * Moves the press's rectangle into the page's window.
      *
-     * Called by [Overlay], which is composed inside the page's dialog, and therefore
-     * reads that dialog's own view. The launcher outside the dialog used to do this
-     * with the activity's view; the two windows happen to share an origin on a
-     * full-screen phone, but not in split screen or freeform, and the copy then
-     * started from the activity's corner instead of the pressed poster.
-     *
-     * Without the conversion the copy flew toward a rectangle expressed in the
-     * *card's* window: for a poster in the character sheet that is most of a screen
-     * away from where the page thought it was, and the copy arrived from a corner of
-     * the display instead of from the artwork under the finger.
+     * Called by [Overlay], which is composed inside the page's dialog and reads
+     * that dialog's own view. Without the conversion the copy flew toward a
+     * rectangle expressed in the *card's* window, arriving from a corner of the
+     * display instead of from the artwork under the finger in split screen.
      */
     fun anchor(windowOrigin: IntOffset) {
         val screen = screenOrigin ?: return
@@ -858,7 +852,7 @@ internal fun rememberDetailCoverFlight(
     // state (not regenerated by layout) so recomposition and the reverse spring
     // replay the same path instead of jittering.
     val curve = remember(flightKey) {
-        if (origin == null) CoverFlightCurve.Straight else CoverFlightCurve.random(Random.nextInt())
+        if (origin == null) CoverFlightCurve.Straight else coverFlightCurveFor(MotionStudioRuntime.settings, Random.nextInt())
     }
     val state = remember(flightKey, origin) {
         DetailCoverFlightState(
