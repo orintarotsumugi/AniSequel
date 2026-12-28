@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.rememberBoundSliderState
 import java.util.Locale
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 
 /**
@@ -87,7 +88,7 @@ internal fun ThemeSongTransportBar(
     val end = playback.durationSeconds
     val limit = if (end > 0f) end else 1f
     val heldSeek = heldSeekSeconds?.takeIf { target ->
-        kotlin.math.abs(playback.positionSeconds - target) > THEME_SONG_SEEK_SETTLE_SECONDS
+        abs(playback.positionSeconds - target) > THEME_SONG_SEEK_SETTLE_SECONDS
     }
     val shown = (scrubSeconds ?: heldSeek ?: playback.positionSeconds).coerceIn(0f, limit)
     val enabled = playback.isReady

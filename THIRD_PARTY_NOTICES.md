@@ -19,8 +19,7 @@ Upstream references used for the adapted files include
 `TextUtils.kt`, `connections/anilist/anilistGraphql.kt`,
 `connections/anilist/AnilistQueries.kt`, `profile/ProfileActivity.kt`,
 `profile/StatsFragment.kt`, `profile/StatsViewModel.kt`, `profile/StatCharts.kt`,
-`ImageUtils.kt`, `media/TrailerHtml.kt`, `media/TrailerBannerHelper.kt`,
-`media/MediaInfoSections.kt` and `ui/components/Components.kt` in Dantotsu's
+`ImageUtils.kt` and `ui/components/Components.kt` in Dantotsu's
 `app/src/main/java/ani/dantotsu/` tree.
 
 ### Adapted files and changes
@@ -59,8 +58,6 @@ Upstream references used for the adapted files include
 | `app/src/main/java/com/anisequel/ui/screens/profile/ProfileStatsSummaryCard.kt` | Made the summary card media-aware: the existing six anime figures are unchanged, while the Manga view shows Dantotsu `CompactStatsContent`'s entries/chapters/volumes totals plus the manga mean score, using AniSequel's card layout and cells. The Stats redesign restyled the cells as tonal icon tiles and animated the media switch with the shared motion tokens; figures and formatting are unchanged. |
 | `app/src/main/java/com/anisequel/ui/screens/profile/ProfileStatsPeopleCards.kt` | New file for the Stats redesign's People cards: avatar rows (portrait or themed vector fallback), draw-phase animated share bars, value pills and clickable rows that open the person sheet or studio page when an id and callback are present. Built from AniSequel's Material 3 Expressive components; no upstream Compose code was copied. |
 | `app/src/main/java/com/anisequel/data/repository/DemoProfileProvider.kt` | Expanded the demo profile's anime and manga statistics fixtures with the additional distributions and per-row metric fields so the new filters and cards have representative data in demo mode. |
-| `app/src/main/java/com/anisequel/ui/components/detail/info/trailer/NovaTrailerHtml.kt` | New file adapted from `trailerPlayerHtml()` in `ani/dantotsu/media/TrailerHtml.kt`: kept the youtube-nocookie iframe, full-viewport black document and player parameters (autoplay, rel=0, modestbranding, controls=1, fs=0); added `TrailerResolver.isVideoId()` validation before interpolation, `playsinline=1` for phone playback and `enablejsapi=1` for host pause control; omitted the unused placeholder document because AniSequel's trailer card is already the poster and play control. |
-| `app/src/main/java/com/anisequel/ui/components/detail/info/NovaTrailerPlayer.kt` | New file adapted from the WebView configuration in `TrailerBannerHelper.loadTrailer()` and the inline WebView host in `MediaInfoSections.TrailerSection()`: kept JavaScript/DOM storage, overview mode, gesture-free media playback, navigation blocking and the app's own retry/open-on-YouTube escapes; reimplemented as a Compose dialog that loads the reference document only after layout, uses an AniSequel-owned HTTPS base URL/custom app origin (avoiding Dantotsu's youtube-nocookie base URL, which AniSequel's history records as YouTube 152/153 errors), keeps the WebView visible with no clip/fade/transform, refuses mixed content and file/content access, and pauses the iframe when the app backgrounds. |
 
 ## Dantotsu license text
 
