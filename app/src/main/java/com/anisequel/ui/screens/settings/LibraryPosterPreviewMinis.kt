@@ -126,54 +126,70 @@ internal fun MiniPosterCaption(
     val titleOverlaid = shownTitle && style.titlePlacement == CardTitlePlacement.OVERLAY_BOTTOM
     val titleHidden = !shownTitle || style.titlePlacement == CardTitlePlacement.HIDDEN
     val scoreCorner = if (design.showScores) scoreCornerOf(style) else null
-    val rating = entry?.let { libraryRating(it, ListOwner.MINE) }
     Column(modifier = modifier) {
         if (!titleOverlaid && !titleHidden) {
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = previewTitle(entry),
-                style = miniCaptionStyle(),
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = if (large) 2 else 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            MiniCaptionTitle(entry = entry, large = large)
         }
-        if (design.showScores && scoreCorner == null && !titleHidden && rating != null) {
-            val banner = style.scorePlacement == CardScorePlacement.BANNER_BELOW_TITLE
-            Spacer(Modifier.height(1.dp))
-            Text(
-                text = "★ ${rating.label}",
-                style = miniCaptionStyle(),
-                fontWeight = FontWeight.Bold,
-                color = if (banner) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                maxLines = 1,
-                modifier = if (banner) {
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
-                        .background(MaterialTheme.colorScheme.secondaryContainer)
-                        .padding(horizontal = 3.dp, vertical = 1.dp)
-                } else {
-                    Modifier
-                }
-            )
+        if (design.showScores && scoreCorner == null && !titleHidden) {
+            MiniCaptionScore(entry = entry, style = style)
         }
         if (showMeta && design.printsText && large &&
             style.titlePlacement != CardTitlePlacement.HIDDEN
         ) {
-            Text(
-                text = previewEntryMeta(entry) ?: "",
-                style = miniCaptionStyle(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
+            MiniCaptionMeta(entry = entry)
         }
     }
+}
+
+@Composable
+private fun MiniCaptionTitle(entry: MediaListEntryItem?, large: Boolean) {
+    Spacer(Modifier.height(3.dp))
+    Text(
+        text = previewTitle(entry),
+        style = miniCaptionStyle(),
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = if (large) 2 else 1,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+@Composable
+private fun MiniCaptionScore(entry: MediaListEntryItem?, style: MediaCardStyle) {
+    val rating = entry?.let { libraryRating(it, ListOwner.MINE) } ?: return
+    val banner = style.scorePlacement == CardScorePlacement.BANNER_BELOW_TITLE
+    val bannerShape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner)
+    Spacer(Modifier.height(1.dp))
+    Text(
+        text = "★ ${rating.label}",
+        style = miniCaptionStyle(),
+        fontWeight = FontWeight.Bold,
+        color = if (banner) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        maxLines = 1,
+        modifier = if (banner) {
+            Modifier
+                .fillMaxWidth()
+                .clip(bannerShape)
+                .background(MaterialTheme.colorScheme.secondaryContainer)
+                .padding(horizontal = 3.dp, vertical = 1.dp)
+        } else {
+            Modifier
+        }
+    )
+}
+
+@Composable
+private fun MiniCaptionMeta(entry: MediaListEntryItem?) {
+    Text(
+        text = previewEntryMeta(entry) ?: "",
+        style = miniCaptionStyle(),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1
+    )
 }
 
 /** The rating as a tiny corner capsule on a preview cover. */
