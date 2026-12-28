@@ -634,9 +634,9 @@ internal class DetailCoverFlightState(
      * question - is the copy the picture now? - and [onStage] is the answer.
      *
      * [painting] is part of the same answer. The copy is composed invisibly while
-     * its picture decodes, and `onCopyReady` is what releases the page's entrance,
-     * so without the flag the first frame after that release would hide the hero
-     * for a copy whose painter is still empty.
+     * its picture decodes, and `begin()` releases the page's entrance only after
+     * `copyReady`, so without the flag the first frame after that release would
+     * hide the hero for a copy whose painter is still empty.
      */
     val reveal: () -> Float = { if (onStage.value && painting.value && !abandoned.value) 0f else 1f }
 
