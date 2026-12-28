@@ -106,6 +106,7 @@ internal fun WrapUpExportControls(
                     WrapUpTemplateCard(
                         template = template,
                         tone = options.tone,
+                        accent = options.accent,
                         selected = template == options.template,
                         onClick = { onOptionsChange(options.copy(template = template)) }
                     )
@@ -113,6 +114,28 @@ internal fun WrapUpExportControls(
             }
             Text(
                 text = options.template.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "Accent palette",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            ExpressiveSegmentedBar(
+                options = WrapUpExportAccent.entries.map { it.label },
+                selectedIndex = options.accent.ordinal,
+                onSelect = { index ->
+                    onOptionsChange(
+                        options.withAccent(WrapUpExportAccent.entries[index])
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("wrapup_accent_bar")
+            )
+            Text(
+                text = options.accent.description,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -311,10 +334,11 @@ private fun WrapUpExportSectionCard(
 private fun WrapUpTemplateCard(
     template: WrapUpExportTemplate,
     tone: WrapUpExportTone,
+    accent: WrapUpExportAccent,
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val palette = template.paletteFor(tone)
+    val palette = template.paletteFor(tone, accent)
     val container = rememberStateColor(
         active = selected,
         whenInactive = MaterialTheme.colorScheme.surfaceContainerHighest,

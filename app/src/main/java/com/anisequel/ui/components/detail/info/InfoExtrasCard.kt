@@ -189,33 +189,44 @@ private fun ExtraArtworkRows(
 }
 
 /**
- * The trailer row: one tap out of the app, or a search when there is no video.
+ * The trailer row, and the player it opens.
  *
- * This row used to open the in-app viewer. The viewer is gone - a cross-origin
- * video plane can report ready, run its audio and never paint, and that is not a
- * failure a reader should be asked to retry - so the row hands the video to
- * YouTube instead. An id AniList did not issue as YouTube's becomes a Google
- * search for the title rather than a player that cannot play it; the subtitle
- * says which of the two the tap will do.
+ * Opens the same in-app [NovaTrailerPlayer] the trailer card uses whenever
+ * AniList gave a real YouTube id. A trailer from another service has nothing
+ * to embed, so that tap becomes a Google search and the subtitle says so.
  */
 @Composable
 private fun ExtraTrailerRow(media: MediaNode) {
     val context = LocalContext.current
     val trailer = media.trailer ?: return
     val videoId = TrailerResolver.videoId(trailer.id, trailer.site)
+    var playing by remember(media.namespaceKey) { mutableStateOf(false) }
 
     InfoExtraRow(
         icon = AppVectorIcons.Trailer,
         title = "Watch the trailer",
-        subtitle = if (videoId != null) "Opens on YouTube" else "Searches on Google",
+        subtitle = if (videoId != null) "Plays in the app" else "Searches on Google",
         onClick = {
-            openTrailerExternally(
-                context = context,
-                url = videoId?.let(TrailerResolver::watchUrl),
-                query = "${media.displayName} official trailer"
-            )
+            if (videoId != null) {
+                playing = true
+            } else {
+                openTrailerExternally(
+                    context = context,
+                    url = null,
+                    query = "${media.displayName} official trailer"
+                )
+            }
         }
     )
+
+    if (playing && videoId != null) {
+        NovaTrailerPlayer(
+            videoId = videoId,
+            title = media.displayName,
+            fallbackUrl = TrailerResolver.watchUrl(videoId),
+            onDismiss = { playing = false }
+        )
+    }
 }
 
 /**

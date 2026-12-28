@@ -27,7 +27,32 @@ internal const val SHARE_SPOTLIGHT_HEIGHT = 104f
 internal const val SHARE_TITLE_BOX_HEIGHT = 68f
 internal const val SHARE_TITLE_PITCH = 78f
 internal const val SHARE_GRID_GAP = 18f
-private const val SHARE_BREAKDOWN_ROW_PITCH = 48f
+internal const val SHARE_RHYTHM_HEIGHT = 166f
+internal const val SHARE_TOP_RATED_LIMIT = 3
+internal const val SHARE_STUDIO_ROW_LIMIT = 5
+internal const val SHARE_BREAKDOWN_ROW_LIMIT = 5
+internal const val SHARE_STUDIO_PANEL_HEADER = 54f
+internal const val SHARE_STUDIO_ROW_PITCH = 42f
+internal const val SHARE_STUDIO_BAR_TOP = 26f
+internal const val SHARE_STUDIO_BAR_HEIGHT = 8f
+internal const val SHARE_STUDIO_PANEL_BOTTOM = 14f
+internal const val SHARE_BREAKDOWN_PANEL_HEADER = 52f
+internal const val SHARE_BREAKDOWN_ROW_PITCH = 48f
+internal const val SHARE_BREAKDOWN_BAR_TOP = 26f
+internal const val SHARE_BREAKDOWN_BAR_HEIGHT = 10f
+internal const val SHARE_BREAKDOWN_PANEL_BOTTOM = 16f
+private const val SHARE_TITLES_HEADER_HEIGHT = 68f
+private const val SHARE_TOP_RATED_HEADER_HEIGHT = 32f
+
+internal fun shareStudioPanelHeight(rows: Int): Float =
+    SHARE_STUDIO_PANEL_HEADER +
+        (rows.coerceAtLeast(1) - 1) * SHARE_STUDIO_ROW_PITCH +
+        SHARE_STUDIO_BAR_TOP + SHARE_STUDIO_BAR_HEIGHT + SHARE_STUDIO_PANEL_BOTTOM
+
+internal fun shareBreakdownPanelHeight(rows: Int): Float =
+    SHARE_BREAKDOWN_PANEL_HEADER +
+        (rows.coerceAtLeast(1) - 1) * SHARE_BREAKDOWN_ROW_PITCH +
+        SHARE_BREAKDOWN_BAR_TOP + SHARE_BREAKDOWN_BAR_HEIGHT + SHARE_BREAKDOWN_PANEL_BOTTOM
 
 internal fun measureWrapUpNaturalLayout(
     card: WrapUpShareCard,
@@ -41,7 +66,10 @@ internal data class WrapUpPageLayout(
     val heroTop: Float,
     val statsTop: Float?,
     val spotlightsTop: Float?,
+    val rhythmTop: Float?,
     val titlesTop: Float?,
+    val topRatedTop: Float?,
+    val studiosTop: Float?,
     val breakdownsTop: Float?,
     val captionTop: Float?,
     val captionLines: List<String>,
@@ -69,7 +97,10 @@ private data class ContentPlacement(
     val heroTop: Float,
     val statsTop: Float?,
     val spotlightsTop: Float?,
+    val rhythmTop: Float?,
     val titlesTop: Float?,
+    val topRatedTop: Float?,
+    val studiosTop: Float?,
     val breakdownsTop: Float?,
     val captionTop: Float?,
     val captionLines: List<String>,
@@ -119,6 +150,18 @@ private fun placeSpotlights(
     return SectionPlacement(top = top, next = top + SHARE_SPOTLIGHT_HEIGHT)
 }
 
+private fun placeRhythm(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    cursor: Float
+): SectionPlacement {
+    if (!options.showRhythm || card.rhythm.isEmpty()) {
+        return SectionPlacement(top = null, next = cursor)
+    }
+    val top = cursor + 32f
+    return SectionPlacement(top = top, next = top + SHARE_RHYTHM_HEIGHT)
+}
+
 private fun placeTitles(
     card: WrapUpShareCard,
     options: WrapUpExportOptions,
@@ -132,7 +175,38 @@ private fun placeTitles(
     }
     val top = cursor + 30f
     val rows = card.topTitles.take(4).size
-    return SectionPlacement(top = top, next = top + 32f + rows * SHARE_TITLE_PITCH)
+    val bottom = top + SHARE_TITLES_HEADER_HEIGHT +
+        (rows - 1) * SHARE_TITLE_PITCH + SHARE_TITLE_BOX_HEIGHT
+    return SectionPlacement(top = top, next = bottom)
+}
+
+private fun placeTopRated(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    cursor: Float
+): SectionPlacement {
+    if (!options.showTopRated || card.topRated.isEmpty()) {
+        return SectionPlacement(top = null, next = cursor)
+    }
+    val top = cursor + 32f
+    val rows = card.topRated.take(SHARE_TOP_RATED_LIMIT).size
+    val bottom = top + SHARE_TOP_RATED_HEADER_HEIGHT +
+        (rows - 1) * SHARE_TITLE_PITCH + SHARE_TITLE_BOX_HEIGHT
+    return SectionPlacement(top = top, next = bottom)
+}
+
+private fun placeStudios(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    cursor: Float
+): SectionPlacement {
+    if (!options.showStudios || (card.studios.isEmpty() && card.tags.isEmpty())) {
+        return SectionPlacement(top = null, next = cursor)
+    }
+    val top = cursor + 32f
+    val rows = maxOf(card.studios.size, card.tags.size)
+        .coerceAtMost(SHARE_STUDIO_ROW_LIMIT)
+    return SectionPlacement(top = top, next = top + shareStudioPanelHeight(rows))
 }
 
 private fun placeBreakdowns(
@@ -148,8 +222,8 @@ private fun placeBreakdowns(
     }
     val top = cursor + 32f
     val rows = maxOf(card.genres.size, card.formats.size, card.statuses.size)
-        .coerceAtMost(5)
-    return SectionPlacement(top = top, next = top + 24f + rows * SHARE_BREAKDOWN_ROW_PITCH)
+        .coerceAtMost(SHARE_BREAKDOWN_ROW_LIMIT)
+    return SectionPlacement(top = top, next = top + shareBreakdownPanelHeight(rows))
 }
 
 private fun placeCaption(
@@ -187,8 +261,14 @@ private fun layoutContent(
     cursor = stats.next
     val spotlights = placeSpotlights(card, options, cursor)
     cursor = spotlights.next
+    val rhythm = placeRhythm(card, options, cursor)
+    cursor = rhythm.next
     val titles = placeTitles(card, options, cursor)
     cursor = titles.next
+    val topRated = placeTopRated(card, options, cursor)
+    cursor = topRated.next
+    val studios = placeStudios(card, options, cursor)
+    cursor = studios.next
     val breakdowns = placeBreakdowns(card, options, cursor)
     cursor = breakdowns.next
     val caption = placeCaption(options, palette, cursor)
@@ -197,7 +277,10 @@ private fun layoutContent(
         heroTop = heroTop,
         statsTop = stats.top,
         spotlightsTop = spotlights.top,
+        rhythmTop = rhythm.top,
         titlesTop = titles.top,
+        topRatedTop = topRated.top,
+        studiosTop = studios.top,
         breakdownsTop = breakdowns.top,
         captionTop = caption.top,
         captionLines = caption.lines,
@@ -288,7 +371,10 @@ private fun naturalPageLayout(
     heroTop = content.heroTop,
     statsTop = content.statsTop,
     spotlightsTop = content.spotlightsTop,
+    rhythmTop = content.rhythmTop,
     titlesTop = content.titlesTop,
+    topRatedTop = content.topRatedTop,
+    studiosTop = content.studiosTop,
     breakdownsTop = content.breakdownsTop,
     captionTop = content.captionTop,
     captionLines = content.captionLines,
@@ -345,7 +431,10 @@ internal fun layoutWrapUpPage(
         heroTop = content.heroTop,
         statsTop = content.statsTop,
         spotlightsTop = content.spotlightsTop,
+        rhythmTop = content.rhythmTop,
         titlesTop = content.titlesTop,
+        topRatedTop = content.topRatedTop,
+        studiosTop = content.studiosTop,
         breakdownsTop = content.breakdownsTop,
         captionTop = content.captionTop,
         captionLines = content.captionLines,

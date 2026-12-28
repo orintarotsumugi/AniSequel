@@ -6,18 +6,12 @@ import org.junit.Test
 import java.io.File
 
 /**
- * The trailer is a hand-off, not a player.
+ * The trailer plays in the app through the Dantotsu-derived WebView document.
  *
- * The in-app viewer was deleted in 2.8.9 after it could not guarantee a painted frame:
- * a cross-origin video plane could report ready, play its audio and stay black. That is
- * a requirement, not an implementation detail - a later change that reintroduces a
- * `WebView` "just for the trailer" brings back the JavaScript-on surface and the same
- * class of failure with it. This test pins the shape of the answer: the card and the
- * Extras row both use the shared hand-off, the video is tried in the YouTube app first,
- * a browser second, and a Google search is the last answer.
- *
- * It reads source rather than a screen because a `WebView`'s video plane cannot be
- * asserted from a JVM test; what the app is *given* can be.
+ * The card and the Extras row both open NovaTrailerPlayer for a real YouTube
+ * id; a trailer from another service still becomes a Google search. The player
+ * keeps the video plane visible and unlayered, loads after layout, uses an
+ * app-owned HTTPS origin, and keeps the external escape hatch.
  */
 class TrailerHandoffTest {
 
@@ -26,10 +20,10 @@ class TrailerHandoffTest {
 
     private fun source(path: String): String = File(root, path).readText()
         .replace(Regex("""/\*[\s\S]*?\*/"""), "")
-        .replace(Regex("""//[^\n]*"""), "")
+        .replace(Regex("""(?m)^\s*//[^\n]*"""), "")
 
     @Test
-    fun `the trailer entry points do not embed a web view`() {
+    fun `the trailer entry points open the in-app player`() {
         val card = source(
             "app/src/main/java/com/anisequel/ui/components/detail/info/NovaTrailerCard.kt"
         )
@@ -38,38 +32,58 @@ class TrailerHandoffTest {
         )
 
         assertTrue(
-            "the trailer card must use the shared hand-off",
-            card.contains("openTrailerExternally(")
+            "the trailer card must open the in-app player",
+            card.contains("NovaTrailerPlayer(")
         )
         assertTrue(
-            "the Extras row must use the shared hand-off",
-            extras.contains("openTrailerExternally(")
+            "the Extras row must open the in-app player",
+            extras.contains("NovaTrailerPlayer(")
         )
         assertTrue(
             "the trailer id must still be validated before it becomes a URL",
             card.contains("TrailerResolver.videoId(")
         )
-        assertFalse(
-            "the trailer card must not host a WebView: the in-app trailer player is gone",
-            card.contains("AndroidView(") || card.contains("WebView")
+        assertTrue(
+            "the Extras row must validate the id too",
+            extras.contains("TrailerResolver.videoId(")
         )
-        assertFalse(
-            "the Extras card must not open a trailer viewer",
-            extras.contains("NovaTrailerViewer")
+        assertTrue(
+            "the card must keep the Google fallback for non-YouTube trailers",
+            card.contains("openTrailerExternally(")
+        )
+        assertTrue(
+            "the Extras row must keep the Google fallback",
+            extras.contains("openTrailerExternally(")
         )
     }
 
     @Test
-    fun `YouTube is tried first, a browser second, and Google last`() {
-        val card = source(
-            "app/src/main/java/com/anisequel/ui/components/detail/info/NovaTrailerCard.kt"
+    fun `the player hosts the reference document without compositing the video view`() {
+        val player = source(
+            "app/src/main/java/com/anisequel/ui/components/detail/info/NovaTrailerPlayer.kt"
         )
-        val youtube = card.indexOf("YOUTUBE_APP_PACKAGE)")
-        val browser = card.indexOf("openExternalUrl(context, url)")
-        val google = card.indexOf("TrailerResolver.googleSearchUrl(query)")
+        val html = source(
+            "app/src/main/java/com/anisequel/ui/components/detail/info/trailer/NovaTrailerHtml.kt"
+        )
 
-        assertTrue("the hand-off must name the YouTube package", youtube >= 0)
-        assertTrue("a browser must be the second attempt", browser > youtube)
-        assertTrue("a Google search must be the last answer", google > browser)
+        assertTrue("the player uses the reference embed document", player.contains("novaTrailerPlayerHtml("))
+        assertTrue("the embed is the youtube-nocookie iframe", html.contains("youtube-nocookie.com/embed/"))
+        assertTrue("playback stays inline on phones", html.contains("playsinline=1"))
+        assertTrue("the host can pause the iframe", html.contains("enablejsapi=1"))
+        assertTrue("the document is loaded under a non-YouTube app origin", player.contains("https://com.aistudio.anisequel.app/"))
+        assertTrue("the WebView is visible before it loads", player.contains("visibility = View.VISIBLE"))
+        assertTrue("the WebView is never faded", player.contains("alpha = 1f"))
+        assertFalse("the WebView must not be hidden", player.contains("View.INVISIBLE"))
+        assertFalse("no forced layer on the video plane", player.contains("setLayerType("))
+        assertFalse(
+            "no clip or graphics layer may wrap the video view",
+            player.contains("clip(") || player.contains("graphicsLayer")
+        )
+        assertTrue("the page waits for layout", player.contains("loadNovaTrailerWhenSized("))
+        assertTrue("mixed content is refused", player.contains("MIXED_CONTENT_NEVER_ALLOW"))
+        assertTrue("file access is off", player.contains("allowFileAccess = false"))
+        assertTrue("content access is off", player.contains("allowContentAccess = false"))
+        assertTrue("the dialog is opaque", player.contains("setFormat(PixelFormat.OPAQUE)"))
+        assertTrue("the escape hatch stays", player.contains("openTrailerExternally("))
     }
 }
