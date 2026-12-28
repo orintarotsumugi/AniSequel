@@ -156,6 +156,7 @@ internal fun SettingsHubRoot(
 private fun SettingsPage.hubTestTag(): String = when (this) {
     SettingsPage.APPEARANCE -> "settings_row_appearance"
     SettingsPage.UI -> "settings_row_ui"
+    SettingsPage.MOTION -> "settings_row_motion"
     SettingsPage.TYPE_AND_DISPLAY -> "settings_row_typedisplay"
     SettingsPage.APP_LOGO -> "settings_row_applogo"
     SettingsPage.LIBRARY -> "settings_row_library"
@@ -171,6 +172,7 @@ private fun SettingsPage.hubTestTag(): String = when (this) {
 private fun SettingsPage.summaryValue(summaries: SettingsSummaries): String? = when (this) {
     SettingsPage.APPEARANCE -> summaries.appearance
     SettingsPage.UI -> summaries.interfaceStyle
+    SettingsPage.MOTION -> summaries.motion
     SettingsPage.TYPE_AND_DISPLAY -> summaries.type
     SettingsPage.LIBRARY -> summaries.library
     SettingsPage.JOKES -> summaries.jokes

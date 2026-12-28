@@ -445,6 +445,9 @@ fun AniSequelTheme(
     palette: ThemePalette = ThemePalette.ANISDK,
     /** Which compiled motion scheme the app animates with. */
     motionStyle: com.anisequel.data.repository.MotionStyle = com.anisequel.data.repository.MotionStyle.DEFAULT,
+    /** Motion studio's curve, visual smoothness and spring mapping. */
+    motionStudio: com.anisequel.data.repository.MotionStudioSettings =
+        com.anisequel.data.repository.MotionStudioSettings.DEFAULT,
     /**
      * Swap the dark theme surfaces to true black. Useful on OLED panels
      * where [Color.Black] draws zero light instead of a dark navy.
@@ -599,14 +602,20 @@ fun AniSequelTheme(
     val previousMotionSpeed = remember {
         com.anisequel.ui.components.expressive.ExpressiveMotion.speed
     }
+    val previousMotionStudio = remember {
+        com.anisequel.ui.components.expressive.MotionStudioRuntime.settings
+    }
     DisposableEffect(Unit) {
         onDispose {
             com.anisequel.ui.components.expressive.ExpressiveMotion.speed =
                 previousMotionSpeed
+            com.anisequel.ui.components.expressive.MotionStudioRuntime.settings =
+                previousMotionStudio
         }
     }
     SideEffect {
         com.anisequel.ui.components.expressive.ExpressiveMotion.speed = motionStyle
+        com.anisequel.ui.components.expressive.MotionStudioRuntime.settings = motionStudio
     }
 
     // Dynamic colour used to be `dynamicColor && supportsDynamicColor`. The

@@ -264,26 +264,26 @@ object ExpressiveMotion {
             com.anisequel.data.repository.MotionStyle.INSTANT -> snap()
             com.anisequel.data.repository.MotionStyle.SMOOTH -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessMediumLow)
             )
             // Quicker than Smooth, and still no overshoot: a list item has to be at
             // rest to be read.
             com.anisequel.data.repository.MotionStyle.SNAPPY -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessMedium)
             )
             com.anisequel.data.repository.MotionStyle.CHILL -> spring(
-                dampingRatio = 0.65f,
-                stiffness = Spring.StiffnessMediumLow
+                dampingRatio = MotionStudioRuntime.damping(base = 0.65f),
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessMediumLow)
             )
             // The slow end of the scale: visibly softer than Chill, on purpose.
             com.anisequel.data.repository.MotionStyle.FLOATY -> spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessLow
+                dampingRatio = MotionStudioRuntime.damping(base = Spring.DampingRatioLowBouncy),
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessLow)
             )
             com.anisequel.data.repository.MotionStyle.DREAMY -> spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessVeryLow
+                dampingRatio = MotionStudioRuntime.damping(base = Spring.DampingRatioLowBouncy),
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessVeryLow)
             )
         }
 
@@ -308,23 +308,23 @@ object ExpressiveMotion {
             com.anisequel.data.repository.MotionStyle.INSTANT -> snap()
             com.anisequel.data.repository.MotionStyle.SMOOTH -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessMedium)
             )
             com.anisequel.data.repository.MotionStyle.SNAPPY -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessHigh
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessHigh)
             )
             com.anisequel.data.repository.MotionStyle.CHILL -> spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMedium
+                dampingRatio = MotionStudioRuntime.damping(base = Spring.DampingRatioMediumBouncy),
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessMedium)
             )
             com.anisequel.data.repository.MotionStyle.FLOATY -> spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessLow
+                dampingRatio = MotionStudioRuntime.damping(base = Spring.DampingRatioLowBouncy),
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessLow)
             )
             com.anisequel.data.repository.MotionStyle.DREAMY -> spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessVeryLow
+                dampingRatio = MotionStudioRuntime.damping(base = Spring.DampingRatioLowBouncy),
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessVeryLow)
             )
         }
 
@@ -361,23 +361,23 @@ object ExpressiveMotion {
             com.anisequel.data.repository.MotionStyle.INSTANT -> snap()
             com.anisequel.data.repository.MotionStyle.SMOOTH -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessMedium)
             )
             com.anisequel.data.repository.MotionStyle.SNAPPY -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessHigh
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessHigh)
             )
             com.anisequel.data.repository.MotionStyle.CHILL -> spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMedium
+                dampingRatio = MotionStudioRuntime.damping(base = Spring.DampingRatioMediumBouncy),
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessMedium)
             )
             com.anisequel.data.repository.MotionStyle.FLOATY -> spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessLow
+                dampingRatio = MotionStudioRuntime.damping(base = Spring.DampingRatioLowBouncy),
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessLow)
             )
             com.anisequel.data.repository.MotionStyle.DREAMY -> spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessVeryLow
+                dampingRatio = MotionStudioRuntime.damping(base = Spring.DampingRatioLowBouncy),
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessVeryLow)
             )
         }
 
@@ -404,23 +404,23 @@ object ExpressiveMotion {
             com.anisequel.data.repository.MotionStyle.INSTANT -> snap()
             com.anisequel.data.repository.MotionStyle.SMOOTH -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessMedium)
             )
             com.anisequel.data.repository.MotionStyle.SNAPPY -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessHigh
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessHigh)
             )
             com.anisequel.data.repository.MotionStyle.CHILL -> spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMedium
+                dampingRatio = MotionStudioRuntime.damping(base = Spring.DampingRatioMediumBouncy),
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessMedium)
             )
             com.anisequel.data.repository.MotionStyle.FLOATY -> spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessLow
+                dampingRatio = MotionStudioRuntime.damping(base = Spring.DampingRatioLowBouncy),
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessLow)
             )
             com.anisequel.data.repository.MotionStyle.DREAMY -> spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessVeryLow
+                dampingRatio = MotionStudioRuntime.damping(base = Spring.DampingRatioLowBouncy),
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessVeryLow)
             )
         }
 
@@ -442,23 +442,23 @@ object ExpressiveMotion {
             com.anisequel.data.repository.MotionStyle.INSTANT -> snap()
             com.anisequel.data.repository.MotionStyle.SMOOTH -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessMedium)
             )
             com.anisequel.data.repository.MotionStyle.SNAPPY -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessHigh
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessHigh)
             )
             com.anisequel.data.repository.MotionStyle.CHILL -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessMedium)
             )
             com.anisequel.data.repository.MotionStyle.FLOATY -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessLow
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessLow)
             )
             com.anisequel.data.repository.MotionStyle.DREAMY -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessVeryLow
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessVeryLow)
             )
         }
 
@@ -470,23 +470,23 @@ object ExpressiveMotion {
             com.anisequel.data.repository.MotionStyle.INSTANT -> snap()
             com.anisequel.data.repository.MotionStyle.SMOOTH -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessMedium)
             )
             com.anisequel.data.repository.MotionStyle.SNAPPY -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessHigh
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessHigh)
             )
             com.anisequel.data.repository.MotionStyle.CHILL -> spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMedium
+                dampingRatio = MotionStudioRuntime.damping(base = Spring.DampingRatioMediumBouncy),
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessMedium)
             )
             com.anisequel.data.repository.MotionStyle.FLOATY -> spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessLow
+                dampingRatio = MotionStudioRuntime.damping(base = Spring.DampingRatioLowBouncy),
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessLow)
             )
             com.anisequel.data.repository.MotionStyle.DREAMY -> spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessVeryLow
+                dampingRatio = MotionStudioRuntime.damping(base = Spring.DampingRatioLowBouncy),
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessVeryLow)
             )
         }
 
@@ -506,23 +506,23 @@ object ExpressiveMotion {
             com.anisequel.data.repository.MotionStyle.INSTANT -> snap()
             com.anisequel.data.repository.MotionStyle.SMOOTH -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessMedium)
             )
             com.anisequel.data.repository.MotionStyle.SNAPPY -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessHigh
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessHigh)
             )
             com.anisequel.data.repository.MotionStyle.CHILL -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessMedium)
             )
             com.anisequel.data.repository.MotionStyle.FLOATY -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessLow
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessLow)
             )
             com.anisequel.data.repository.MotionStyle.DREAMY -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessVeryLow
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessVeryLow)
             )
         }
 
@@ -632,41 +632,52 @@ object ExpressiveMotion {
             com.anisequel.data.repository.MotionStyle.INSTANT -> snap()
             com.anisequel.data.repository.MotionStyle.SMOOTH -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessMedium)
             )
             // Stiffer than Smooth and still NoBouncy: the "feels immediate, but
             // still moves" style. Every spatial token reads this branch, so the
             // whole app's feel changes together.
             com.anisequel.data.repository.MotionStyle.SNAPPY -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessHigh
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessHigh)
             )
             com.anisequel.data.repository.MotionStyle.CHILL -> spring(
-                dampingRatio = if (hero) Spring.DampingRatioHighBouncy else expressiveDamping,
-                stiffness = if (hero) Spring.StiffnessMediumLow else expressiveStiffness
+                dampingRatio = MotionStudioRuntime.damping(
+                    base = if (hero) Spring.DampingRatioHighBouncy else expressiveDamping,
+                    noOvershoot = noOvershoot
+                ),
+                stiffness = MotionStudioRuntime.stiffness(
+                    if (hero) Spring.StiffnessMediumLow else expressiveStiffness
+                )
             )
             // Softer and slower than Chill on every axis, with a low bounce that
             // reads as floating rather than as a wobble. `noOvershoot` keeps the
             // slow stiffness and drops the bounce for the press-down half.
             com.anisequel.data.repository.MotionStyle.FLOATY -> spring(
-                dampingRatio = if (noOvershoot) {
-                    Spring.DampingRatioNoBouncy
-                } else if (hero) {
-                    Spring.DampingRatioMediumBouncy
-                } else {
-                    Spring.DampingRatioLowBouncy
-                },
-                stiffness = if (hero) Spring.StiffnessMedium else Spring.StiffnessLow
+                dampingRatio = MotionStudioRuntime.damping(
+                    base = if (hero) {
+                        Spring.DampingRatioMediumBouncy
+                    } else {
+                        Spring.DampingRatioLowBouncy
+                    },
+                    noOvershoot = noOvershoot
+                ),
+                stiffness = MotionStudioRuntime.stiffness(
+                    if (hero) Spring.StiffnessMedium else Spring.StiffnessLow
+                )
             )
             com.anisequel.data.repository.MotionStyle.DREAMY -> spring(
-                dampingRatio = if (noOvershoot) {
-                    Spring.DampingRatioNoBouncy
-                } else if (hero) {
-                    Spring.DampingRatioMediumBouncy
-                } else {
-                    Spring.DampingRatioLowBouncy
-                },
-                stiffness = if (hero) Spring.StiffnessMediumLow else Spring.StiffnessVeryLow
+                dampingRatio = MotionStudioRuntime.damping(
+                    base = if (hero) {
+                        Spring.DampingRatioMediumBouncy
+                    } else {
+                        Spring.DampingRatioLowBouncy
+                    },
+                    noOvershoot = noOvershoot
+                ),
+                stiffness = MotionStudioRuntime.stiffness(
+                    if (hero) Spring.StiffnessMediumLow else Spring.StiffnessVeryLow
+                )
             )
         }
 
@@ -684,28 +695,28 @@ object ExpressiveMotion {
             com.anisequel.data.repository.MotionStyle.INSTANT -> snap()
             com.anisequel.data.repository.MotionStyle.SMOOTH -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessMedium)
             )
             // Effects are the non-overshooting half on every style; Snappy only
             // moves them faster.
             com.anisequel.data.repository.MotionStyle.SNAPPY -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessHigh
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessHigh)
             )
             // `CHILL` and the tokens are one spring: the effects tokens are the
             // calm half of the pair, even in the expressive style. NoBouncy keeps
             // alpha and colour from overshooting their target.
             com.anisequel.data.repository.MotionStyle.CHILL -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = stiffness
+                stiffness = MotionStudioRuntime.stiffness(stiffness)
             )
             com.anisequel.data.repository.MotionStyle.FLOATY -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessLow
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessLow)
             )
             com.anisequel.data.repository.MotionStyle.DREAMY -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessVeryLow
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessVeryLow)
             )
         }
 
@@ -724,23 +735,23 @@ object ExpressiveMotion {
             com.anisequel.data.repository.MotionStyle.INSTANT -> snap()
             com.anisequel.data.repository.MotionStyle.SMOOTH -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessMedium)
             )
             com.anisequel.data.repository.MotionStyle.SNAPPY -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessHigh
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessHigh)
             )
             com.anisequel.data.repository.MotionStyle.CHILL -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = stiffness
+                stiffness = MotionStudioRuntime.stiffness(stiffness)
             )
             com.anisequel.data.repository.MotionStyle.FLOATY -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessLow
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessLow)
             )
             com.anisequel.data.repository.MotionStyle.DREAMY -> spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessVeryLow
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessVeryLow)
             )
         }
 }

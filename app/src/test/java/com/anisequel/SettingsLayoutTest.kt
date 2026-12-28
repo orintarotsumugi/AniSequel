@@ -371,15 +371,35 @@ class SettingsLayoutTest {
         )
         assertTrue("the OLED switch lost its name", theme.contains("title = \"OLED mode\""))
 
-        // The page is two files: the shelf (`InterfaceTab`) and the sub-page bodies
-        // (`InterfaceSections`). Both are read, because the requirement is that the
-        // Interface page draws motion and the style chips - not that one file does.
-        // A guard that read only the shelf would pass on a page whose bodies had
-        // been emptied.
         val iface = source(settings + "InterfaceTab.kt") +
             source(settings + "InterfaceSections.kt")
-        assertTrue("the interface page does not draw motion", iface.contains("MotionSection("))
+        assertFalse(
+            "motion is drawn on the Interface page again instead of its own studio",
+            iface.contains("MotionSection(")
+        )
         assertTrue("the interface page has no style chips", iface.contains("card_style_"))
+
+        // Motion studio is its own flat page below Interface: the hub row and
+        // dispatch live in the same three files, and the page body is the studio
+        // tab plus the real-flight preview. The style picker stays on the studio
+        // page through MotionSection, so there is still one writer for the style.
+        assertTrue("the enum has no motion studio page", screen.contains("MOTION("))
+        assertTrue(
+            "the hub has no door to the motion studio page",
+            screen.contains("settings_row_motion")
+        )
+        assertTrue(
+            "the motion studio page is not dispatched",
+            screen.contains("SettingsPage.MOTION -> MotionStudioTab(")
+        )
+        val studio = source(settings + "MotionStudioTab.kt") +
+            source(settings + "CoverFlightPreview.kt")
+        assertTrue("the motion studio page lost the style sample", studio.contains("MotionSection("))
+        assertTrue("the motion studio page lost the live preview", studio.contains("CoverFlightPreview("))
+        assertTrue(
+            "the motion studio page lost the Paper closing preset",
+            source(settings + "MotionStudioTab.kt").contains("CoverFlightPreset.entries")
+        )
     }
 
     /**

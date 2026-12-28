@@ -1,6 +1,7 @@
 package com.anisequel.ui.components.detail
 
 import android.content.Context
+import android.view.ViewTreeObserver
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -21,12 +22,14 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -37,6 +40,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -194,12 +198,11 @@ fun FullScreenCoverViewer(
     // One flight shape per viewer open; the entrance and the close both read it,
     // so the artwork returns along the path it arrived on.
     val flightCurve = remember(media.namespaceKey) {
-        CoverFlightCurve.random(kotlin.random.Random.nextInt())
+        coverFlightCurveFor(com.anisequel.ui.components.expressive.MotionStudioRuntime.settings, kotlin.random.Random.nextInt())
     }
 
     // LiveChart's poster and visuals, fetched off the UI thread after the dialog
-    // opens so it never delays the AniList sources. Empty until it arrives - or
-    // forever, if the search finds no close match or the request fails.
+    // opens so it never delays the AniList sources. Empty if no match arrives.
     val liveChartArtwork = rememberLiveChartArtwork(media)
 
     // btttr's four renders of this title, the reader's configured overlay first.
@@ -407,11 +410,53 @@ fun FullScreenCoverViewer(
         }
         // The caller's rectangle is in screen pixels, while everything in this
         // dialog draws in its own window. The dialog's view is only placed once
-        // attached, so the conversion waits for this effect; nothing is drawn from
-        // the origin until then.
+        // attached, and its window can move afterwards - split-screen, freeform,
+        // an unfolding device - so the conversion is re-checked before every draw
+        // rather than done once. A one-shot effect read `screenOffset()` before
+        // the window was placed (or kept the old offset after it moved), which is
+        // the "sometimes the cover starts in the wrong place" bug: the copy flew
+        // from where the window used to be. Nothing is drawn from the origin
+        // until the first anchor has run.
         var dialogOrigin by remember(media.namespaceKey) { mutableStateOf<Rect?>(null) }
-        LaunchedEffect(dialogView, origin) {
-            dialogOrigin = origin?.let { toWindowRect(it, dialogView.screenOffset()) }
+        val currentOrigin by rememberUpdatedState(origin)
+        DisposableEffect(dialogView, origin, media.namespaceKey) {
+            var anchoredAt: IntOffset? = null
+            var anchoredRect: Rect? = null
+            fun anchor() {
+                val screen = currentOrigin
+                if (screen == null) {
+                    if (dialogOrigin != null) dialogOrigin = null
+                    anchoredAt = null
+                    anchoredRect = null
+                    return
+                }
+                val windowOffset = dialogView.screenOffset()
+                val previous = anchoredRect
+                if (anchoredAt == windowOffset &&
+                    previous != null &&
+                    previous.left == screen.left &&
+                    previous.top == screen.top &&
+                    previous.right == screen.right &&
+                    previous.bottom == screen.bottom
+                ) return
+                anchoredAt = windowOffset
+                anchoredRect = screen
+                // The offset is read again at the moment of anchoring so a rect
+                // is never converted against a different frame's window position.
+                dialogOrigin = screen.let { toWindowRect(it, dialogView.screenOffset()) }
+            }
+            val observer = dialogView.viewTreeObserver
+            val listener = ViewTreeObserver.OnPreDrawListener {
+                anchor()
+                true
+            }
+            observer.addOnPreDrawListener(listener)
+            anchor()
+            onDispose {
+                // The dialog view can detach before this composition leaves;
+                // removeOnPreDrawListener on a dead observer throws.
+                if (observer.isAlive) observer.removeOnPreDrawListener(listener)
+            }
         }
         // The reveal's choreography lives in two private composables below
         // (`CoverRevealEffects` and `CoverCloseEffects`) so the decision points for

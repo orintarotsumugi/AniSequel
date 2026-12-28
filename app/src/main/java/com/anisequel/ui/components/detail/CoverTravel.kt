@@ -43,11 +43,11 @@ import kotlin.random.Random
  * tests and the no-motion fallback still use it.
  */
 internal data class CoverFlightCurve(
-    /** Signed bow away from the straight line, as a fraction of average cover width. */
+    /** Signed bow away from the straight line, as a fraction of the smaller cover width. */
     val side: Float,
-    /** Signed horizontal sway, as a fraction of average cover width. */
+    /** Signed horizontal sway, as a fraction of the smaller cover width. */
     val drift: Float,
-    /** Signed vertical lift, as a fraction of average cover width. */
+    /** Signed vertical lift, as a fraction of the smaller cover width. */
     val lift: Float,
     /** Extra scale at the midpoint (1 + zoom), so the cover feels lifted. */
     val zoom: Float,
@@ -55,7 +55,7 @@ internal data class CoverFlightCurve(
     val tilt: Float,
     /**
      * Second-harmonic bow: an S-bend that peaks either side of the midpoint,
-     * as a fraction of average cover width. Zero at both ends and at the middle.
+     * as a fraction of the smaller cover width. Zero at both ends and at the middle.
      */
     val swing: Float = 0f,
     /** Pitch about the horizontal axis in degrees; zero at both ends. */
@@ -85,7 +85,11 @@ internal data class CoverFlightCurve(
         val length = sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
         val perpendicularX = -dy / length
         val perpendicularY = dx / length
-        val cover = (origin.width + target.width) * 0.5f
+        // The smaller cover, not the average: a full-screen viewer's frame can be
+        // ten times the card the flight started on, and averaging them let a bow
+        // measured in "cover widths" grow to tens of pixels on the way in - enough
+        // to read as the artwork leaving its place rather than as a flourish.
+        val cover = minOf(origin.width, target.width).coerceAtLeast(1f)
         val bow = cover * side
         val sway = cover * drift
         val rise = cover * lift
@@ -150,34 +154,39 @@ internal data class CoverFlightCurve(
          * One flight's variation, derived only from [seed].
          *
          * Kept small on purpose: a flight is a hand-off between two rectangles,
-         * not a performer. The bow stays under a fifth of the cover's width, the
-         * S-bend under a twentieth, and the 3D turns under six degrees, so even
-         * the largest variation still lands exactly on the poster and reads as a
-         * flourish rather than a wobble.
+         * not a performer. The bow stays under a tenth of the smaller cover's
+         * width, the S-bend under a fortieth, and the 3D turns under three
+         * degrees, so even the largest variation still lands exactly on the
+         * poster and reads as a flourish rather than a wobble. The amplitudes
+         * used to be about twice this and were scaled by the average of the two
+         * covers, which on a card opening into the full-screen viewer pushed the
+         * artwork far enough off its path to look like it had jumped.
          */
         fun random(seed: Int): CoverFlightCurve {
             val random = Random(seed)
             val direction = if (random.nextBoolean()) 1f else -1f
-            val side = direction * random.between(0.07f, 0.16f)
-            val drift = random.signed(0.04f)
-            val lift = random.signed(0.065f)
-            val zoom = random.between(0.02f, 0.07f)
-            val tilt = direction * random.between(0.8f, 3.8f)
+            val side = direction * random.between(0.04f, 0.10f)
+            val drift = random.signed(0.025f)
+            val lift = random.signed(0.04f)
+            val zoom = random.between(0.015f, 0.045f)
+            val tilt = direction * random.between(0.5f, 2.2f)
             // Half the opens get an S-bend, so a run of opens alternates between
             // one broad arc and an arc that changes mind halfway.
-            val swing = if (random.nextBoolean()) random.signed(0.04f) else 0f
-            val pitch = random.signed(4f)
-            val yaw = random.signed(5f)
+            val swing = if (random.nextBoolean()) random.signed(0.025f) else 0f
+            val pitch = random.signed(2.5f)
+            val yaw = random.signed(3f)
             return CoverFlightCurve(side, drift, lift, zoom, tilt, swing, pitch, yaw)
         }
 
         /**
          * The furthest any curve may stray from the straight line, as a fraction
-         * of the average cover width. The bow, sway, lift and S-bend are built
-         * from separate random amplitudes, so without this cap a wide card could
+         * of the smaller cover's width. The bow, sway, lift and S-bend are built
+         * from separate random amplitudes, so without this cap a wide cover could
          * combine all of them and the flight would cross the page's controls.
+         * A tenth is deliberately tighter than the individual terms can sum to:
+         * the corridor, not a lucky seed, is what keeps the cover on its path.
          */
-        private const val MAX_OFFSET_FRACTION = 0.17f
+        private const val MAX_OFFSET_FRACTION = 0.10f
 
         private fun Random.between(from: Float, to: Float): Float =
             from + nextFloat() * (to - from)

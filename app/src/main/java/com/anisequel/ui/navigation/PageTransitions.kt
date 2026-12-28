@@ -12,7 +12,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.ui.unit.IntOffset
 import androidx.navigation.NavBackStackEntry
+import com.anisequel.data.repository.UiPageTransition
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.expressive.PageMotionTokens
 
 /**
  * How one page gives way to the next.
@@ -109,9 +111,16 @@ internal val RouteTabSlideSpring get() = ExpressiveMotion.FastSpatialOffset
  */
 internal fun pageSlideSpring(
     from: String?,
-    to: String?
-): FiniteAnimationSpec<IntOffset> =
-    if (tabDirection(from, to) != null) RouteTabSlideSpring else RouteSlideSpring
+    to: String?,
+    speedScale: Float = 1f
+): FiniteAnimationSpec<IntOffset> {
+    val fast = tabDirection(from, to) != null
+    // At the default speed keep the shared tokens themselves so the shipped
+    // feel is exactly the tokens; a custom open/close speed rescales the same
+    // style table through PageMotionTokens.
+    if (speedScale == 1f) return if (fast) RouteTabSlideSpring else RouteSlideSpring
+    return PageMotionTokens.slide(fast = fast, speedScale = speedScale)
+}
 
 /**
  * Which way a move between two of the bar's pages travels, or null when the move
@@ -190,8 +199,15 @@ internal fun pageEnterDirection(
  * had landed, and a chained tap restarted the fade mid-flight. Pushes keep the
  * calm fade - they are not raced.
  */
-private fun pageFade(from: String?, to: String?): FiniteAnimationSpec<Float> =
-    if (tabDirection(from, to) != null) ExpressiveMotion.FastEffects else RouteFadeEffect
+private fun pageFade(
+    from: String?,
+    to: String?,
+    speedScale: Float = 1f
+): FiniteAnimationSpec<Float> {
+    val fast = tabDirection(from, to) != null
+    if (speedScale == 1f) return if (fast) ExpressiveMotion.FastEffects else RouteFadeEffect
+    return PageMotionTokens.fade(fast = fast, speedScale = speedScale)
+}
 
 /**
  * The expansion that rides with a page slide.
@@ -207,7 +223,8 @@ private fun pageFade(from: String?, to: String?): FiniteAnimationSpec<Float> =
  * on every style `SettleSpatial` carries the same stiffness as the token it
  * replaces; only the damping that overshot is gone.
  */
-private fun pageScale(): FiniteAnimationSpec<Float> = ExpressiveMotion.SettleSpatial
+private fun pageScale(speedScale: Float = 1f): FiniteAnimationSpec<Float> =
+    if (speedScale == 1f) ExpressiveMotion.SettleSpatial else PageMotionTokens.scale(speedScale)
 
 /**
  * How far each page travels, and between which scales, for one move.
@@ -281,22 +298,55 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.slideInPage(
     fade: FiniteAnimationSpec<Float> = RouteFadeEffect,
     scale: FiniteAnimationSpec<Float> = ExpressiveMotion.SettleSpatial,
     initialScale: Float = 0.94f,
-    travelDivisor: Int = PAGE_FRONT_TRAVEL_DIVISOR
-): EnterTransition = slideIntoContainer(
-    direction,
-    animationSpec = spring,
-    // The incoming page starts partway toward its entry edge instead of a full
-    // width. A full-width slide is a card being turned over; a shorter travel
-    // with a growing page reads as this screen expanding out of the one before
-    // it, and it keeps both surfaces on screen while they cross. How far
-    // partway is the caller's role decision - a quarter for the front page, a
-    // twelfth for the page a pop reveals - because the same arrival is a
-    // cover on a push and an uncovering on a pop.
-    initialOffset = { fullWidth -> fullWidth / travelDivisor }
-) + fadeIn(fade) + scaleIn(
-    initialScale = initialScale,
-    animationSpec = scale
-)
+    travelDivisor: Int = PAGE_FRONT_TRAVEL_DIVISOR,
+    kind: UiPageTransition = UiPageTransition.SLIDE_SCALE
+): EnterTransition {
+    val slide = slideIntoContainer(
+        direction,
+        animationSpec = spring,
+        // The incoming page starts partway toward its entry edge instead of a full
+        // width. A full-width slide is a card being turned over; a shorter travel
+        // with a growing page reads as this screen expanding out of the one before
+        // it, and it keeps both surfaces on screen while they cross. How far
+        // partway is the caller's role decision - a quarter for the front page, a
+        // twelfth for the page a pop reveals - because the same arrival is a
+        // cover on a push and an uncovering on a pop.
+        initialOffset = { fullWidth -> fullWidth / travelDivisor }
+    )
+    val fadePart = fadeIn(fade)
+    val scalePart = scaleIn(initialScale = initialScale, animationSpec = scale)
+    return when (kind) {
+        UiPageTransition.SLIDE_SCALE -> slide + fadePart + scalePart
+        UiPageTransition.SLIDE -> slide + fadePart
+        UiPageTransition.SCALE -> fadePart + scalePart
+        UiPageTransition.FADE -> fadePart
+    }
+}
+
+/** The exit half of [slideInPage], sharing the same finish-kind switch. */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.slideOutPage(
+    direction: AnimatedContentTransitionScope.SlideDirection,
+    spring: FiniteAnimationSpec<IntOffset>,
+    fade: FiniteAnimationSpec<Float> = RouteFadeEffect,
+    scale: FiniteAnimationSpec<Float> = ExpressiveMotion.SettleSpatial,
+    targetScale: Float = 0.94f,
+    travelDivisor: Int = PAGE_FRONT_TRAVEL_DIVISOR,
+    kind: UiPageTransition = UiPageTransition.SLIDE_SCALE
+): ExitTransition {
+    val slide = slideOutOfContainer(
+        direction,
+        animationSpec = spring,
+        targetOffset = { fullWidth -> fullWidth / travelDivisor }
+    )
+    val fadePart = fadeOut(fade)
+    val scalePart = scaleOut(targetScale = targetScale, animationSpec = scale)
+    return when (kind) {
+        UiPageTransition.SLIDE_SCALE -> slide + fadePart + scalePart
+        UiPageTransition.SLIDE -> slide + fadePart
+        UiPageTransition.SCALE -> fadePart + scalePart
+        UiPageTransition.FADE -> fadePart
+    }
+}
 
 /**
  * Which arrival a move draws, before direction and distance are decided.
@@ -332,17 +382,26 @@ internal fun pageEnterKind(from: String?, to: String?): PageEnterKind = when {
  */
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.tierListRise(
     from: String?,
-    to: String?
-): EnterTransition = slideInVertically(
-    animationSpec = pageSlideSpring(from, to),
-    // A third of the page rather than all of it: enough travel to read as a
-    // rise, short enough that the board's own header is not still arriving
-    // when the finger gets there.
-    initialOffsetY = { fullHeight -> fullHeight / 3 }
-) + fadeIn(pageFade(from, to)) + scaleIn(
-    initialScale = 0.96f,
-    animationSpec = pageScale()
-)
+    to: String?,
+    speedScale: Float,
+    kind: UiPageTransition
+): EnterTransition {
+    val slide = slideInVertically(
+        animationSpec = pageSlideSpring(from, to, speedScale),
+        // A third of the page rather than all of it: enough travel to read as a
+        // rise, short enough that the board's own header is not still arriving
+        // when the finger gets there.
+        initialOffsetY = { fullHeight -> fullHeight / 3 }
+    )
+    val fadePart = fadeIn(pageFade(from, to, speedScale))
+    val scalePart = scaleIn(initialScale = 0.96f, animationSpec = pageScale(speedScale))
+    return when (kind) {
+        UiPageTransition.SLIDE_SCALE -> slide + fadePart + scalePart
+        UiPageTransition.SLIDE -> slide + fadePart
+        UiPageTransition.SCALE -> fadePart + scalePart
+        UiPageTransition.FADE -> fadePart
+    }
+}
 
 /**
  * The arrival under a leaving board: a fade and a settle in place, no travel.
@@ -351,11 +410,17 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.tierListRise(
  */
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.fadeInUnderTierList(
     from: String?,
-    to: String?
-): EnterTransition = fadeIn(pageFade(from, to)) + scaleIn(
-    initialScale = PAGE_UNDER_SCALE,
-    animationSpec = pageScale()
-)
+    to: String?,
+    speedScale: Float,
+    kind: UiPageTransition
+): EnterTransition {
+    val fadePart = fadeIn(pageFade(from, to, speedScale))
+    if (kind == UiPageTransition.FADE || kind == UiPageTransition.SLIDE) return fadePart
+    return fadePart + scaleIn(
+        initialScale = PAGE_UNDER_SCALE,
+        animationSpec = pageScale(speedScale)
+    )
+}
 
 /**
  * A page arriving over the one before it, or under a leaving one.
@@ -368,28 +433,33 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.fadeInUnderTierLis
 internal fun AnimatedContentTransitionScope<NavBackStackEntry>.enterPage(
     from: String?,
     to: String?
-): EnterTransition = when (pageEnterKind(from, to)) {
-    PageEnterKind.TIER_RISE -> tierListRise(from, to)
-    // The board is leaving and this page is arriving under it - the same frame
-    // [popEnterPage] answers. This branch used to be missing here: a pop drew
-    // the fade, but any other move away from the board (a push out of it, a
-    // replaced route) still slid its destination in sideways under a board
-    // that was falling.
-    PageEnterKind.TIER_FADE -> fadeInUnderTierList(from, to)
-    PageEnterKind.SLIDE -> {
-        // `pageSlideSpring` still chooses the fast token for a tab switch and the
-        // calm one for a push; the fade and the scale follow the same kind of move,
-        // so one transition cannot outlive the other. On a push the incoming page
-        // is the front page, so it owns the quarter travel and the front scale.
-        val travel = pageTravel(from, to, popped = false)
-        slideInPage(
-            direction = pageEnterDirection(from, to, popped = false),
-            spring = pageSlideSpring(from, to),
-            fade = pageFade(from, to),
-            scale = pageScale(),
-            initialScale = travel.enterInitialScale,
-            travelDivisor = travel.enterOffsetDivisor
-        )
+): EnterTransition {
+    val kind = motionStudioTransitionKind()
+    val speedScale = motionStudioOpenSpeed()
+    return when (pageEnterKind(from, to)) {
+        PageEnterKind.TIER_RISE -> tierListRise(from, to, speedScale, kind)
+        // The board is leaving and this page is arriving under it - the same frame
+        // [popEnterPage] answers. This branch used to be missing here: a pop drew
+        // the fade, but any other move away from the board (a push out of it, a
+        // replaced route) still slid its destination in sideways under a board
+        // that was falling.
+        PageEnterKind.TIER_FADE -> fadeInUnderTierList(from, to, speedScale, kind)
+        PageEnterKind.SLIDE -> {
+            // `pageSlideSpring` still chooses the fast token for a tab switch and the
+            // calm one for a push; the fade and the scale follow the same kind of move,
+            // so one transition cannot outlive the other. On a push the incoming page
+            // is the front page, so it owns the quarter travel and the front scale.
+            val travel = pageTravel(from, to, popped = false)
+            slideInPage(
+                direction = pageEnterDirection(from, to, popped = false),
+                spring = pageSlideSpring(from, to, speedScale),
+                fade = pageFade(from, to, speedScale),
+                scale = pageScale(speedScale),
+                initialScale = travel.enterInitialScale,
+                travelDivisor = travel.enterOffsetDivisor,
+                kind = kind
+            )
+        }
     }
 }
 
@@ -398,40 +468,63 @@ internal fun AnimatedContentTransitionScope<NavBackStackEntry>.exitPage(
     from: String?,
     to: String?,
     popped: Boolean
-): ExitTransition = when {
-    // The board is leaving: it falls back down the way it came, on the same spring
-    // that brought it in - see [enterPage] for why that is the fast token on a tab
-    // move.
-    isTierList(from) -> slideOutVertically(
-        animationSpec = pageSlideSpring(from, to),
-        targetOffsetY = { fullHeight -> fullHeight / 3 }
-    ) + fadeOut(pageFade(from, to))
-    // The board is arriving over this page. It fades and settles back rather than
-    // sliding sideways: the board is rising from the bottom edge and the bar is
-    // leaving through it, so a third horizontal movement would give the same frame
-    // two directions to read. This is half of the pair [popEnterPage]'s rise
-    // answers on the way back, and of [enterPage]'s rise on the way in.
-    isTierList(to) -> fadeOut(pageFade(from, to)) + scaleOut(
-        targetScale = PAGE_UNDER_SCALE,
-        animationSpec = pageScale()
-    )
-    else -> {
-        val direction = pageEnterDirection(from, to, popped)
-        // The leaving page's role decides its travel: covered on a push it barely
-        // moves - the fixed surface the new one grows over, not a card sliding
-        // away - and popped away it is the front page leaving, so it takes the
-        // quarter travel and shrinks to the front scale as the page underneath
-        // is uncovered. Before the role swap it took the covered page's twelfth
-        // and 98% in both directions, which is half of why Back read as a push.
-        val travel = pageTravel(from, to, popped)
-        slideOutOfContainer(
-            direction,
-            animationSpec = pageSlideSpring(from, to),
-            targetOffset = { fullWidth -> fullWidth / travel.exitOffsetDivisor }
-        ) + fadeOut(pageFade(from, to)) + scaleOut(
-            targetScale = travel.exitTargetScale,
-            animationSpec = pageScale()
-        )
+): ExitTransition {
+    val kind = motionStudioTransitionKind()
+    val speedScale = if (popped) motionStudioCloseSpeed() else motionStudioOpenSpeed()
+    return when {
+        // The board is leaving: it falls back down the way it came, on the same spring
+        // that brought it in - see [enterPage] for why that is the fast token on a tab
+        // move. Under the fade/scale-only kinds the board does not travel.
+        isTierList(from) -> {
+            val fadePart = fadeOut(pageFade(from, to, speedScale))
+            when (kind) {
+                UiPageTransition.FADE -> fadePart
+                UiPageTransition.SCALE -> fadePart + scaleOut(
+                    targetScale = 0.96f,
+                    animationSpec = pageScale(speedScale)
+                )
+                UiPageTransition.SLIDE, UiPageTransition.SLIDE_SCALE ->
+                    slideOutVertically(
+                        animationSpec = pageSlideSpring(from, to, speedScale),
+                        targetOffsetY = { fullHeight -> fullHeight / 3 }
+                    ) + fadePart
+            }
+        }
+        // The board is arriving over this page. It fades and settles back rather than
+        // sliding sideways: the board is rising from the bottom edge and the bar is
+        // leaving through it, so a third horizontal movement would give the same frame
+        // two directions to read. This is half of the pair [popEnterPage]'s rise
+        // answers on the way back, and of [enterPage]'s rise on the way in.
+        isTierList(to) -> {
+            val fadePart = fadeOut(pageFade(from, to, speedScale))
+            if (kind == UiPageTransition.FADE || kind == UiPageTransition.SLIDE) {
+                fadePart
+            } else {
+                fadePart + scaleOut(
+                    targetScale = PAGE_UNDER_SCALE,
+                    animationSpec = pageScale(speedScale)
+                )
+            }
+        }
+        else -> {
+            val direction = pageEnterDirection(from, to, popped)
+            // The leaving page's role decides its travel: covered on a push it barely
+            // moves - the fixed surface the new one grows over, not a card sliding
+            // away - and popped away it is the front page leaving, so it takes the
+            // quarter travel and shrinks to the front scale as the page underneath
+            // is uncovered. Before the role swap it took the covered page's twelfth
+            // and 98% in both directions, which is half of why Back read as a push.
+            val travel = pageTravel(from, to, popped)
+            slideOutPage(
+                direction = direction,
+                spring = pageSlideSpring(from, to, speedScale),
+                fade = pageFade(from, to, speedScale),
+                scale = pageScale(speedScale),
+                targetScale = travel.exitTargetScale,
+                travelDivisor = travel.exitOffsetDivisor,
+                kind = kind
+            )
+        }
     }
 }
 
@@ -461,18 +554,23 @@ internal fun AnimatedContentTransitionScope<NavBackStackEntry>.exitPage(
 internal fun AnimatedContentTransitionScope<NavBackStackEntry>.popEnterPage(
     from: String?,
     to: String?
-): EnterTransition = when (pageEnterKind(from, to)) {
-    PageEnterKind.TIER_RISE -> tierListRise(from, to)
-    PageEnterKind.TIER_FADE -> fadeInUnderTierList(from, to)
-    PageEnterKind.SLIDE -> {
-        val travel = pageTravel(from, to, popped = true)
-        slideInPage(
-            direction = pageEnterDirection(from, to, popped = true),
-            spring = pageSlideSpring(from, to),
-            fade = pageFade(from, to),
-            scale = pageScale(),
-            initialScale = travel.enterInitialScale,
-            travelDivisor = travel.enterOffsetDivisor
-        )
+): EnterTransition {
+    val kind = motionStudioTransitionKind()
+    val speedScale = motionStudioCloseSpeed()
+    return when (pageEnterKind(from, to)) {
+        PageEnterKind.TIER_RISE -> tierListRise(from, to, speedScale, kind)
+        PageEnterKind.TIER_FADE -> fadeInUnderTierList(from, to, speedScale, kind)
+        PageEnterKind.SLIDE -> {
+            val travel = pageTravel(from, to, popped = true)
+            slideInPage(
+                direction = pageEnterDirection(from, to, popped = true),
+                spring = pageSlideSpring(from, to, speedScale),
+                fade = pageFade(from, to, speedScale),
+                scale = pageScale(speedScale),
+                initialScale = travel.enterInitialScale,
+                travelDivisor = travel.enterOffsetDivisor,
+                kind = kind
+            )
+        }
     }
 }
