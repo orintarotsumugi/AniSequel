@@ -1,7 +1,7 @@
 {
-  "version": "3.6.3",
-  "version_code": 1433,
-  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.6.3",
-  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.6.3/anisequel-universal.apk",
-  "notes": "- Wrap-Up gets a bigger expressive redesign: a large period card opens a Material 3 Expressive bottom sheet for choosing a month, year or all time, with enlarged hero totals, fact tiles, icons, ranked bars and timeline, plus plain-language explanations on every card. - More real AniList statistics: new named cards rank top tags, release eras, studios, voice actors, staff, countries and list start years from the distributions your profile already loads. - Clearer named sections separate period recap, profile story and highlights, provider rankings, and scores and lifetime totals."
+  "version": "3.6.4",
+  "version_code": 1434,
+  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.6.4",
+  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.6.4/anisequel-universal.apk",
+  "notes": "- In-app YouTube trailer player: the official trailer now plays inside AniSequel using the same YouTube-nocookie embed as Dantotsu, with YouTube's own controls, a loading and retry panel, and an Open on YouTube escape hatch. The trailer card and Extras row both open the player, while a trailer that is not a YouTube video still falls back to Google search. - Playback pauses when the app goes to the background: the embedded video pauses instead of continuing audio behind the home screen. The player uses an app-owned HTTPS origin, refuses mixed content and file access, and keeps the video view visible without a compositing layer. - More Wrap-Up export templates and accents: the Wrap-Up image exporter gains two templates, Neon Grid (synthwave horizon and sun) and Gilded (art-deco arcs and rays), plus an accent palette override (Template, Sunrise, Ocean, Mono). The override recolours only accents so the template keeps its background and surface, and the light tone darkens the accents for readability. - Optional sections in exported Wrap-Ups: three new optional sections can be switched on or off: an activity-rhythm weekday chart, a top-rated leaderboard across anime and manga, and a studios and tags panel. Exports also gain section eyebrows, accented hero and stat tiles, highlighted first-place rank badges, equal-height carded breakdown panels and a footer accent dot. Saved editor settings from older versions still restore."
 }

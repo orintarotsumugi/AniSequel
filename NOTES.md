@@ -338,34 +338,26 @@ The wavy progress card and the trailer card (drawn from YouTube's deterministic
 thumbnail) are the other new surfaces; the synopsis, Categories, cast, relations
 and the rest are the same cards, in the reference order.
 
-**The trailer leaves the app, by design.** The card and the Extras row open the
-video in YouTube; there is no in-app player, and the viewer that used to be here was
-removed on purpose rather than left half-fixed. It was a `WebView` around YouTube's
-IFrame API - the one view in the app with JavaScript on - and the failure it could
-not be talked out of is the compositing one: a cross-origin video plane can report
-`onReady`, run its audio and never attach, so the reader gets a black rectangle with
-live controls. Every attempt to make that reliable - size the iframe without a
-transform, gate readiness on the first PLAYING state, fail to a retry - still left a
-player whose picture depended on Chromium's layer tree. YouTube's app has the
-decoder, the controls, the background rules and the reader's account; the hand-off
-is less code and the better player.
+**The trailer plays in the app again (3.6.4).** The card and the Extras row
+open `NovaTrailerPlayer`, a Compose dialog hosting Dantotsu's YouTube-nocookie
+iframe document with YouTube's own controls. The 2.8.9 removal is kept as history
+below: the new player uses the reference app's simpler direct-iframe markup
+rather than the old IFrame-API state machine, and keeps the three fixes that
+history established - visible from the first frame, no clip/fade/transform or
+forced layer around the video plane, and an app-owned HTTPS `baseUrl` so YouTube
+sees a non-YouTube referrer and origin (the reference's `youtube-nocookie.com`
+base is the 152/153 refusal recorded here). The WebView loads only after layout
+has a size, refuses mixed content and file/content access, pauses the iframe in
+`onPause` via the IFrame API `postMessage` command when the app backgrounds, and
+offers Retry and Open on YouTube on failure.
 
-`openTrailerExternally` is the whole path now: the YouTube app first (set as the
-intent package; the attempt is the check, because package visibility makes a
-`resolveActivity` answer unreliable), then any browser, and then a Google search.
-The search is not a consolation prize - it is what the card does when AniList's
-trailer is not a YouTube video at all (a bare id from another service is not
-evidence of one), so there is no state where the trailer control is a dead tap.
-The Extras row says which of the two the tap will do ("Opens on YouTube" or
-"Searches on Google"), the card swaps its play glyph for a search glyph and its
-label from "Official trailer" to "Find the trailer", and neither opens a window of
-this app's own.
-
-What the old player needed and no longer ships is gone with it: the wrapper
-document and its origin rules, the bridge, the controller, the reducer, the
-transport, and the poster-image handling. `TrailerResolver` stays, because a
-trailer id still has to be validated before it becomes a URL - the card and the row
-must agree with each other, and the id is interpolated into a URL, not into markup.
+`openTrailerExternally` remains as the player's escape hatch and as the path
+when AniList's trailer is not a YouTube video: the YouTube app first (set as the
+intent package; the attempt is the check), then any browser, then a Google
+search. That search is why there is no state where the trailer control is a dead
+tap. `TrailerResolver` still validates every id before it reaches a URL or the
+iframe document. The adapted files and their changes are recorded in
+`THIRD_PARTY_NOTICES.md`.
 
 **The poster is one picture in two windows.** A card records its rectangle on
 the *press* (`boundsInWindow`, `PointerEventPass.Initial`, consuming nothing), and
@@ -6856,3 +6848,63 @@ from classic.
 3.5.4, code 788, one past 3.5.3/787 in all three places, with its changelog
 block at the head of `assets/changelog.json` and `update.json` regenerated from
 it.
+
+## 3.6.4: the trailer plays in the app again
+
+AniSequel's trailer card and Extras row open a new in-app player,
+`NovaTrailerPlayer`, built from Dantotsu's `TrailerHtml.kt` player document and
+`TrailerBannerHelper.kt` WebView setup. The iframe is
+`youtube-nocookie.com/embed/<id>` with `controls=1`, `autoplay=1`, `rel=0`,
+`modestbranding=1`, `fs=0`, `playsinline=1` and `enablejsapi=1`; the document is
+loaded under `https://com.aistudio.anisequel.app/` (the app-owned origin already
+used by the earlier trailer work) so the Referer exists and YouTube does not read
+the page as YouTube embedding itself. The origin is also passed in the iframe
+URL as YouTube's IFrame API documentation requires when `enablejsapi=1` is used.
+
+The previous 2.8.9 removal is not reversed blindly: the new player keeps the
+black-frame lessons from 2.7.3/2.8.4 - visible and opaque from creation,
+platform-default layer with no `clip`/`graphicsLayer` around the `AndroidView`,
+no alpha fade, opaque dialog window, load only after layout has a non-zero size,
+`MIXED_CONTENT_NEVER_ALLOW`, file/content access off, renderer death reported as
+a failure. It pauses the iframe through the IFrame API `postMessage` command
+when the activity pauses, shows Retry and Open on YouTube on a main-frame load
+failure, and keeps the Google-search fallback for non-YouTube trailers.
+
+Version 3.6.4, code 1434, one past 3.6.3/1433 in all three places, with the
+changelog block at the head of `assets/changelog.json` and `update.json`
+regenerated from it. `TrailerHandoffTest` pins the wiring, the reference
+document, the app-origin base URL and the non-compositing view rules.
+
+## 3.6.4: the Wrap-Up export studio gains templates and optional sections
+
+The Wrap-Up image exporter now offers six templates. `NEON_GRID` draws a
+synthwave sun and perspective horizon grid, and `GILDED` draws art-deco arcs
+and rays; both are AniSequel vector motifs, so exports remain deterministic and
+offline. `WrapUpExportAccent` adds a separate accent override
+(`TEMPLATE`, `SUNRISE`, `OCEAN`, `MONO`). It replaces only the accent,
+warm and mint roles, leaving the page gradient and surface treatment owned by
+the template; on the light tone the override is darkened with the same curve as
+the template's own light palette so contrast does not depend on which accent was
+chosen.
+
+Three optional sections sit between the existing ones in a fixed order: stats,
+spotlights, activity rhythm, top titles, top rated, studios and tags,
+breakdowns, then caption/meta/footer. `WrapUpShareCard` derives them once so
+the renderer only draws: rhythm is built from `recap.weekdays` with the peak
+weekday highlighted and a caption naming the busiest weekday and bar bucket; top
+rated merges anime and manga `topRated` rows with a positive score, deduplicates
+by `mediaId`/`isManga`, and sorts by score, completion date and title; studios
+and tags use the lifetime distributions, with `lifetime.topStudio` as the
+studios fallback. Paired studios/tags and breakdown cards take the tallest
+column's row count so their bottom edges align with the layout's reserved
+height.
+
+The saver stays append-only: slots 0-5 are the original section state, 6-10 the
+studio fields, 11 the accent and 12-14 the new section toggles. Old six-slot and
+eleven-slot saves restore with `TEMPLATE` and all new sections enabled, pinned
+by `WrapUpMangaTest`. Drawing for the new sections lives in
+`WrapUpExportExtraSections.kt` to keep the renderer under the 900-line ceiling;
+the renderer keeps the upgraded hierarchy of tracked section eyebrows, accented
+hero treatment, coloured stat/spotlight tabs, first-place rank badges, carded
+breakdown columns and a footer accent dot. The version stays 3.6.4 / 1434, and
+the new entries are part of the existing 3.6.4 changelog block.

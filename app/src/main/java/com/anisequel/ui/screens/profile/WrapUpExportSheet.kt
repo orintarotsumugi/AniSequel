@@ -394,6 +394,7 @@ internal fun WrapUpExportSheet(
                                 WrapUpTemplatePlaceholder(
                                     template = template,
                                     tone = options.tone,
+                                    accent = options.accent,
                                     format = options.format,
                                     modifier = pageModifier
                                 )
@@ -584,10 +585,11 @@ private fun WrapUpTemplateDots(
 private fun WrapUpTemplatePlaceholder(
     template: WrapUpExportTemplate,
     tone: WrapUpExportTone,
+    accent: WrapUpExportAccent,
     format: WrapUpExportFormat,
     modifier: Modifier = Modifier
 ) {
-    val palette = template.paletteFor(tone)
+    val palette = template.paletteFor(tone, accent)
     Box(
         modifier = modifier
             .clip(ExpressiveShapes.largeIncreased)

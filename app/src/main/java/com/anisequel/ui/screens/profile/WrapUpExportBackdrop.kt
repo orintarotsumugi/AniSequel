@@ -223,6 +223,108 @@ private fun DrawScope.drawShareMotifBackground(
                 }
             }
         }
+
+        WrapUpExportTemplate.NEON_GRID -> {
+            val sun = point(width - 180f, 320f)
+            drawCircle(
+                color = palette.accentWarm.copy(alpha = 0.12f),
+                radius = 320f,
+                center = point(width - 80f, 120f)
+            )
+            drawCircle(
+                color = palette.accent.copy(alpha = 0.14f),
+                radius = 280f,
+                center = Offset(50f, height - 190f)
+            )
+            drawCircle(
+                color = palette.accentWarm.copy(alpha = 0.10f),
+                radius = 210f,
+                center = sun
+            )
+            drawCircle(
+                color = palette.accentWarm.copy(alpha = 0.20f),
+                radius = 148f,
+                center = sun
+            )
+            listOf(190f, 232f, 274f).forEachIndexed { index, radius ->
+                drawCircle(
+                    color = palette.accentWarm.copy(alpha = 0.15f - index * 0.03f),
+                    radius = radius,
+                    center = sun,
+                    style = Stroke(width = 3f)
+                )
+            }
+            // Perspective floor grid: horizontal rungs bunch toward the horizon
+            // and vertical rails converge on the horizon's centre.
+            val horizon = height * 0.62f
+            drawLine(
+                color = palette.accent.copy(alpha = 0.28f),
+                start = Offset(0f, horizon),
+                end = Offset(width, horizon),
+                strokeWidth = 3f
+            )
+            for (line in 0..7) {
+                val t = line / 7f
+                val y = horizon + (height - horizon) * (t * t)
+                drawLine(
+                    color = palette.accent.copy(alpha = 0.14f + t * 0.07f),
+                    start = Offset(0f, y),
+                    end = Offset(width, y),
+                    strokeWidth = 2f
+                )
+            }
+            for (rail in -8..8) {
+                val bottomX = width / 2f + rail * (width / 8f)
+                drawLine(
+                    color = palette.accent.copy(alpha = 0.13f),
+                    start = Offset(width / 2f, horizon),
+                    end = Offset(bottomX, height),
+                    strokeWidth = 2f
+                )
+            }
+        }
+
+        WrapUpExportTemplate.GILDED -> {
+            val glow = point(width - 80f, 150f)
+            drawCircle(
+                color = palette.accentWarm.copy(alpha = 0.15f),
+                radius = 350f,
+                center = glow
+            )
+            drawCircle(
+                color = palette.accent.copy(alpha = 0.11f),
+                radius = 300f,
+                center = Offset(50f, height - 190f)
+            )
+            listOf(210f, 280f, 350f, 420f).forEachIndexed { index, radius ->
+                drawCircle(
+                    color = palette.accent.copy(alpha = 0.17f - index * 0.03f),
+                    radius = radius,
+                    center = glow,
+                    style = Stroke(width = 3f)
+                )
+            }
+            // Art-deco arcs rise from the bottom-left corner while thin rays
+            // fan across the page, echoing gilded print frames.
+            val arcCenter = Offset(0f, height)
+            listOf(300f, 410f, 520f, 630f).forEachIndexed { index, radius ->
+                drawCircle(
+                    color = palette.accentWarm.copy(alpha = 0.10f - index * 0.015f),
+                    radius = radius,
+                    center = arcCenter,
+                    style = Stroke(width = 3f)
+                )
+            }
+            for (line in 0..6) {
+                val y = height * (0.28f + line * 0.09f)
+                drawLine(
+                    color = palette.accent.copy(alpha = 0.055f),
+                    start = Offset(0f, y),
+                    end = Offset(width, y - 130f),
+                    strokeWidth = 2f
+                )
+            }
+        }
     }
 }
 
