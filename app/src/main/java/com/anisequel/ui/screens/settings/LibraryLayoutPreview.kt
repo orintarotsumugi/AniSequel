@@ -33,10 +33,15 @@ import com.anisequel.domain.card.CardDesign
 import com.anisequel.domain.ui.LibraryViewMode
 import com.anisequel.ui.components.cards.ListOwner
 import com.anisequel.ui.components.cards.LocalCardDesign
+import com.anisequel.ui.components.cards.LocalMediaCardStyle
 import com.anisequel.ui.components.cards.cardCoverAspect
 import com.anisequel.ui.components.cards.libraryRating
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
+import com.anisequel.ui.screens.library.LARGE_CARD_ASPECT
+import com.anisequel.ui.screens.library.MOSAIC_HERO_ASPECT
+import com.anisequel.ui.screens.library.POSTER_COVER_ASPECT
+import com.anisequel.ui.screens.library.SPOTLIGHT_ASPECT
 
 /**
  * One Library mode, drawn as the page it produces.
@@ -188,6 +193,8 @@ private fun MiniGrid(
     large: Boolean
 ) {
     val design = LocalCardDesign.current
+    val style = LocalMediaCardStyle.current
+    val aspect = cardCoverAspect(if (large) LARGE_CARD_ASPECT else POSTER_COVER_ASPECT, design)
     Row(
         modifier = Modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -205,43 +212,27 @@ private fun MiniGrid(
                         .weight(1f)
                         .clipToBounds()
                 ) {
-                    MiniCover(
+                    MiniPosterCover(
                         entry = entry,
-                        modifier = Modifier
+                        design = design,
+                        style = style,
+                        titleVisible = showTitle,
+                        modifier = Modifier.fillMaxWidth(),
+                        coverModifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(
-                                cardCoverAspect(if (large) 0.74f else 0.68f, design)
-                            )
-                    )
-                    // The entry's own progress, in the Library's own wording:
-                    // the pill used to print `index + 1 of 24`, a number off the
-                    // slot rather than the title, on every cover in every mode.
-                    previewProgressLabel(entry)?.let { label ->
-                        MiniProgressPill(
-                            label = label,
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(3.dp)
-                        )
-                    }
-                }
-                if (showTitle) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = previewTitle(entry),
-                        style = miniCaptionStyle(),
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = previewEntryMeta(entry) ?: "",
-                        style = miniCaptionStyle(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
+                            .aspectRatio(aspect),
+                        progressPadding = 3.dp
                     )
                 }
+                MiniPosterCaption(
+                    entry = entry,
+                    design = design,
+                    style = style,
+                    titleVisible = showTitle,
+                    large = large,
+                    showMeta = showTitle,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
@@ -442,6 +433,8 @@ private fun MiniTable(entries: List<MediaListEntryItem>) {
 @Composable
 private fun MiniCoverWall(entries: List<MediaListEntryItem>, columns: Int) {
     val design = LocalCardDesign.current
+    val style = LocalMediaCardStyle.current
+    val aspect = cardCoverAspect(POSTER_COVER_ASPECT, design)
     Row(
         modifier = Modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -449,20 +442,19 @@ private fun MiniCoverWall(entries: List<MediaListEntryItem>, columns: Int) {
         repeat(columns) { index ->
             val entry = previewEntry(entries, index)
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                MiniCover(
+                MiniPosterCover(
                     entry = entry,
-                    modifier = Modifier
+                    design = design,
+                    style = style,
+                    // Cover wall is caption-free: only the artwork, a poster score
+                    // and the progress pill, exactly as the mode promises.
+                    titleVisible = false,
+                    modifier = Modifier.fillMaxWidth(),
+                    coverModifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(cardCoverAspect(0.68f, design))
+                        .aspectRatio(aspect),
+                    progressPadding = 4.dp
                 )
-                previewProgressLabel(entry)?.let { label ->
-                    MiniProgressPill(
-                        label = label,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(4.dp)
-                    )
-                }
             }
         }
     }
@@ -529,6 +521,9 @@ private fun MiniList(entries: List<MediaListEntryItem>) {
 @Composable
 private fun MiniMosaic(entries: List<MediaListEntryItem>, columns: Int) {
     val design = LocalCardDesign.current
+    val style = LocalMediaCardStyle.current
+    // The landscape modes own their shape; the card size does not stretch them.
+    val heroAspect = MOSAIC_HERO_ASPECT
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -539,40 +534,29 @@ private fun MiniMosaic(entries: List<MediaListEntryItem>, columns: Int) {
                     .fillMaxWidth()
                     .weight(1f)
                     .clipToBounds()
-                    .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
             ) {
                 val hero = previewEntry(entries, 0)
-                MiniCover(
+                MiniPosterCover(
                     entry = hero,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(1.55f)
+                    design = design,
+                    style = style,
+                    titleVisible = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    coverModifier = Modifier.fillMaxWidth().aspectRatio(heroAspect),
+                    progressPadding = 4.dp
                 )
-                previewProgressLabel(hero)?.let { label ->
-                    MiniProgressPill(
-                        label = label,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(4.dp)
-                    )
-                }
             }
-            Spacer(modifier = Modifier.height(3.dp))
-            // The hero is a card too: the Library prints its name and its status
-            // line like any other poster, and the preview used to show a bare
-            // picture - the one thing that made Mosaic look like a banner instead
-            // of the first cell of a repeating rhythm.
-            Text(
-                text = previewTitle(previewEntry(entries, 0)),
-                style = miniCaptionStyle(),
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = previewEntryMeta(previewEntry(entries, 0)) ?: "",
-                style = miniCaptionStyle(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
+            // The hero is a card too: the style decides whether its name is over
+            // the artwork, under it, or hidden, and the big card carries the same
+            // status/progress line as the grid.
+            MiniPosterCaption(
+                entry = previewEntry(entries, 0),
+                design = design,
+                style = style,
+                titleVisible = true,
+                large = true,
+                showMeta = true,
+                modifier = Modifier.fillMaxWidth()
             )
         }
         Row(
@@ -662,6 +646,8 @@ private fun MiniPosterCell(
     design: CardDesign,
     modifier: Modifier = Modifier
 ) {
+    val style = LocalMediaCardStyle.current
+    val aspect = cardCoverAspect(POSTER_COVER_ASPECT, design)
     Column(modifier = modifier) {
         Box(
             modifier = Modifier
@@ -669,29 +655,24 @@ private fun MiniPosterCell(
                 .weight(1f)
                 .clipToBounds()
         ) {
-            MiniCover(
+            MiniPosterCover(
                 entry = entry,
-                modifier = Modifier
+                design = design,
+                style = style,
+                titleVisible = true,
+                modifier = Modifier.fillMaxWidth(),
+                coverModifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(cardCoverAspect(0.68f, design))
+                    .aspectRatio(aspect),
+                progressPadding = 3.dp
             )
-            previewProgressLabel(entry)?.let { label ->
-                MiniProgressPill(
-                    label = label,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(3.dp)
-                )
-            }
         }
-        Spacer(modifier = Modifier.height(3.dp))
-        Text(
-            text = previewTitle(entry),
-            style = miniCaptionStyle(),
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+        MiniPosterCaption(
+            entry = entry,
+            design = design,
+            style = style,
+            titleVisible = true,
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }
@@ -704,42 +685,35 @@ private fun MiniPosterCell(
  */
 @Composable
 private fun MiniSpotlight(entries: List<MediaListEntryItem>) {
+    val design = LocalCardDesign.current
+    val style = LocalMediaCardStyle.current
     val entry = previewEntry(entries, 0)
+    val aspect = SPOTLIGHT_ASPECT
     Column(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
                 .clipToBounds()
-                .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
         ) {
-            MiniCover(
+            MiniPosterCover(
                 entry = entry,
-                modifier = Modifier.fillMaxWidth().aspectRatio(1.55f)
+                design = design,
+                style = style,
+                titleVisible = true,
+                modifier = Modifier.fillMaxWidth(),
+                coverModifier = Modifier.fillMaxWidth().aspectRatio(aspect),
+                progressPadding = 4.dp
             )
-            previewProgressLabel(entry)?.let { label ->
-                MiniProgressPill(
-                    label = label,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(4.dp)
-                )
-            }
         }
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = previewTitle(entry),
-            style = miniBodyStyle(),
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = previewEntryMeta(entry) ?: "",
-            style = miniCaptionStyle(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
+        MiniPosterCaption(
+            entry = entry,
+            design = design,
+            style = style,
+            titleVisible = true,
+            large = true,
+            showMeta = true,
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }

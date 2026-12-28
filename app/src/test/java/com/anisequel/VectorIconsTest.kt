@@ -3,6 +3,8 @@ package com.anisequel
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.VectorPath
 import com.anisequel.data.repository.MotionStyle
+import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.icons.AppActionVectors
 import com.anisequel.ui.components.icons.AppCustomVectors
 import com.anisequel.ui.components.icons.AppExtraVectors
 import com.anisequel.ui.components.icons.MotionVectors
@@ -16,7 +18,7 @@ import java.lang.reflect.Method
 
 /**
  * Guards the contract every hand-authored icon in [AppCustomVectors],
- * [AppExtraVectors] and [MotionVectors] has to keep.
+ * [AppExtraVectors], [AppActionVectors] and [MotionVectors] has to keep.
  *
  * The call sites reach these icons by property, and each one is a `by lazy`
  * `ImageVector` builder with no drawable behind it, so a rename, or a
@@ -44,7 +46,7 @@ class VectorIconsTest {
     @Test
     fun `every custom icon declares its own name and a 24x24 frame`() {
         val icons = collectIcons(AppCustomVectors) + collectIcons(AppExtraVectors) +
-            collectIcons(MotionVectors)
+            collectIcons(AppActionVectors) + collectIcons(MotionVectors)
 
         assertTrue(
             "reflection found no icons; the objects or their accessors changed shape",
@@ -160,10 +162,37 @@ class VectorIconsTest {
         )
     }
 
+    /**
+     * Four settings/profile controls used to wear a Material glyph that named
+     * another feature's picture: Help wore the manga book, About and Post wore a
+     * quotation mark, Export wore a photo. This pins the replacements so a future
+     * tidy cannot quietly point them back at those shared glyphs.
+     */
+    @Test
+    fun `help about post and export keep their own glyphs`() {
+        assertEquals("HelpMark", AppVectorIcons.SectionHelp.name)
+        assertEquals("ProfileBio", AppVectorIcons.ProfileAbout.name)
+        assertEquals("TextPost", AppVectorIcons.ProfilePost.name)
+        assertEquals("ExportAction", AppVectorIcons.Export.name)
+
+        assertTrue(
+            "Help must not share the manga book used by Source, Chapter progress and Favourite manga",
+            AppVectorIcons.SectionHelp.name != AppVectorIcons.SourceBook.name
+        )
+        assertTrue(
+            "Profile About must not share the quotation mark used by the comment composer",
+            AppVectorIcons.ProfileAbout.name != AppVectorIcons.TextQuote.name
+        )
+        assertTrue(
+            "Export must not share the artwork image glyph",
+            AppVectorIcons.Export.name != AppVectorIcons.Artwork.name
+        )
+    }
+
     @Test
     fun `the redesigned icons are all still present`() {
         val names = (collectIcons(AppCustomVectors) + collectIcons(AppExtraVectors) +
-            collectIcons(MotionVectors))
+            collectIcons(AppActionVectors) + collectIcons(MotionVectors))
             .map { it.first }
             .toSet()
 

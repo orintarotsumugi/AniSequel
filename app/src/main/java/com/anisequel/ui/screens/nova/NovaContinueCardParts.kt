@@ -43,7 +43,7 @@ import com.anisequel.ui.screens.profile.libraryProgressLabel
  * origin, cover/placeholder stack, progress math and the flat, wavy and pill
  * indicators.
  *
- * Kept apart from the layout file so the six card layouts and their shared
+ * Kept apart from the layout file so the five card layouts and their shared
  * primitives each have a single reason to change and stay under the file
  * ceiling.
  */
@@ -190,7 +190,8 @@ internal fun continueProgressFor(entry: MediaListEntryItem): ContinueProgress {
 @Composable
 internal fun ContinueProgressBar(
     fraction: Float?,
-    onDark: Boolean = false
+    onDark: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     val track = if (onDark) {
         Color.White.copy(alpha = 0.28f)
@@ -200,7 +201,7 @@ internal fun ContinueProgressBar(
     val fill = if (onDark) Color.White else MaterialTheme.colorScheme.primary
     val value = fraction?.coerceIn(0f, 1f) ?: 0f
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(4.dp)
             .clip(ExpressiveShapes.pill)

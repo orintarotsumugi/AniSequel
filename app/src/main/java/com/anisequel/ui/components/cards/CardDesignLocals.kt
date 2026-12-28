@@ -15,8 +15,8 @@ import com.anisequel.ui.components.TitleMotion
  * The reader's card design, handed down from the app root.
  *
  * A composition local rather than a parameter for the same reason
- * [LocalMediaCardStyle] is one: the Library grid, a profile's poster list, the
- * dashboard's sequel rows and the Settings preview all draw the same card, and a
+ * [LocalMediaCardStyle] is one: the Library grid, a profile's poster list and the
+ * Settings preview all draw the same card, and a
  * parameter has to be threaded through every layer between the setting and the
  * `Text` that uses it - which is exactly how the preview and the grid end up
  * describing different cards. Provided once in `AppNavigation`, beside the style.

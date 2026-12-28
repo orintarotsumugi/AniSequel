@@ -68,7 +68,7 @@ import com.anisequel.ui.theme.LocalContinueRailStyle
  * A horizontal poster rail of the entries the viewer is currently on.
  *
  * The card's shape comes from [com.anisequel.domain.ui.ContinueRailStyle] via
- * [LocalContinueRailStyle]: the shipped poster card plus five newer layouts
+ * [LocalContinueRailStyle]: the shipped poster card plus four newer layouts
  * whose drawing lives in `NovaContinueCards.kt`. Every layout fits the same
  * entry data and keeps a level row; only where the lines sit changes.
  */

@@ -53,7 +53,6 @@ internal fun ContinueRailStylePreview(
         ContinueRailStyle.INSIDE -> 214.dp
         ContinueRailStyle.WAVE -> 246.dp
         ContinueRailStyle.CINEMA -> 168.dp
-        ContinueRailStyle.GLASS -> 214.dp
         ContinueRailStyle.SPLIT -> 140.dp
     }
     Column(modifier = Modifier.fillMaxWidth()) {
