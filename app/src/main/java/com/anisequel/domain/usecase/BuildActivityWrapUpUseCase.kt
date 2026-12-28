@@ -332,6 +332,9 @@ class BuildActivityWrapUpUseCase {
         val last = days.lastOrNull()?.date
         val streakRun = longestStreakRun(days)
         val topGenres = buildTopGenres(animeStats, mangaStats)
+        val topStudios = buildTopStudios(animeStats, mangaStats)
+        val topVoiceActors = buildTopVoiceActors(animeStats, mangaStats)
+        val topStartYears = buildTopStartYears(animeStats, mangaStats)
         val statusInsights = buildStatusInsights(animeStats, mangaStats, titles + mangaTitles)
         // The profile statistics block can be absent or zeroed (a borrowed
         // profile whose stats have not loaded yet). The list entries already
@@ -367,28 +370,16 @@ class BuildActivityWrapUpUseCase {
             topGenres = topGenres,
             listStatuses = statusInsights.statuses,
             completionRate = statusInsights.completionRate,
-            topStudio = topNamed(
-                candidates = animeStats?.studios?.mapNotNull { row ->
-                    row.studio?.name?.takeIf { it.isNotBlank() }?.let { it to (row.count ?: 0) }
-                }.orEmpty()
-            ),
-            topVoiceActor = topNamed(
-                candidates = animeStats?.voiceActors?.mapNotNull { row ->
-                    row.voiceActor?.name?.displayName
-                        ?.takeIf { it.isNotBlank() && it != "Unknown" }
-                        ?.let { it to (row.count ?: 0) }
-                }.orEmpty()
-            ),
-            topStartYear = topNamed(
-                // Merge both media: preferring anime whenever it had a row hid
-                // the release era a manga-heavy or mixed profile actually
-                // started most of its library in.
-                candidates = animeStats?.startYears?.mapNotNull { row ->
-                    row.startYear?.let { "$it" to (row.count ?: 0) }
-                }.orEmpty() + mangaStats?.startYears?.mapNotNull { row ->
-                    row.startYear?.let { "$it" to (row.count ?: 0) }
-                }.orEmpty()
-            ),
+            topStudio = topStudios.firstOrNull(),
+            topVoiceActor = topVoiceActors.firstOrNull(),
+            topStartYear = topStartYears.firstOrNull(),
+            topTags = buildTopAniListTags(animeStats, mangaStats),
+            topReleaseYears = buildTopReleaseYears(animeStats, mangaStats),
+            topStudios = topStudios,
+            topVoiceActors = topVoiceActors,
+            topStaff = buildTopStaff(animeStats, mangaStats),
+            topCountries = buildTopCountries(animeStats, mangaStats),
+            topStartYears = topStartYears,
             firstActiveDate = first,
             lastActiveDate = last,
             activeDays = days.size,
@@ -400,31 +391,6 @@ class BuildActivityWrapUpUseCase {
             )
         )
     }
-
-    private fun topNamed(candidates: List<Pair<String, Int>>): WrapUpNamedCount? =
-        candidates
-            .mapNotNull { (name, count) ->
-                name.trim().takeIf { it.isNotEmpty() && count > 0 }?.let { it to count }
-            }
-            // Fold casing variants of the same name before ranking so they add
-            // up instead of splitting one leader into two losers. The spelling
-            // is the lexicographically smallest variant so input order cannot
-            // change what the card prints.
-            .groupBy({ it.first.lowercase(Locale.ROOT) }, { it })
-            .map { (_, rows) ->
-                WrapUpNamedCount(
-                    name = rows.minOf { it.first },
-                    count = rows.sumOf { it.second }
-                )
-            }
-            // AniList returns rows in no guaranteed order; two studios tied at
-            // the top used to flip between recomputations. Name order makes
-            // the leader stable and the exported card reproducible.
-            .sortedWith(
-                compareByDescending<WrapUpNamedCount> { it.count }
-                    .thenBy { it.name.lowercase(Locale.ROOT) }
-            )
-            .firstOrNull()
 
     private companion object {
         const val WRAP_UP_LIST_LIMIT = 5

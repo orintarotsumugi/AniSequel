@@ -527,25 +527,13 @@ private fun WrapUpList(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (wrapUp.months.isNotEmpty() || wrapUp.years.isNotEmpty()) {
-            item(key = "wrapup_mode") {
-                WrapUpModeBar(
-                    selectedType = selection.type,
-                    hasMonths = wrapUp.months.isNotEmpty(),
-                    hasYears = wrapUp.years.isNotEmpty(),
-                    onSelect = onSelectType
-                )
-            }
-        }
-
-        if (selection.type != WrapUpPeriodType.ALL_TIME) {
-            item(key = "wrapup_periods_${selection.type}") {
-                WrapUpPeriodChips(
-                    wrapUp = wrapUp,
-                    selection = selection,
-                    onSelect = onSelectSelection
-                )
-            }
+        item(key = "wrapup_period_picker") {
+            WrapUpPeriodPickerHost(
+                wrapUp = wrapUp,
+                selection = selection,
+                onSelectType = onSelectType,
+                onSelectSelection = onSelectSelection
+            )
         }
 
         if (showLibraryLoading || libraryProblem != null) {
@@ -567,6 +555,12 @@ private fun WrapUpList(
                 )
             }
         }
+
+        wrapUpSection(
+            key = "wrapup_section_period",
+            title = "Period recap",
+            subtitle = "Totals, active days, weekday rhythm and timeline for the period you picked."
+        )
 
         item(key = "wrapup_recap") {
             // Key on the selection, not the recap object: when the anime
@@ -598,12 +592,25 @@ private fun WrapUpList(
             }
         }
 
+        wrapUpSection(
+            key = "wrapup_section_story",
+            title = "Profile story & highlights",
+            subtitle = "Your persona, milestones, media balance, favourites and title lists " +
+                "built from your real list data."
+        )
+
         item(key = "wrapup_archetype") {
             WrapUpArchetypeCard(archetype = wrapUp.archetype)
         }
 
         wrapUpInsightItems(wrapUp)
         wrapUpLibraryItems(wrapUp)
+        wrapUpProviderItems(wrapUp)
+        wrapUpSection(
+            key = "wrapup_section_totals",
+            title = "Scores & lifetime totals",
+            subtitle = "Rating patterns, watch-time tier and all-time totals from your AniList profile."
+        )
         wrapUpClosingItems(wrapUp)
     }
 }
