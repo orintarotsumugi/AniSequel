@@ -19,6 +19,7 @@ import com.anisequel.domain.usecase.chapterCountLabel
 import com.anisequel.ui.screens.profile.WRAP_UP_TOUR_STEP_COUNT
 import com.anisequel.ui.screens.profile.WRAP_UP_CAPTION_LIMIT
 import com.anisequel.ui.screens.profile.WRAP_UP_DEFAULT_DIM
+import com.anisequel.ui.screens.profile.WrapUpExportAccent
 import com.anisequel.ui.screens.profile.WrapUpExportBackground
 import com.anisequel.ui.screens.profile.WrapUpExportFormat
 import com.anisequel.ui.screens.profile.WrapUpExportOptions
@@ -32,6 +33,7 @@ import com.anisequel.ui.screens.profile.completedChaptersSummary
 import com.anisequel.ui.screens.profile.isSectionEnabled
 import com.anisequel.ui.screens.profile.metaLine
 import com.anisequel.ui.screens.profile.paletteFor
+import com.anisequel.ui.screens.profile.withAccent
 import com.anisequel.ui.screens.profile.withBackground
 import com.anisequel.ui.screens.profile.withCaption
 import com.anisequel.ui.screens.profile.withDim
@@ -450,7 +452,7 @@ class WrapUpMangaTest {
     @Test
     fun `export templates have distinct palettes and labels`() {
         assertEquals(
-            listOf("AURORA", "MIDNIGHT", "SUNSET", "SAKURA"),
+            listOf("AURORA", "MIDNIGHT", "SUNSET", "SAKURA", "NEON_GRID", "GILDED"),
             WrapUpExportTemplate.entries.map { it.name }
         )
         WrapUpExportTemplate.entries.forEach { template ->
@@ -480,7 +482,12 @@ class WrapUpMangaTest {
         assertTrue(controls.contains("testTag(\"wrapup_template_\${template.name.lowercase(Locale.ROOT)}\")"))
         assertTrue(controls.contains("testTag(tag)"))
         WrapUpExportSection.entries.forEach { section ->
-            assertTrue(section.testKey in setOf("stats", "spotlights", "titles", "breakdowns", "highlights"))
+            assertTrue(
+                section.testKey in setOf(
+                    "stats", "spotlights", "rhythm", "titles", "top_rated",
+                    "studios", "breakdowns", "highlights"
+                )
+            )
         }
 
         val renderer = source("app/src/main/java/com/anisequel/ui/screens/profile/WrapUpExportRenderer.kt")
@@ -490,8 +497,14 @@ class WrapUpMangaTest {
         assertTrue(renderer.contains("if (options.showSpotlights && card.spotlights.isNotEmpty())"))
         assertTrue(renderer.contains("options.showTitles &&"))
         assertTrue(renderer.contains("if (options.showBreakdowns && hasBreakdowns)"))
+        assertTrue(renderer.contains("options.showRhythm && card.rhythm.isNotEmpty()"))
+        assertTrue(renderer.contains("options.showTopRated && card.topRated.isNotEmpty()"))
+        assertTrue(renderer.contains("options.showStudios && (card.studios.isNotEmpty() || card.tags.isNotEmpty())"))
         val layout = source("app/src/main/java/com/anisequel/ui/screens/profile/WrapUpExportLayout.kt")
         assertTrue(layout.contains("if (!options.showHighlights) return emptyList()"))
+        assertTrue(layout.contains("if (!options.showRhythm || card.rhythm.isEmpty())"))
+        assertTrue(layout.contains("if (!options.showTopRated || card.topRated.isEmpty())"))
+        assertTrue(layout.contains("if (!options.showStudios || (card.studios.isEmpty() && card.tags.isEmpty()))"))
     }
 
     @Test
@@ -555,6 +568,28 @@ class WrapUpMangaTest {
         val caption = defaults.withCaption(longCaption).caption
         assertEquals(WRAP_UP_CAPTION_LIMIT, caption.length)
         assertEquals(defaults, defaults.withTone(WrapUpExportTone.DARK))
+        assertEquals(
+            listOf("TEMPLATE", "SUNRISE", "OCEAN", "MONO"),
+            WrapUpExportAccent.entries.map { it.name }
+        )
+        val base = WrapUpExportTemplate.AURORA.paletteFor(WrapUpExportTone.DARK)
+        val sunrise = WrapUpExportTemplate.AURORA.paletteFor(
+            WrapUpExportTone.DARK,
+            WrapUpExportAccent.SUNRISE
+        )
+        assertEquals(base.backgroundTop, sunrise.backgroundTop)
+        assertEquals(Color(0xFFFF7A59), sunrise.accent)
+        assertEquals(Color(0xFFFFC857), sunrise.accentWarm)
+        assertTrue(sunrise.accent != base.accent)
+        val lightSunrise = WrapUpExportTemplate.AURORA.paletteFor(
+            WrapUpExportTone.LIGHT,
+            WrapUpExportAccent.SUNRISE
+        )
+        assertTrue(lightSunrise.accent != sunrise.accent)
+        assertEquals(
+            sunrise,
+            defaults.withAccent(WrapUpExportAccent.SUNRISE).palette
+        )
     }
 
     @Test
@@ -563,12 +598,16 @@ class WrapUpMangaTest {
             template = WrapUpExportTemplate.SUNSET,
             format = WrapUpExportFormat.PORTRAIT,
             tone = WrapUpExportTone.LIGHT,
+            accent = WrapUpExportAccent.OCEAN,
             background = WrapUpExportBackground.GRADIENT,
             dim = 0.65f,
             caption = "A good month",
             showStats = false,
             showSpotlights = true,
+            showRhythm = false,
             showTitles = false,
+            showTopRated = false,
+            showStudios = false,
             showBreakdowns = true,
             showHighlights = false
         )
@@ -576,7 +615,7 @@ class WrapUpMangaTest {
         // listSaver types its saved value as Any, so unwrap the string list
         // before reading the slot count and feeding restore().
         val saved = with(WrapUpExportOptionsSaver) { with(scope) { save(updated) } } as List<*>
-        assertEquals(11, saved.size)
+        assertEquals(15, saved.size)
         assertEquals(updated, WrapUpExportOptionsSaver.restore(saved))
 
         val legacy = WrapUpExportOptionsSaver.restore(
@@ -588,6 +627,10 @@ class WrapUpMangaTest {
         assertEquals(WRAP_UP_DEFAULT_DIM, legacy.dim, 0.0001f)
         assertEquals("", legacy.caption)
         assertEquals(WrapUpExportTemplate.MIDNIGHT, legacy.template)
+        assertEquals(WrapUpExportAccent.TEMPLATE, legacy.accent)
+        assertTrue(legacy.showRhythm)
+        assertTrue(legacy.showTopRated)
+        assertTrue(legacy.showStudios)
         assertFalse(legacy.showStats)
 
         // A corrupt state cannot leave Clear attached to a non-Standard size.
@@ -599,6 +642,10 @@ class WrapUpMangaTest {
         )!!
         assertEquals(WrapUpExportFormat.SQUARE, coerced.format)
         assertEquals(WrapUpExportBackground.MOTIF, coerced.background)
+        assertEquals(WrapUpExportAccent.TEMPLATE, coerced.accent)
+        assertTrue(coerced.showRhythm)
+        assertTrue(coerced.showTopRated)
+        assertTrue(coerced.showStudios)
     }
 
     @Test
@@ -650,6 +697,7 @@ class WrapUpMangaTest {
         assertTrue(controls.contains("testTag(\"wrapup_dim_value\")"))
         assertTrue(controls.contains("testTag(\"wrapup_caption_field\")"))
         assertTrue(controls.contains("testTag(\"wrapup_caption_counter\")"))
+        assertTrue(controls.contains("testTag(\"wrapup_accent_bar\")"))
         assertTrue(controls.contains("rememberBoundSliderState(value = options.dim)"))
 
         val renderer = source("app/src/main/java/com/anisequel/ui/screens/profile/WrapUpExportRenderer.kt")

@@ -26,7 +26,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,25 +56,21 @@ import com.anisequel.ui.components.openExternalUrl
 import com.anisequel.ui.components.openExternalUrlOrCopy
 
 /**
- * The official trailer, and the one tap that leaves the app for it.
+ * The official trailer, played inside the app with Dantotsu's YouTube embed.
  *
- * ## Why there is no player here
+ * ## Why the player is in the app
  *
- * This card used to open an in-app viewer: a `WebView` around YouTube's IFrame API,
- * with its own controller, reducer, transport and failure cards. It was removed
- * because the one thing it could not guarantee was the picture. A cross-origin video
- * plane inside a Compose-composited native view can report `onReady`, run its audio
- * and never attach - the black frame the viewer's whole state machine was written
- * around. The fixes that removed the iframe's transform and waited for the first
- * PLAYING state made the page more correct without making the picture provable: it
- * still depended on Chromium's layer tree. YouTube's own app has the decoder, the
- * controls, the background rules and the reader's account; handing the video to it
- * is both less code and a better player.
+ * A trailer belongs to the title page, and handing it to YouTube lost the page
+ * the reader came from. The card opens [NovaTrailerPlayer], which hosts
+ * Dantotsu's youtube-nocookie iframe in a WebView with the fixes recorded in
+ * NOTES.md (visible from the first frame, no compositing layer around the video
+ * plane, an app-owned HTTPS origin). The external route stays as the escape
+ * hatch inside the player, so a refused video never leaves the reader stuck.
  *
  * ## The tap never does nothing
  *
- * A YouTube id that AniList actually issued opens the video: the YouTube app first,
- * then any browser. A trailer with no YouTube id opens a Google search for the title
+ * An AniList trailer that resolves to a real YouTube id opens the in-app
+ * player. A trailer from another service opens a Google search for the title
  * instead, which is where a reader goes when there is no video to play. See
  * [openTrailerExternally].
  */
@@ -110,6 +109,9 @@ internal fun NovaTrailerCard(
         label = "nova_trailer_scrim"
     )
     val context = LocalContext.current
+    // Saved so rotating the phone while the player is open keeps it open; the
+    // WebView itself reloads from the start after the Activity is recreated.
+    var playing by rememberSaveable(videoId) { mutableStateOf(false) }
     Surface(
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f),
@@ -125,16 +127,20 @@ internal fun NovaTrailerCard(
                 interactionSource = interactionSource,
                 role = Role.Button,
                 onClickLabel = if (videoId != null) {
-                    "Open the official trailer on YouTube"
+                    "Play the official trailer"
                 } else {
                     "Search for the official trailer on Google"
                 }
             ) {
-                openTrailerExternally(
-                    context = context,
-                    url = videoId?.let(TrailerResolver::watchUrl),
-                    query = "${media.displayName} official trailer"
-                )
+                if (videoId != null) {
+                    playing = true
+                } else {
+                    openTrailerExternally(
+                        context = context,
+                        url = null,
+                        query = "${media.displayName} official trailer"
+                    )
+                }
             }
             .testTag("nova_info_trailer_card")
     ) {
@@ -217,13 +223,26 @@ internal fun NovaTrailerCard(
             }
         }
     }
+
+    if (playing && videoId != null) {
+        NovaTrailerPlayer(
+            videoId = videoId,
+            title = media.displayName,
+            fallbackUrl = TrailerResolver.watchUrl(videoId),
+            onDismiss = { playing = false }
+        )
+    }
 }
 
 /** The YouTube app's package. A trailer goes there before it goes to a browser. */
 private const val YOUTUBE_APP_PACKAGE = "com.google.android.youtube"
 
 /**
- * Hands a trailer to YouTube, and to Google when there is no video to hand over.
+ * The in-app player's escape hatch, and the fallback when there is no video.
+ *
+ * Inside [NovaTrailerPlayer] this is the "Open on YouTube" action, so a refused
+ * embed still has a way out. When [url] is null the tap becomes a Google search,
+ * the answer for a trailer AniList did not issue as a YouTube video.
  *
  * The YouTube app is tried first because it plays the video with its own controls,
  * its own background rules and the reader's account; a browser tab is the next best

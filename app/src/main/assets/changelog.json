@@ -1,6 +1,27 @@
 {
   "versions": [
     {
+      "version": "3.6.4",
+      "entries": [
+        {
+          "title": "In-app YouTube trailer player",
+          "detail": "The official trailer now plays inside AniSequel using the same YouTube-nocookie embed as Dantotsu, with YouTube's own controls, a loading and retry panel, and an Open on YouTube escape hatch. The trailer card and Extras row both open the player, while a trailer that is not a YouTube video still falls back to Google search."
+        },
+        {
+          "title": "Playback pauses when the app goes to the background",
+          "detail": "The embedded video pauses instead of continuing audio behind the home screen. The player uses an app-owned HTTPS origin, refuses mixed content and file access, and keeps the video view visible without a compositing layer."
+        },
+        {
+          "title": "More Wrap-Up export templates and accents",
+          "detail": "The Wrap-Up image exporter gains two templates, Neon Grid (synthwave horizon and sun) and Gilded (art-deco arcs and rays), plus an accent palette override (Template, Sunrise, Ocean, Mono). The override recolours only accents so the template keeps its background and surface, and the light tone darkens the accents for readability."
+        },
+        {
+          "title": "Optional sections in exported Wrap-Ups",
+          "detail": "Three new optional sections can be switched on or off: an activity-rhythm weekday chart, a top-rated leaderboard across anime and manga, and a studios and tags panel. Exports also gain section eyebrows, accented hero and stat tiles, highlighted first-place rank badges, equal-height carded breakdown panels and a footer accent dot. Saved editor settings from older versions still restore."
+        }
+      ]
+    },
+    {
       "version": "3.6.3",
       "entries": [
         {

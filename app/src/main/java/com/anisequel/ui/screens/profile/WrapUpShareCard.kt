@@ -12,6 +12,7 @@ package com.anisequel.ui.screens.profile
 
 import com.anisequel.domain.usecase.ActivityWrapUp
 import com.anisequel.domain.usecase.WrapUpNamedCount
+import com.anisequel.domain.usecase.WrapUpPeriodRecap
 import com.anisequel.domain.usecase.WrapUpPeriodType
 import com.anisequel.domain.usecase.WrapUpSelection
 import com.anisequel.domain.usecase.WrapUpTitle
@@ -41,6 +42,15 @@ internal data class WrapUpShareRow(
     val fraction: Float
 )
 
+/** One weekday column in the exported activity-rhythm chart. */
+internal data class WrapUpShareRhythmDay(
+    val label: String,
+    val value: Int,
+    /** 0f..1f height relative to the busiest weekday in the period. */
+    val fraction: Float,
+    val highlight: Boolean
+)
+
 /**
  * Everything the exported Wrap-Up image prints, resolved once before drawing.
  *
@@ -60,8 +70,16 @@ internal data class WrapUpShareCard(
     val stats: List<WrapUpShareStat>,
     /** Up to two hero-adjacent tiles: best month and anime/manga balance. */
     val spotlights: List<WrapUpShareStat> = emptyList(),
+    /** Weekday bars for the period's activity rhythm, empty when nothing happened. */
+    val rhythm: List<WrapUpShareRhythmDay> = emptyList(),
+    val rhythmCaption: String? = null,
     val topTitlesHeading: String?,
     val topTitles: List<WrapUpShareTitle>,
+    /** Highest-scored titles across both lists, newest as a tie-breaker. */
+    val topRated: List<WrapUpShareTitle> = emptyList(),
+    /** Ranked studios and tags for the optional Studios & tags section. */
+    val studios: List<WrapUpShareRow> = emptyList(),
+    val tags: List<WrapUpShareRow> = emptyList(),
     val genres: List<WrapUpShareRow>,
     val formats: List<WrapUpShareRow> = emptyList(),
     val statuses: List<WrapUpShareRow>,
@@ -166,6 +184,9 @@ internal fun buildWrapUpShareCard(
             )
         }
     }
+    val studioDistribution = lifetime.topStudios.ifEmpty {
+        listOfNotNull(lifetime.topStudio)
+    }
     return WrapUpShareCard(
         username = name,
         periodTitle = recap.title,
@@ -189,6 +210,8 @@ internal fun buildWrapUpShareCard(
             )
         ),
         spotlights = spotlights,
+        rhythm = rhythmDays(recap),
+        rhythmCaption = rhythmCaption(recap),
         topTitlesHeading = heading,
         topTitles = titles.mapIndexed { index, title ->
             WrapUpShareTitle(
@@ -198,6 +221,9 @@ internal fun buildWrapUpShareCard(
                 trailing = titleScore(title.score)
             )
         },
+        topRated = topRatedTitles(wrapUp),
+        studios = rowBreakdown(studioDistribution, byTotal = false),
+        tags = rowBreakdown(lifetime.topTags, byTotal = false),
         genres = rowBreakdown(lifetime.topGenres, byTotal = false),
         formats = rowBreakdown(combinedFormats(wrapUp), byTotal = false),
         statuses = rowBreakdown(lifetime.listStatuses, byTotal = true),
@@ -208,6 +234,60 @@ internal fun buildWrapUpShareCard(
         footer = "Made with AniSequel",
         link = wrapUpProfileLink(profileLink, username)
     )
+}
+
+private fun rhythmDays(recap: WrapUpPeriodRecap): List<WrapUpShareRhythmDay> {
+    val weekdays = recap.weekdays
+    if (weekdays.isEmpty() || weekdays.none { it.changes > 0 }) return emptyList()
+    val peak = weekdays.maxOf { it.changes }
+    val peakDay = weekdays.firstOrNull { it.changes == peak }?.dayOfWeek
+    return weekdays.map { day ->
+        WrapUpShareRhythmDay(
+            label = day.label,
+            value = day.changes,
+            fraction = day.changes.toFloat() / peak.coerceAtLeast(1),
+            highlight = day.changes == peak && day.dayOfWeek == peakDay
+        )
+    }
+}
+
+private fun rhythmCaption(recap: WrapUpPeriodRecap): String? {
+    val weekdays = recap.weekdays
+    val peakDay = weekdays.maxByOrNull { it.changes }?.takeIf { it.changes > 0 } ?: return null
+    val peakBucket = recap.bars.maxByOrNull { it.changes }?.takeIf { it.changes > 0 }
+    val parts = buildList {
+        add(
+            "Most active: ${peakDay.fullLabel}s (" +
+                "${countedLabel(peakDay.changes.toLong(), "change", "changes")})"
+        )
+        peakBucket?.let {
+            add(
+                "Peak: ${it.label} (" +
+                    "${countedLabel(it.changes.toLong(), "change", "changes")})"
+            )
+        }
+    }
+    return parts.joinToString(" · ")
+}
+
+private fun topRatedTitles(wrapUp: ActivityWrapUp): List<WrapUpShareTitle> {
+    val ranked = (wrapUp.library.topRated + wrapUp.mangaLibrary.topRated)
+        .filter { (it.score ?: 0.0) > 0.0 }
+        .distinctBy { it.mediaId to it.isManga }
+        .sortedWith(
+            compareByDescending<WrapUpTitle> { it.score ?: 0.0 }
+                .thenByDescending { it.completedOn?.toEpochDay() ?: Long.MIN_VALUE }
+                .thenBy { it.title.lowercase(Locale.ROOT) }
+        )
+        .take(SHARE_TOP_RATED_LIMIT)
+    return ranked.mapIndexed { index, title ->
+        WrapUpShareTitle(
+            rank = index + 1,
+            title = title.title,
+            meta = title.metaLine(),
+            trailing = titleScore(title.score)
+        )
+    }
 }
 
 /**

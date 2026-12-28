@@ -102,6 +102,75 @@ internal enum class WrapUpExportTemplate(
             accentMint = Color(0xFFA7F0D0),
             track = Color(0x30FFFFFF)
         )
+    ),
+    NEON_GRID(
+        label = "Neon Grid",
+        description = "Synthwave night with a glowing horizon grid and electric cyan.",
+        palette = WrapUpExportPalette(
+            backgroundTop = Color(0xFF080216),
+            backgroundBottom = Color(0xFF210B3B),
+            surface = Color(0x1FFFFFFF),
+            onSurface = Color(0xFFF8F1FF),
+            muted = Color(0xFFB9A9D9),
+            accent = Color(0xFF00E5FF),
+            accentWarm = Color(0xFFFF2E97),
+            accentMint = Color(0xFF7CFFCB),
+            track = Color(0x2EFFFFFF)
+        )
+    ),
+    GILDED(
+        label = "Gilded",
+        description = "Ink black and warm gold with art-deco arcs and sunburst light.",
+        palette = WrapUpExportPalette(
+            backgroundTop = Color(0xFF0D0B08),
+            backgroundBottom = Color(0xFF2C2112),
+            surface = Color(0x1FFFFFFF),
+            onSurface = Color(0xFFFFF6E0),
+            muted = Color(0xFFD8C49D),
+            accent = Color(0xFFD9A441),
+            accentWarm = Color(0xFFF7D77A),
+            accentMint = Color(0xFFB4E0C5),
+            track = Color(0x30FFFFFF)
+        )
+    )
+}
+
+/**
+ * Accent override applied on top of the template palette. [TEMPLATE] keeps the
+ * template's own triad; the other entries swap only the accent roles, so the
+ * page gradient and surface treatment still belong to the chosen template.
+ */
+internal enum class WrapUpExportAccent(
+    val label: String,
+    val description: String,
+    val accent: Color? = null,
+    val accentWarm: Color? = null,
+    val accentMint: Color? = null
+) {
+    TEMPLATE(
+        label = "Template",
+        description = "Use the template's own accent colours."
+    ),
+    SUNRISE(
+        label = "Sunrise",
+        description = "Coral, gold and cream accents on any template.",
+        accent = Color(0xFFFF7A59),
+        accentWarm = Color(0xFFFFC857),
+        accentMint = Color(0xFFFFE0A3)
+    ),
+    OCEAN(
+        label = "Ocean",
+        description = "Cyan, sea-glass and foam accents over any background.",
+        accent = Color(0xFF39B5FF),
+        accentWarm = Color(0xFF80E8D0),
+        accentMint = Color(0xFFA9E8FF)
+    ),
+    MONO(
+        label = "Mono",
+        description = "Quiet ivory and graphite accents for a clean editorial look.",
+        accent = Color(0xFFF2EFE8),
+        accentWarm = Color(0xFFC8C2B8),
+        accentMint = Color(0xFFDED8CE)
     )
 }
 
@@ -124,24 +193,38 @@ internal enum class WrapUpExportTone(
  * light look that forgets one role. Pure black keeps the template's accent and
  * text roles and only flattens the page to black.
  */
-internal fun WrapUpExportTemplate.paletteFor(tone: WrapUpExportTone): WrapUpExportPalette = when (tone) {
-    WrapUpExportTone.DARK -> palette
-    WrapUpExportTone.PURE_BLACK -> palette.copy(
-        backgroundTop = Color.Black,
-        backgroundBottom = Color.Black,
-        surface = Color(0x14FFFFFF),
-        track = Color(0x2EFFFFFF)
-    )
-    WrapUpExportTone.LIGHT -> WrapUpExportPalette(
-        backgroundTop = lerp(palette.backgroundBottom, Color.White, 0.88f),
-        backgroundBottom = lerp(palette.backgroundTop, Color.White, 0.80f),
-        surface = Color(0xCCFFFFFF),
-        onSurface = Color(0xFF1D1728),
-        muted = lerp(palette.muted, Color(0xFF4B4358), 0.72f),
-        accent = lerp(palette.accent, Color.Black, 0.22f),
-        accentWarm = lerp(palette.accentWarm, Color.Black, 0.30f),
-        accentMint = lerp(palette.accentMint, Color.Black, 0.42f),
-        track = Color(0x1F000000)
+internal fun WrapUpExportTemplate.paletteFor(
+    tone: WrapUpExportTone,
+    accent: WrapUpExportAccent = WrapUpExportAccent.TEMPLATE
+): WrapUpExportPalette {
+    val base = when (tone) {
+        WrapUpExportTone.DARK -> palette
+        WrapUpExportTone.PURE_BLACK -> palette.copy(
+            backgroundTop = Color.Black,
+            backgroundBottom = Color.Black,
+            surface = Color(0x14FFFFFF),
+            track = Color(0x2EFFFFFF)
+        )
+        WrapUpExportTone.LIGHT -> WrapUpExportPalette(
+            backgroundTop = lerp(palette.backgroundBottom, Color.White, 0.88f),
+            backgroundBottom = lerp(palette.backgroundTop, Color.White, 0.80f),
+            surface = Color(0xCCFFFFFF),
+            onSurface = Color(0xFF1D1728),
+            muted = lerp(palette.muted, Color(0xFF4B4358), 0.72f),
+            accent = lerp(palette.accent, Color.Black, 0.22f),
+            accentWarm = lerp(palette.accentWarm, Color.Black, 0.30f),
+            accentMint = lerp(palette.accentMint, Color.Black, 0.42f),
+            track = Color(0x1F000000)
+        )
+    }
+    if (accent == WrapUpExportAccent.TEMPLATE) return base
+    val light = tone == WrapUpExportTone.LIGHT
+    fun themed(color: Color, darken: Float): Color =
+        if (light) lerp(color, Color.Black, darken) else color
+    return base.copy(
+        accent = themed(accent.accent ?: base.accent, 0.22f),
+        accentWarm = themed(accent.accentWarm ?: base.accentWarm, 0.30f),
+        accentMint = themed(accent.accentMint ?: base.accentMint, 0.42f)
     )
 }
 
@@ -201,7 +284,10 @@ internal enum class WrapUpExportSection(
 ) {
     STATS(label = "Stats", testKey = "stats"),
     SPOTLIGHTS(label = "Spotlights", testKey = "spotlights"),
+    RHYTHM(label = "Activity rhythm", testKey = "rhythm"),
     TITLES(label = "Top titles", testKey = "titles"),
+    TOP_RATED(label = "Top rated", testKey = "top_rated"),
+    STUDIOS(label = "Studios & tags", testKey = "studios"),
     BREAKDOWNS(label = "Breakdowns", testKey = "breakdowns"),
     HIGHLIGHTS(label = "Highlights", testKey = "highlights")
 }
@@ -220,16 +306,20 @@ internal data class WrapUpExportOptions(
     val template: WrapUpExportTemplate = WrapUpExportTemplate.AURORA,
     val format: WrapUpExportFormat = WrapUpExportFormat.STORY,
     val tone: WrapUpExportTone = WrapUpExportTone.DARK,
+    val accent: WrapUpExportAccent = WrapUpExportAccent.TEMPLATE,
     val background: WrapUpExportBackground = WrapUpExportBackground.MOTIF,
     val dim: Float = WRAP_UP_DEFAULT_DIM,
     val caption: String = "",
     val showStats: Boolean = true,
     val showSpotlights: Boolean = true,
+    val showRhythm: Boolean = true,
     val showTitles: Boolean = true,
+    val showTopRated: Boolean = true,
+    val showStudios: Boolean = true,
     val showBreakdowns: Boolean = true,
     val showHighlights: Boolean = true
 ) {
-    val palette: WrapUpExportPalette get() = template.paletteFor(tone)
+    val palette: WrapUpExportPalette get() = template.paletteFor(tone, accent)
     val dimAllowed: Boolean
         get() = background == WrapUpExportBackground.MOTIF ||
             background == WrapUpExportBackground.GRADIENT
@@ -239,7 +329,10 @@ internal data class WrapUpExportOptions(
 internal fun WrapUpExportOptions.isSectionEnabled(section: WrapUpExportSection): Boolean = when (section) {
     WrapUpExportSection.STATS -> showStats
     WrapUpExportSection.SPOTLIGHTS -> showSpotlights
+    WrapUpExportSection.RHYTHM -> showRhythm
     WrapUpExportSection.TITLES -> showTitles
+    WrapUpExportSection.TOP_RATED -> showTopRated
+    WrapUpExportSection.STUDIOS -> showStudios
     WrapUpExportSection.BREAKDOWNS -> showBreakdowns
     WrapUpExportSection.HIGHLIGHTS -> showHighlights
 }
@@ -250,7 +343,10 @@ internal fun WrapUpExportOptions.withSection(
 ): WrapUpExportOptions = when (section) {
     WrapUpExportSection.STATS -> copy(showStats = enabled)
     WrapUpExportSection.SPOTLIGHTS -> copy(showSpotlights = enabled)
+    WrapUpExportSection.RHYTHM -> copy(showRhythm = enabled)
     WrapUpExportSection.TITLES -> copy(showTitles = enabled)
+    WrapUpExportSection.TOP_RATED -> copy(showTopRated = enabled)
+    WrapUpExportSection.STUDIOS -> copy(showStudios = enabled)
     WrapUpExportSection.BREAKDOWNS -> copy(showBreakdowns = enabled)
     WrapUpExportSection.HIGHLIGHTS -> copy(showHighlights = enabled)
 }
@@ -284,6 +380,9 @@ internal fun WrapUpExportOptions.withFormat(
 internal fun WrapUpExportOptions.withTone(tone: WrapUpExportTone): WrapUpExportOptions =
     copy(tone = tone)
 
+internal fun WrapUpExportOptions.withAccent(accent: WrapUpExportAccent): WrapUpExportOptions =
+    copy(accent = accent)
+
 internal fun WrapUpExportOptions.withDim(dim: Float): WrapUpExportOptions =
     copy(dim = dim.coerceIn(0f, 1f))
 
@@ -295,7 +394,8 @@ internal fun WrapUpExportOptions.withCaption(caption: String): WrapUpExportOptio
  * Parcelable. Stored as strings because a Bundle saver handles a homogeneous
  * list without reflection; an unknown enum name falls back to its default rather
  * than crashing a restored sheet. The first six slots are the original template
- * and section list, so a state saved by an older build still restores.
+ * and section list, and slots 6-10 are the studio fields; the accent and three
+ * sections added after them are appended, so every older state still restores.
  */
 internal val WrapUpExportOptionsSaver = listSaver<WrapUpExportOptions, String>(
     save = { options ->
@@ -310,7 +410,11 @@ internal val WrapUpExportOptionsSaver = listSaver<WrapUpExportOptions, String>(
             options.tone.name,
             options.background.name,
             options.dim.toString(),
-            options.caption
+            options.caption,
+            options.accent.name,
+            options.showRhythm.toString(),
+            options.showTopRated.toString(),
+            options.showStudios.toString()
         )
     },
     restore = { values ->
@@ -328,6 +432,9 @@ internal val WrapUpExportOptionsSaver = listSaver<WrapUpExportOptions, String>(
             tone = WrapUpExportTone.entries.firstOrNull {
                 it.name == values.getOrNull(7)
             } ?: WrapUpExportTone.DARK,
+            accent = WrapUpExportAccent.entries.firstOrNull {
+                it.name == values.getOrNull(11)
+            } ?: WrapUpExportAccent.TEMPLATE,
             background = if (background == WrapUpExportBackground.CLEAR &&
                 format != WrapUpExportFormat.STANDARD
             ) {
@@ -340,7 +447,10 @@ internal val WrapUpExportOptionsSaver = listSaver<WrapUpExportOptions, String>(
             caption = values.getOrNull(10).orEmpty().take(WRAP_UP_CAPTION_LIMIT),
             showStats = values.getOrNull(1)?.toBooleanStrictOrNull() ?: true,
             showSpotlights = values.getOrNull(2)?.toBooleanStrictOrNull() ?: true,
+            showRhythm = values.getOrNull(12)?.toBooleanStrictOrNull() ?: true,
             showTitles = values.getOrNull(3)?.toBooleanStrictOrNull() ?: true,
+            showTopRated = values.getOrNull(13)?.toBooleanStrictOrNull() ?: true,
+            showStudios = values.getOrNull(14)?.toBooleanStrictOrNull() ?: true,
             showBreakdowns = values.getOrNull(4)?.toBooleanStrictOrNull() ?: true,
             showHighlights = values.getOrNull(5)?.toBooleanStrictOrNull() ?: true
         )

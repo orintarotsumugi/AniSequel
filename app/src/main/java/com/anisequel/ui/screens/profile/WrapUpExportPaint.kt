@@ -30,6 +30,12 @@ internal fun sharePaint(size: Float, color: Color, bold: Boolean = false): Paint
         )
     }
 
+/** Small tracked uppercase label used above the card's content sections. */
+internal fun shareEyebrowPaint(size: Float, color: Color): Paint =
+    sharePaint(size, color, bold = true).apply {
+        letterSpacing = 0.12f
+    }
+
 internal fun shareLineHeight(paint: Paint): Float {
     val metrics = paint.fontMetrics
     return metrics.descent - metrics.ascent + 6f
