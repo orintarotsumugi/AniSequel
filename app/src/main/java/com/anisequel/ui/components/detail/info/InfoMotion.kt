@@ -41,7 +41,7 @@ internal fun sectionRevealStart(played: Boolean, entranceOpen: Boolean): Float =
  * page being laid out. Two details make that work rather than annoy:
  *
  * - the delay is capped, so the last card starts within a third of a second of the
- *   first. An uncapped `index * stagger` on twelve sections ends half a second
+ *   first. An uncapped `ordinal * stagger` on twelve sections ends half a second
  *   after the page is already scrollable, and the reader sees the tail of the
  *   animation on content they have moved past;
  * - it rises as it fades, in the draw phase. `graphicsLayer` reads the animation,
@@ -72,6 +72,11 @@ internal fun sectionRevealStart(played: Boolean, entranceOpen: Boolean): Float =
  * at once instead of being laid out. `WavyProgressBar` had exactly this bug and
  * names the same fix.
  *
+ * [ordinal] is the section's place among the sections the page actually added,
+ * assigned by `InfoSectionScope` rather than written at each call site. Skipped
+ * conditional sections therefore do not leave gaps in the stagger, and two
+ * cards cannot be given the same number by hand.
+ *
  * ## It belongs to the opening, not to the scroll
  *
  * A `LazyColumn` composes a section only when it nears the viewport. So the flag
@@ -83,7 +88,7 @@ internal fun sectionRevealStart(played: Boolean, entranceOpen: Boolean): Float =
  * they started - the gate is read once, not on every scroll frame.
  */
 @Composable
-fun Modifier.sectionReveal(index: Int, entranceKey: Any? = null): Modifier {
+fun Modifier.sectionReveal(ordinal: Int, entranceKey: Any? = null): Modifier {
     if (ExpressiveMotion.speed == MotionStyle.INSTANT) return this
 
     val entranceOpen = LocalInfoEntranceOpen.current
@@ -107,7 +112,7 @@ fun Modifier.sectionReveal(index: Int, entranceKey: Any? = null): Modifier {
             return@LaunchedEffect
         }
         if (!played) {
-            delay((index.coerceIn(0, MAX_STAGGERED_SECTIONS) * STAGGER_MILLIS).toLong())
+            delay((ordinal.coerceIn(0, MAX_STAGGERED_SECTIONS) * STAGGER_MILLIS).toLong())
         }
         // Marked before the spring rather than after it: a card can be scrolled out
         // from under a running animation, and one that comes back should know its
@@ -123,9 +128,9 @@ fun Modifier.sectionReveal(index: Int, entranceKey: Any? = null): Modifier {
 }
 
 /**
- * The highest section index a first open staggers.
+ * The highest section ordinal a first open staggers.
  *
- * Seven, because the first card is index one - the hero is item zero and belongs
+ * Seven, because the first card is ordinal one - the hero is item zero and belongs
  * to the page's own entrance rather than to this stagger - and the last delayed
  * section then lands at 294ms ([MAX_STAGGERED_SECTIONS] x [STAGGER_MILLIS]). Past
  * that the delay between the first and the last is longer than the animation

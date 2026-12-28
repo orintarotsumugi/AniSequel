@@ -19,39 +19,57 @@ import com.anisequel.data.model.studioCredits
 import com.anisequel.data.model.synonymList
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 
-internal fun LazyListScope.cardItem(
-    key: String,
-    index: Int,
-    entranceKey: Any? = null,
-    visible: Boolean = true,
-    content: @Composable (Modifier) -> Unit
-) {
-    if (!visible) return
-    item(key = key, contentType = "info_card") {
-        content(sectionPlacement().infoSection(index, entranceKey))
-    }
-}
-
 /**
- * A section that is a **row**: artwork that bleeds to the screen edge, so it must
- * not take the page's inset on top of the one it draws itself. It still joins the
- * entrance stagger through `sectionReveal`, which is the same modifier
- * [cardItem] applies - only the inset differs. `contentType` groups the three
- * artwork rows for the same reuse reason [cardItem] documents.
+ * The list's entrance-stagger ordinal.
  *
- * The heading and content padding belong to the row (see `InfoTalent.kt` and
- * `InfoThemeSongsSection.kt`); this function is only where that split is decided.
+ * Each added card or row takes the next place in the opening stagger, so the
+ * delay follows the order the reader actually sees. Every call site used to pass
+ * its own index; a conditional section that did not draw left a gap in the
+ * sequence, and two visible sections could share a number. A skipped item does
+ * not consume a place here, so the sections that are drawn step evenly.
+ *
+ * The hero stays outside this scope and keeps the page's own entrance; the first
+ * card is therefore ordinal one, the same 42ms first step the stagger always had.
+ * The scope is built while the list's DSL is assembled rather than remembered:
+ * an ordinal only means something for the pass that adds the items.
  */
-internal fun LazyListScope.rowItem(
-    key: String,
-    index: Int,
-    entranceKey: Any? = null,
-    visible: Boolean = true,
-    content: @Composable (Modifier) -> Unit
-) {
-    if (!visible) return
-    item(key = key, contentType = "info_row") {
-        content(sectionPlacement().sectionReveal(index, entranceKey))
+internal class InfoSectionScope(private val list: LazyListScope) {
+    private var nextOrdinal = 1
+
+    fun cardItem(
+        key: String,
+        entranceKey: Any? = null,
+        visible: Boolean = true,
+        content: @Composable (Modifier) -> Unit
+    ) {
+        if (!visible) return
+        val ordinal = nextOrdinal++
+        list.item(key = key, contentType = "info_card") {
+            content(sectionPlacement().infoSection(ordinal, entranceKey))
+        }
+    }
+
+    /**
+     * A section that is a **row**: artwork that bleeds to the screen edge, so it must
+     * not take the page's inset on top of the one it draws itself. It still joins the
+     * entrance stagger through `sectionReveal`, which is the same modifier
+     * [cardItem] applies - only the inset differs. `contentType` groups the three
+     * artwork rows for the same reuse reason [cardItem] documents.
+     *
+     * The heading and content padding belong to the row (see `InfoTalent.kt` and
+     * `InfoThemeSongsSection.kt`); this function is only where that split is decided.
+     */
+    fun rowItem(
+        key: String,
+        entranceKey: Any? = null,
+        visible: Boolean = true,
+        content: @Composable (Modifier) -> Unit
+    ) {
+        if (!visible) return
+        val ordinal = nextOrdinal++
+        list.item(key = key, contentType = "info_row") {
+            content(sectionPlacement().sectionReveal(ordinal, entranceKey))
+        }
     }
 }
 
@@ -96,8 +114,8 @@ private fun LazyItemScope.sectionPlacement(): Modifier = Modifier.animateItem(
  * two files.
  */
 @Composable
-private fun Modifier.infoSection(index: Int, entranceKey: Any? = null): Modifier =
-    padding(horizontal = PAGE_INSET).sectionReveal(index, entranceKey)
+private fun Modifier.infoSection(ordinal: Int, entranceKey: Any? = null): Modifier =
+    padding(horizontal = PAGE_INSET).sectionReveal(ordinal, entranceKey)
 
 /**
  * The page's section decisions, taken once per [MediaNode].

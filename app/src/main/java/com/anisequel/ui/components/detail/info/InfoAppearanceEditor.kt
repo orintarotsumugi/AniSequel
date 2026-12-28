@@ -67,6 +67,7 @@ import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.theme.LocalImmersiveMode
 import com.anisequel.ui.theme.immersiveDisplayInsets
+import java.util.Locale
 
 /**
  * The Info page's appearance, edited on the page it changes.
@@ -547,7 +548,7 @@ private fun InfoAppearancePreview(
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (media.formatLabel.isNotBlank()) {
                                     PreviewChip(
-                                        media.formatLabel.uppercase(java.util.Locale.ROOT),
+                                        media.formatLabel.uppercase(Locale.ROOT),
                                         onArtwork
                                     )
                                 }

@@ -2,6 +2,7 @@ package com.anisequel.ui.components.detail.info
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -149,7 +150,7 @@ internal fun WatchEntryRow(
             } else {
                 MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f)
             },
-            border = androidx.compose.foundation.BorderStroke(
+            border = BorderStroke(
                 1.dp,
                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
             ),

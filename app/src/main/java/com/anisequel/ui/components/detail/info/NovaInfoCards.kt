@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -615,7 +616,7 @@ private fun RowScope.NovaStatCell(
 @Composable
 private fun NovaStatValue(
     stat: NovaStat,
-    style: androidx.compose.ui.text.TextStyle
+    style: TextStyle
 ) {
     AnimatedContent(
         targetState = stat.value,
