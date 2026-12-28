@@ -646,6 +646,64 @@ class BuildActivityWrapUpUseCaseTest {
     }
 
     @Test
+    fun `share card carries rhythm top rated studios and tags`() {
+        val wrapUp = useCase(
+            history = listOf(
+                day(LocalDate.of(2026, 11, 2), 5),
+                day(LocalDate.of(2026, 11, 3), 2),
+                day(LocalDate.of(2026, 11, 9), 3)
+            ),
+            animeStats = AnimeStats(
+                studios = listOf(
+                    UserStudioStatistic(studio = StudioNode(name = "Bones"), count = 6)
+                ),
+                tags = listOf(
+                    UserTagStatistic(tag = MediaTag(name = "Action"), count = 7),
+                    UserTagStatistic(tag = MediaTag(name = "Drama"), count = 3)
+                )
+            ),
+            collection = collection(
+                listEntry(
+                    1,
+                    "Second Place",
+                    progress = 12,
+                    episodes = 12,
+                    score = 72.0,
+                    completedYear = 2026,
+                    completedMonth = 11,
+                    completedDay = 5
+                ),
+                listEntry(
+                    2,
+                    "Top Score",
+                    progress = 12,
+                    episodes = 12,
+                    score = 94.0,
+                    completedYear = 2026,
+                    completedMonth = 11,
+                    completedDay = 20
+                )
+            ),
+            today = today
+        )
+        val card = buildWrapUpShareCard(
+            wrapUp = wrapUp,
+            selection = WrapUpSelection.month(2026, 11),
+            username = "Rin"
+        )
+        assertEquals(7, card.rhythm.size)
+        val monday = card.rhythm.first { it.label == "Mon" }
+        assertEquals(8, monday.value)
+        assertEquals(1f, monday.fraction, 0.001f)
+        assertTrue(monday.highlight)
+        assertTrue(card.rhythmCaption.orEmpty().contains("Most active: Mondays"))
+        assertEquals(listOf("Top Score", "Second Place"), card.topRated.map { it.title })
+        assertEquals(listOf("9.4/10", "7.2/10"), card.topRated.map { it.trailing })
+        assertEquals(listOf("Bones"), card.studios.map { it.label })
+        assertEquals(listOf("Action", "Drama"), card.tags.map { it.label })
+    }
+
+    @Test
     fun `share card falls back to most watched and neutral name`() {
         val wrapUp = useCase(
             history = listOf(day(LocalDate.of(2026, 11, 2), 1)),

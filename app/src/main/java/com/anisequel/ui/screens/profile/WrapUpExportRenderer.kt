@@ -19,11 +19,13 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.Density
@@ -185,41 +187,136 @@ private fun DrawScope.drawShareContent(
 ) {
     drawShareHeader(card, layout.headerTop, palette)
     drawShareHero(card, layout.heroTop, palette)
-    layout.statsTop?.let { top ->
-        if (options.showStats && card.stats.isNotEmpty()) {
-            drawShareStats(card, top, palette)
-        }
-    }
-    layout.spotlightsTop?.let { top ->
-        if (options.showSpotlights && card.spotlights.isNotEmpty()) {
-            drawShareSpotlights(card, top, palette)
-        }
-    }
-    layout.titlesTop?.let { top ->
-        if (options.showTitles &&
-            !card.topTitlesHeading.isNullOrBlank() &&
-            card.topTitles.isNotEmpty()
-        ) {
-            drawShareTitles(card, top, palette)
-        }
-    }
-    layout.breakdownsTop?.let { top ->
-        val hasBreakdowns = card.genres.isNotEmpty() ||
-            card.formats.isNotEmpty() ||
-            card.statuses.isNotEmpty()
-        if (options.showBreakdowns && hasBreakdowns) {
-            drawShareBreakdowns(card, top, palette)
-        }
-    }
-    layout.captionTop?.let { top ->
-        val paint = sharePaint(28f, palette.onSurface, bold = true)
-        var cursor = top
-        layout.captionLines.forEach { line ->
-            drawShareTextTop(line, SHARE_MARGIN, cursor, paint)
-            cursor += shareLineHeight(paint)
-        }
-    }
+    drawSharePrimarySections(card, options, layout, palette)
+    drawShareSecondarySections(card, options, layout, palette)
+    drawShareCaption(layout, palette)
     drawShareMetaAndFooter(card, options, layout, palette)
+}
+
+private fun DrawScope.drawSharePrimarySections(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    layout: WrapUpPageLayout,
+    palette: WrapUpExportPalette
+) {
+    drawShareStatsSection(card, options, layout.statsTop, palette)
+    drawShareSpotlightsSection(card, options, layout.spotlightsTop, palette)
+    drawShareRhythmSection(card, options, layout.rhythmTop, palette)
+    drawShareTitlesSection(card, options, layout.titlesTop, palette)
+}
+
+private fun DrawScope.drawShareSecondarySections(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    layout: WrapUpPageLayout,
+    palette: WrapUpExportPalette
+) {
+    drawShareTopRatedSection(card, options, layout.topRatedTop, palette)
+    drawShareStudiosSection(card, options, layout.studiosTop, palette)
+    drawShareBreakdownsSection(card, options, layout.breakdownsTop, palette)
+}
+
+private fun DrawScope.drawShareStatsSection(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    top: Float?,
+    palette: WrapUpExportPalette
+) {
+    val y = top ?: return
+    if (options.showStats && card.stats.isNotEmpty()) {
+        drawShareStats(card, y, palette)
+    }
+}
+
+private fun DrawScope.drawShareSpotlightsSection(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    top: Float?,
+    palette: WrapUpExportPalette
+) {
+    val y = top ?: return
+    if (options.showSpotlights && card.spotlights.isNotEmpty()) {
+        drawShareSpotlights(card, y, palette)
+    }
+}
+
+private fun DrawScope.drawShareRhythmSection(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    top: Float?,
+    palette: WrapUpExportPalette
+) {
+    val y = top ?: return
+    if (options.showRhythm && card.rhythm.isNotEmpty()) {
+        drawShareRhythm(card, y, palette)
+    }
+}
+
+private fun DrawScope.drawShareTitlesSection(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    top: Float?,
+    palette: WrapUpExportPalette
+) {
+    val y = top ?: return
+    if (options.showTitles &&
+        !card.topTitlesHeading.isNullOrBlank() &&
+        card.topTitles.isNotEmpty()
+    ) {
+        drawShareTitles(card, y, palette)
+    }
+}
+
+private fun DrawScope.drawShareTopRatedSection(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    top: Float?,
+    palette: WrapUpExportPalette
+) {
+    val y = top ?: return
+    if (options.showTopRated && card.topRated.isNotEmpty()) {
+        drawShareTopRated(card, y, palette)
+    }
+}
+
+private fun DrawScope.drawShareStudiosSection(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    top: Float?,
+    palette: WrapUpExportPalette
+) {
+    val y = top ?: return
+    if (options.showStudios && (card.studios.isNotEmpty() || card.tags.isNotEmpty())) {
+        drawShareStudios(card, y, palette)
+    }
+}
+
+private fun DrawScope.drawShareBreakdownsSection(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    top: Float?,
+    palette: WrapUpExportPalette
+) {
+    val y = top ?: return
+    val hasBreakdowns = card.genres.isNotEmpty() ||
+        card.formats.isNotEmpty() ||
+        card.statuses.isNotEmpty()
+    if (options.showBreakdowns && hasBreakdowns) {
+        drawShareBreakdowns(card, y, palette)
+    }
+}
+
+private fun DrawScope.drawShareCaption(
+    layout: WrapUpPageLayout,
+    palette: WrapUpExportPalette
+) {
+    val top = layout.captionTop ?: return
+    val paint = sharePaint(28f, palette.onSurface, bold = true)
+    var cursor = top
+    layout.captionLines.forEach { line ->
+        drawShareTextTop(line, SHARE_MARGIN, cursor, paint)
+        cursor += shareLineHeight(paint)
+    }
 }
 
 private fun DrawScope.drawShareHeader(
@@ -280,11 +377,37 @@ private fun DrawScope.drawShareHero(
     top: Float,
     palette: WrapUpExportPalette
 ): Float {
+    val corner = CornerRadius(36f, 36f)
     drawRoundRect(
         color = palette.surface,
         topLeft = Offset(SHARE_MARGIN, top),
         size = Size(SHARE_CONTENT_WIDTH, SHARE_HERO_HEIGHT),
-        cornerRadius = CornerRadius(36f, 36f)
+        cornerRadius = corner
+    )
+    // Accent wash and edge keep the hero reading as the lead card instead of a
+    // flat tile. The wash sits behind text and fades out before the value.
+    drawRoundRect(
+        brush = Brush.linearGradient(
+            colors = listOf(palette.accent.copy(alpha = 0.26f), Color.Transparent),
+            start = Offset(SHARE_MARGIN, top),
+            end = Offset(SHARE_MARGIN + SHARE_CONTENT_WIDTH * 0.72f, top + SHARE_HERO_HEIGHT)
+        ),
+        topLeft = Offset(SHARE_MARGIN, top),
+        size = Size(SHARE_CONTENT_WIDTH, SHARE_HERO_HEIGHT),
+        cornerRadius = corner
+    )
+    drawRoundRect(
+        color = palette.accent.copy(alpha = 0.42f),
+        topLeft = Offset(SHARE_MARGIN, top),
+        size = Size(SHARE_CONTENT_WIDTH, SHARE_HERO_HEIGHT),
+        cornerRadius = corner,
+        style = Stroke(width = 2f)
+    )
+    drawRoundRect(
+        color = palette.accent,
+        topLeft = Offset(SHARE_MARGIN + 22f, top + 28f),
+        size = Size(6f, SHARE_HERO_HEIGHT - 56f),
+        cornerRadius = CornerRadius(3f, 3f)
     )
     val valuePaint = sharePaint(100f, palette.onSurface, bold = true)
     val periodPaint = sharePaint(24f, palette.accent, bold = true)
@@ -319,6 +442,7 @@ private fun DrawScope.drawShareStats(
     val tiles = card.stats.take(4)
     if (tiles.isEmpty()) return top
     val tileWidth = (SHARE_CONTENT_WIDTH - SHARE_GRID_GAP) / 2f
+    val accents = listOf(palette.accent, palette.accentMint, palette.accentWarm, palette.accent)
     var bottom = top
     tiles.forEachIndexed { index, stat ->
         val column = index % 2
@@ -330,6 +454,12 @@ private fun DrawScope.drawShareStats(
             topLeft = Offset(x, y),
             size = Size(tileWidth, SHARE_STAT_HEIGHT),
             cornerRadius = CornerRadius(28f, 28f)
+        )
+        drawRoundRect(
+            color = accents[index % accents.size],
+            topLeft = Offset(x + 32f, y),
+            size = Size(42f, 5f),
+            cornerRadius = CornerRadius(2.5f, 2.5f)
         )
         val valuePaint = sharePaint(42f, palette.onSurface, bold = true)
         drawShareFittedText(stat.value, x + 26f, y + 16f, valuePaint, tileWidth - 52f)
@@ -348,6 +478,7 @@ private fun DrawScope.drawShareSpotlights(
     val tiles = card.spotlights.take(2)
     if (tiles.isEmpty()) return top
     val tileWidth = (SHARE_CONTENT_WIDTH - SHARE_GRID_GAP * (tiles.size - 1)) / tiles.size
+    val accents = listOf(palette.accentWarm, palette.accentMint)
     var bottom = top
     tiles.forEachIndexed { index, stat ->
         val x = SHARE_MARGIN + index * (tileWidth + SHARE_GRID_GAP)
@@ -356,6 +487,12 @@ private fun DrawScope.drawShareSpotlights(
             topLeft = Offset(x, top),
             size = Size(tileWidth, SHARE_SPOTLIGHT_HEIGHT),
             cornerRadius = CornerRadius(26f, 26f)
+        )
+        drawRoundRect(
+            color = accents[index % accents.size],
+            topLeft = Offset(x + 30f, top),
+            size = Size(38f, 5f),
+            cornerRadius = CornerRadius(2.5f, 2.5f)
         )
         val labelPaint = sharePaint(20f, palette.muted)
         val valuePaint = sharePaint(31f, palette.accentMint, bold = true)
@@ -372,7 +509,15 @@ private fun DrawScope.drawShareTitles(
     palette: WrapUpExportPalette
 ): Float {
     var cursor = top
-    val headingPaint = sharePaint(27f, palette.accentWarm, bold = true)
+    drawShareFittedText(
+        "TOP TITLES",
+        SHARE_MARGIN,
+        cursor,
+        shareEyebrowPaint(20f, palette.accent),
+        SHARE_CONTENT_WIDTH
+    )
+    cursor += 32f
+    val headingPaint = sharePaint(26f, palette.accentWarm, bold = true)
     drawShareFittedText(
         card.topTitlesHeading.orEmpty(),
         SHARE_MARGIN,
@@ -380,21 +525,32 @@ private fun DrawScope.drawShareTitles(
         headingPaint,
         SHARE_CONTENT_WIDTH
     )
-    cursor += 42f
+    cursor += 36f
     val rows = card.topTitles.take(4)
     rows.forEach { row ->
+        val highlight = row.rank == 1
         drawRoundRect(
             color = palette.surface,
             topLeft = Offset(SHARE_MARGIN, cursor),
             size = Size(SHARE_CONTENT_WIDTH, SHARE_TITLE_BOX_HEIGHT),
             cornerRadius = CornerRadius(22f, 22f)
         )
-        val numberPaint = sharePaint(26f, palette.accent, bold = true)
-        drawShareTextTop(
-            row.rank.toString().padStart(2, '0'),
-            SHARE_MARGIN + 22f,
-            cursor + 18f,
-            numberPaint
+        if (highlight) {
+            drawRoundRect(
+                color = palette.accent.copy(alpha = 0.55f),
+                topLeft = Offset(SHARE_MARGIN, cursor),
+                size = Size(SHARE_CONTENT_WIDTH, SHARE_TITLE_BOX_HEIGHT),
+                cornerRadius = CornerRadius(22f, 22f),
+                style = Stroke(width = 2f)
+            )
+        }
+        drawShareRankBadge(
+            rank = row.rank,
+            left = SHARE_MARGIN + 16f,
+            top = cursor + 14f,
+            accent = palette.accent,
+            palette = palette,
+            highlight = highlight
         )
         val titlePaint = sharePaint(26f, palette.onSurface, bold = true)
         val metaPaint = sharePaint(20f, palette.muted)
@@ -454,20 +610,23 @@ private fun DrawScope.drawShareBreakdowns(
     if (columns.isEmpty()) return top
     val gap = 20f
     val columnWidth = (SHARE_CONTENT_WIDTH - gap * (columns.size - 1)) / columns.size
-    var bottom = top
+    // Every column card takes the tallest row count so their bottom edges line
+    // up; the page layout reserves the same shared height.
+    val maxRows = columns.maxOf { it.rows.size.coerceAtMost(SHARE_BREAKDOWN_ROW_LIMIT) }
+    val panelHeight = shareBreakdownPanelHeight(maxRows)
     columns.forEachIndexed { index, column ->
-        val end = drawShareBreakdownColumn(
+        drawShareBreakdownColumn(
             title = column.title,
             rows = column.rows,
             x = SHARE_MARGIN + index * (columnWidth + gap),
             top = top,
             width = columnWidth,
+            panelHeight = panelHeight,
             accent = column.accent,
             palette = palette
         )
-        bottom = maxOf(bottom, end)
     }
-    return bottom
+    return top + panelHeight
 }
 
 private fun DrawScope.drawShareBreakdownColumn(
@@ -476,41 +635,55 @@ private fun DrawScope.drawShareBreakdownColumn(
     x: Float,
     top: Float,
     width: Float,
+    panelHeight: Float,
     accent: Color,
     palette: WrapUpExportPalette
-): Float {
-    val headingPaint = sharePaint(20f, accent, bold = true)
-    drawShareFittedText(title, x, top, headingPaint, width)
-    var cursor = top + 36f
+) {
+    val shownRows = rows.take(SHARE_BREAKDOWN_ROW_LIMIT)
+    drawRoundRect(
+        color = palette.surface,
+        topLeft = Offset(x, top),
+        size = Size(width, panelHeight),
+        cornerRadius = CornerRadius(28f, 28f)
+    )
+    drawRoundRect(
+        color = accent,
+        topLeft = Offset(x + 32f, top),
+        size = Size(48f, 5f),
+        cornerRadius = CornerRadius(2.5f, 2.5f)
+    )
+    val innerX = x + 18f
+    val innerWidth = width - 36f
+    val headingPaint = shareEyebrowPaint(18f, accent)
+    drawShareFittedText(title, innerX, top + 18f, headingPaint, innerWidth)
+    var cursor = top + SHARE_BREAKDOWN_PANEL_HEADER
     val labelPaint = sharePaint(20f, palette.onSurface)
     val valuePaint = sharePaint(20f, palette.muted)
-    val shownRows = rows.take(5)
     // Measure the widest count (e.g. 1000+) and keep 46px as the floor; the
     // fixed 46px column cut four-digit values down to an ellipsis.
     val valueWidth = (shownRows.maxOfOrNull { valuePaint.measureText(it.value) } ?: 0f)
         .coerceAtLeast(46f)
-        .coerceAtMost(width * 0.55f)
+        .coerceAtMost(innerWidth * 0.55f)
     shownRows.forEach { row ->
-        drawShareFittedText(row.label, x, cursor, labelPaint, width - valueWidth)
-        drawShareRightText(row.value, x + width, cursor, valuePaint, valueWidth)
-        cursor += 26f
-        val barTop = cursor
+        drawShareFittedText(row.label, innerX, cursor, labelPaint, innerWidth - valueWidth)
+        drawShareRightText(row.value, innerX + innerWidth, cursor, valuePaint, valueWidth)
+        val barTop = cursor + SHARE_BREAKDOWN_BAR_TOP
         drawRoundRect(
             color = palette.track,
-            topLeft = Offset(x, barTop),
-            size = Size(width, 10f),
+            topLeft = Offset(innerX, barTop),
+            size = Size(innerWidth, SHARE_BREAKDOWN_BAR_HEIGHT),
             cornerRadius = CornerRadius(5f, 5f)
         )
-        val barWidth = (width * row.fraction.coerceIn(0.04f, 1f)).coerceAtLeast(8f)
+        val barWidth = (innerWidth * row.fraction.coerceIn(0.04f, 1f))
+            .coerceAtLeast(8f)
         drawRoundRect(
             color = accent,
-            topLeft = Offset(x, barTop),
-            size = Size(barWidth, 10f),
+            topLeft = Offset(innerX, barTop),
+            size = Size(barWidth, SHARE_BREAKDOWN_BAR_HEIGHT),
             cornerRadius = CornerRadius(5f, 5f)
         )
-        cursor += 22f
+        cursor += SHARE_BREAKDOWN_ROW_PITCH
     }
-    return cursor - 12f
 }
 
 private fun DrawScope.drawShareMetaAndFooter(
@@ -532,9 +705,14 @@ private fun DrawScope.drawShareMetaAndFooter(
 
     drawLine(
         color = palette.track,
-        start = Offset(SHARE_MARGIN, layout.dividerTop),
+        start = Offset(SHARE_MARGIN + 16f, layout.dividerTop),
         end = Offset(SHARE_MARGIN + SHARE_CONTENT_WIDTH, layout.dividerTop),
         strokeWidth = 2f
+    )
+    drawCircle(
+        color = palette.accent,
+        radius = 5f,
+        center = Offset(SHARE_MARGIN + 4f, layout.dividerTop)
     )
     drawShareRightText(
         card.footer,
