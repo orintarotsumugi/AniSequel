@@ -25,6 +25,7 @@ import com.anisequel.data.model.MediaListEntryItem
 import com.anisequel.data.model.ViewerProfile
 import com.anisequel.data.network.ApiReachability
 import com.anisequel.data.network.ApiStatusSnapshot
+import com.anisequel.data.repository.AniListRepository
 import com.anisequel.data.repository.AppLockPreferences
 import com.anisequel.data.repository.ArrivingPreferences
 import com.anisequel.data.repository.DevicePreferences
@@ -285,7 +286,13 @@ fun SettingsScreen(
      * the layout/sequel minis fall back to labelled sample covers (samples are
      * labelled as samples - see `previewIsSample`).
      */
-    cardPreviewEntries: List<MediaListEntryItem> = emptyList()
+    cardPreviewEntries: List<MediaListEntryItem> = emptyList(),
+    /**
+     * The repository used by the account page to read and write AniList's
+     * server-side account options. Nullable so previews and call sites with no
+     * session keep compiling; the card is simply omitted when absent.
+     */
+    aniListRepository: AniListRepository? = null
 ) {
     var page by rememberSaveable {
         mutableStateOf<SettingsPage?>(
@@ -448,7 +455,8 @@ fun SettingsScreen(
                             onClosePage = {
                                 page = null
                                 targetSection = null
-                            }
+                            },
+                            aniListRepository = aniListRepository
                         )
                     }
                 )

@@ -804,6 +804,80 @@ class DetailCoverFlightTest {
         )
     }
 
+    /**
+     * A reverse flight must start from rest.
+     *
+     * Back while the opening spring is still moving used to hand its forward
+     * velocity to the reverse spring. Progress briefly went past the endpoint,
+     * where coverTravelRect clamps it, so the poster hung on the page for a
+     * frame before travelling home. The viewer's exit had the same problem and
+     * also faded the chrome to completion before starting the artwork, which
+     * left a visible hold between the two motions.
+     */
+    @Test
+    fun `reverse flights start from rest and the viewer exits together`() {
+        val entrance = source("app/src/main/java/com/anisequel/ui/components/detail/SequelDetailEntrance.kt")
+        val viewer = source("app/src/main/java/com/anisequel/ui/components/detail/FullScreenCoverViewer.kt")
+        val flight = source(flight)
+
+        assertTrue(
+            "the detail close inherits the opening velocity, so the poster clamps " +
+                "at the endpoint before returning",
+            Regex("""travel\.animateTo\(\s*0f,\s*ExpressiveMotion\.SettleSpatial,\s*initialVelocity = 0f""")
+                .containsMatchIn(entrance)
+        )
+        assertTrue(
+            "the viewer's reveal close inherits velocity",
+            viewer.contains("reveal.animateTo(0f, ExpressiveMotion.SettleSpatial, initialVelocity = 0f)")
+        )
+        assertTrue(
+            "the viewer's chrome close inherits velocity",
+            viewer.contains("chrome.animateTo(0f, ExpressiveMotion.FastEffects, initialVelocity = 0f)")
+        )
+        val overlayIndex = viewer.indexOf("onOverlayVisible(true)")
+        val chromeCloseIndex = viewer.indexOf("chrome.animateTo(0f, ExpressiveMotion.FastEffects")
+        assertTrue(
+            "the close stages the travelling copy after the chrome fade, leaving a pause",
+            overlayIndex >= 0 && chromeCloseIndex > overlayIndex &&
+                viewer.substring(chromeCloseIndex - 80, chromeCloseIndex).contains("launch")
+        )
+        assertTrue(
+            "the opening releases the page entrance on the painter's callback instead " +
+                "of from the effect that starts the flight, so the two leave a frame apart",
+            flight.contains("state.begin()") &&
+                !flight.substringAfter("fun onCopyReady()").substringBefore("fun onCopyFailed()")
+                    .contains("releaseEntrance()")
+        )
+    }
+
+    /**
+     * A curve's total offset is capped, not just its individual parts.
+     *
+     * The bow, sway, lift and S-bend are clamped together so a wide cover cannot
+     * combine them into a path that crosses the controls around the poster.
+     */
+    @Test
+    fun `the flight curve stays inside its corridor for every seed`() {
+        val card = Rect(24f, 1900f, 224f, 2100f)
+        val hero = Rect(122f, 320f, 238f, 494f)
+        val cover = (card.width + hero.width) * 0.5f
+        for (seed in 1..32) {
+            val curve = CoverFlightCurve.random(seed)
+            for (step in 1 until 20) {
+                val p = step / 20f
+                val curved = coverTravelRect(card, hero, p, curve)
+                val straight = coverTravelRect(card, hero, p)
+                val dx = curved.left - straight.left
+                val dy = curved.top - straight.top
+                val distance = kotlin.math.sqrt(dx * dx + dy * dy)
+                assertTrue(
+                    "seed $seed at $p travels $distance px, beyond the flight corridor",
+                    distance <= cover * 0.17f + 0.01f
+                )
+            }
+        }
+    }
+
     private fun source(path: String): String = File(root, path).readText()
         .replace(Regex("/\\*[\\s\\S]*?\\*/"), "")
         .replace(Regex("//[^\\n]*"), "")

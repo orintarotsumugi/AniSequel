@@ -77,6 +77,7 @@ internal object SettingsV2Catalog {
         SettingsPage.ACCOUNT -> listOf(
             "Demo mode",
             "Your list",
+            "AniList account settings",
             "AniList Client ID",
             "Comments and attachments"
         )

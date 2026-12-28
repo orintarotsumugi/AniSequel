@@ -32,9 +32,9 @@ import kotlin.math.sin
  * take-off or over the hero/pager frame after landing, including the instant
  * `MotionStyle.INSTANT` snap where a frame can jump straight from 0 to 1.
  */
-private const val TRAIL_SAMPLES = 6
-private const val TRAIL_STEP = 0.032f
-private const val TRAIL_MAX_ALPHA = 0.24f
+private const val TRAIL_SAMPLES = 8
+private const val TRAIL_STEP = 0.026f
+private const val TRAIL_MAX_ALPHA = 0.28f
 
 /** How visible the wake is at [progress]; zero at both ends of the flight. */
 internal fun coverFlightTrailEnvelope(progress: Float): Float {

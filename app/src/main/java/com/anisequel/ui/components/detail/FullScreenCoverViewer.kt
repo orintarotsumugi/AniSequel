@@ -809,18 +809,28 @@ private fun CoverCloseEffects(
 ) {
     LaunchedEffect(closing) {
         if (!closing) return@LaunchedEffect
+        // Put the travelling copy back before anything moves. It is centred on
+        // the artwork's frame at progress 1, so it is pixel-identical to the pager
+        // underneath; staging it first keeps the hand-off from snapping when the
+        // reveal starts on the next frame.
+        if (origin != null && artworkFrame != null) {
+            onOverlayVisible(true)
+        }
         coroutineScope {
-            // The chrome leaves first, and finishes leaving: the exit is a return
-            // to the page, and a header and a sheet still fading out in front of a
-            // picture that is already travelling read as two exits that disagree.
-            chrome.animateTo(0f, ExpressiveMotion.FastEffects)
-            if (origin != null && artworkFrame != null) {
-                onOverlayVisible(true)
+            // One exit, not a queue. The chrome used to finish fading before the
+            // artwork began its return, which left a visible pause with the
+            // picture frozen and then started the shrink from a screen the
+            // furniture had already left. The backdrop, the artwork and the
+            // chrome all leave together now, and zero initial velocity stops a
+            // Back during the entrance from inheriting the entrance's speed and
+            // clamping the reveal at its endpoint for a frame.
+            launch {
+                chrome.animateTo(0f, ExpressiveMotion.FastEffects, initialVelocity = 0f)
             }
-            // Both halves run together: the backdrop leaving while the artwork is
-            // still shrinking would show the page through a moving picture.
-            launch { reveal.animateTo(0f, ExpressiveMotion.SettleSpatial) }
-            presence.animateTo(0f, ExpressiveMotion.FastEffects)
+            launch {
+                presence.animateTo(0f, ExpressiveMotion.FastEffects, initialVelocity = 0f)
+            }
+            reveal.animateTo(0f, ExpressiveMotion.SettleSpatial, initialVelocity = 0f)
         }
         onDismiss()
     }

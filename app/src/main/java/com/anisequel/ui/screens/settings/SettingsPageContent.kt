@@ -5,6 +5,7 @@ import com.anisequel.data.changelog.ChangelogRepository
 import com.anisequel.data.model.MediaListEntryItem
 import com.anisequel.data.model.ViewerProfile
 import com.anisequel.data.notifications.NotificationAlertStore
+import com.anisequel.data.repository.AniListRepository
 import com.anisequel.data.repository.AppLockPreferences
 import com.anisequel.data.repository.ArrivingPreferences
 import com.anisequel.data.repository.DevicePreferences
@@ -70,7 +71,9 @@ internal fun SettingsPageContent(
     targetSection: String?,
     onTargetConsumed: () -> Unit,
     /** Leaves the open page for the Settings shelf; used by the pages that own theirs. */
-    onClosePage: () -> Unit
+    onClosePage: () -> Unit,
+    /** Optional so previews and tests without a session still render the page. */
+    aniListRepository: AniListRepository? = null
 ) {
     when (page) {
         // The account page is reached from the hero card rather than a shelf row, so
@@ -81,7 +84,8 @@ internal fun SettingsPageContent(
             onNavigateToLogin = onNavigateToLogin,
             viewer = viewer,
             totalWatchedCount = totalWatchedCount,
-            totalMissedCount = totalMissedCount
+            totalMissedCount = totalMissedCount,
+            aniListRepository = aniListRepository
         )
         SettingsPage.APPEARANCE -> ThemeTab(
             themePreferences = themePreferences,

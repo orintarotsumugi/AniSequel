@@ -37,7 +37,9 @@ internal val settingsPageKeywords = mapOf(
     SettingsPage.DEVICE to "device phone performance cache lock " +
         "frame rate diagnostics dpi storage backup",
     SettingsPage.ACCOUNT to "anilist account sign in login oauth client id " +
-        "profile viewer list counts",
+        "profile viewer list counts options preferences adult 18+ title language " +
+        "staff names scoring score format row order activity merge airing " +
+        "notifications messages profile colour color",
     SettingsPage.UPDATES to "updates version changelog release notes download " +
         "what's new apk manifest",
     SettingsPage.ABOUT to "about support privacy links build diagnostics " +
