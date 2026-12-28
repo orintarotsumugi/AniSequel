@@ -291,9 +291,9 @@ private fun WrapUpHeroCardContent(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .size(124.dp)
+                    .size(150.dp)
                     .clip(wrapUpIconShape(1))
-                    .background(accent.copy(alpha = 0.10f))
+                    .background(accent.copy(alpha = 0.12f))
             )
             Box(
                 modifier = Modifier
@@ -313,56 +313,56 @@ private fun WrapUpHeroCardContent(
                             )
                         )
                     )
-                    .padding(20.dp)
+                    .padding(24.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = recap.title,
-                            style = MaterialTheme.typography.titleLarge.asExpressiveEmphasis(),
+                            style = MaterialTheme.typography.headlineSmall.asExpressiveEmphasis(),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = recap.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Box(
                         modifier = Modifier
-                            .size(46.dp)
+                            .size(56.dp)
                             .clip(wrapUpIconShape(0))
-                            .background(accent.copy(alpha = 0.18f)),
+                            .background(accent.copy(alpha = 0.20f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = AppVectorIcons.Trophy,
                             contentDescription = null,
                             tint = accent,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(30.dp)
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(20.dp))
                 Row(verticalAlignment = Alignment.Bottom) {
                     AnimatedCounterText(
                         count = recap.totalChanges,
-                        style = MaterialTheme.typography.displayMedium.asExpressiveDisplay(),
+                        style = MaterialTheme.typography.displayLarge.asExpressiveDisplay(),
                         color = accent,
                         fontWeight = FontWeight.ExtraBold
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = if (recap.totalChanges == 1) "list change" else "list changes",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 8.dp)
+                        modifier = Modifier.padding(bottom = 10.dp)
                     )
                 }
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     WrapUpStatPill(
                         label = "Active days",
                         value = recap.activeDays.toString(),
@@ -414,17 +414,17 @@ private fun WrapUpStatPill(
         modifier = modifier
             .clip(ExpressiveShapes.large)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         Text(
             text = value,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -442,13 +442,13 @@ internal fun WrapUpFactsGrid(
             .widthIn(max = ProfileMaxContentWidth)
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         var slot = 0
         facts.chunked(2).forEach { rowFacts ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 rowFacts.forEach { fact ->
                     WrapUpFactTile(
@@ -490,36 +490,36 @@ private fun WrapUpFactTile(
                         colors = listOf(accent.copy(alpha = 0.08f), Color.Transparent)
                     )
                 )
-                .padding(14.dp)
+                .padding(16.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
+                        .size(36.dp)
                         .clip(wrapUpIconShape(accentSlot))
-                        .background(accent.copy(alpha = 0.18f)),
+                        .background(accent.copy(alpha = 0.20f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = factIcon(fact.icon),
                         contentDescription = null,
                         tint = accent,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = fact.label,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = fact.value,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -550,7 +550,9 @@ internal fun WrapUpWeekdayCard(
         accentSlot = 2,
         trailing = recap.weekdays.maxByOrNull { it.activeDays }?.let { day ->
             if (day.activeDays > 0) "${day.fullLabel}s" else null
-        }
+        },
+        description = "Which weekdays you log the most activity on in this period. " +
+            "Each bar counts active days, and the busiest weekday is tinted."
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             recap.weekdays.forEach { day ->
@@ -558,29 +560,31 @@ internal fun WrapUpWeekdayCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = day.label.take(3),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(34.dp)
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.width(42.dp)
                     )
                     WrapUpAnimatedBar(
                         fraction = fraction,
-                        color = accent,
+                        color = if (fraction >= 1f && max > 0) chartSlotColor(0) else accent,
                         modifier = Modifier
                             .weight(1f)
-                            .height(10.dp),
+                            .height(14.dp),
                         label = "wrapup_weekday_${day.dayOfWeek.name}"
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = day.activeDays.toString(),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(28.dp)
+                        modifier = Modifier.width(32.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End
                     )
                 }
             }
@@ -623,7 +627,9 @@ internal fun WrapUpTimelineCard(
         icon = AppVectorIcons.StatScore,
         modifier = modifier,
         accentSlot = 3,
-        trailing = timelinePeakAmount(recap)?.let { "Peak $it" }
+        trailing = timelinePeakAmount(recap)?.let { "Peak $it" },
+        description = "Your logged activity across the period's buckets - weeks for a month, " +
+            "months for a year, and years for all time. The tallest bar is the peak."
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -632,16 +638,16 @@ internal fun WrapUpTimelineCard(
                     .then(
                         if (many) Modifier.horizontalScroll(rememberScrollState()) else Modifier
                     )
-                    .height(150.dp),
+                    .height(200.dp),
                 verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 recap.bars.forEach { bar ->
                     WrapUpTimelineBar(
                         bar = bar,
                         max = max,
                         accent = accent,
-                        modifier = if (many) Modifier.width(30.dp) else Modifier.weight(1f)
+                        modifier = if (many) Modifier.width(34.dp) else Modifier.weight(1f)
                     )
                 }
             }
@@ -792,7 +798,9 @@ internal fun WrapUpLifetimeCard(
         icon = AppVectorIcons.Trophy,
         modifier = modifier,
         accentSlot = 4,
-        trailing = "${lifetime.animeCount} anime · ${lifetime.mangaCount} manga"
+        trailing = "${lifetime.animeCount} anime · ${lifetime.mangaCount} manga",
+        description = "Your all-time totals from the list history and AniList profile " +
+            "statistics: watch time, chapters, scores, active days and longest streak."
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -825,20 +833,21 @@ private fun LifetimeTile(
 ) {
     Column(
         modifier = modifier
-            .clip(ExpressiveShapes.medium)
+            .clip(ExpressiveShapes.large)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = value,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
