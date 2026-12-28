@@ -269,18 +269,8 @@ private fun ThemeSongPlayerWindow(
     onPlayingChange: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val selection = state.selection
-    val context = state.context
-    val video = state.video
-    val audio = state.audio
-    val useAudio = state.useAudio
-    val checkingVideo = state.checkingVideo
-    val videoFailed = state.videoFailed
-    val audioFailed = state.audioFailed
-    val external = state.external
     val theater = state.theater
-    val chromeVisible = state.chromeVisible
-    val paused = state.paused
+    val context = state.context
     val downloadPlan = state.downloadPlan
     val startDownload: () -> Unit = { startThemeSongDownload(context, downloadPlan) }
     Dialog(
@@ -297,126 +287,210 @@ private fun ThemeSongPlayerWindow(
             decorFitsSystemWindows = false
         )
     ) {
-        Surface(
-            color = if (theater) Color.Black else MaterialTheme.colorScheme.surface,
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                // The portrait sheet carries the theme's artwork as a quiet wash
-                // behind the whole surface; the theatre blackens to the video.
-                if (!theater) {
-                    ThemeSongPlayerBackdrop(artworkUrl = selection.artworkUrl)
-                }
-                DialogImmersiveEffect(enabled = theater || LocalImmersiveMode.current)
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        // The theatre's picture goes to the glass; only its floating
-                        // chrome keeps clear of the bars and the cutout, and it pads
-                        // itself. Insetting the whole column here is what used to leave
-                        // a black border around a "full-screen" video.
-                        .then(
-                            if (theater) {
-                                Modifier
-                            } else {
-                                Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
-                            }
-                        )
-                        .padding(horizontal = if (theater) 0.dp else 16.dp),
-                    verticalArrangement = if (theater) {
-                        Arrangement.spacedBy(0.dp)
-                    } else {
-                        Arrangement.spacedBy(14.dp)
-                    }
-                ) {
-                    // The title row is the same three controls in both layouts; only
-                    // where it sits changes. In the sheet it is a sibling above the
-                    // stage, in the theatre the stage floats it over the picture - a
-                    // header row of its own is height the picture cannot get back.
-                    val header: @Composable (Modifier) -> Unit = { headerModifier ->
-                        ThemeSongPlayerHeader(
-                            // The badge's OP1/ED2 is jargon on the card it came from;
-                            // the player has the room to say which half of the show this
-                            // is.
-                            themeLabel = selection.kindLabel,
-                            themeTitle = selection.title,
-                            canDownload = downloadPlan != null,
-                            theater = theater,
-                            onDownload = startDownload,
-                            onToggleTheater = if (video != null) {
-                                { onTheaterChange(!theater) }
-                            } else {
-                                null
-                            },
-                            onClose = playerHeaderClose(theater, onTheaterChange, onDismiss),
-                            modifier = headerModifier
-                        )
-                    }
-                    if (!theater) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        header(Modifier)
-                    }
-                    ThemeSongPlayerStage(
-                        video = video,
-                        audio = audio,
-                        useAudio = useAudio,
-                        checkingVideo = checkingVideo,
-                        videoFailed = videoFailed,
-                        audioFailed = audioFailed,
-                        artworkUrl = selection.artworkUrl,
-                        title = selection.title,
-                        artist = selection.artistLine,
-                        kind = selection.kindLabel,
-                        external = external,
-                        fullscreen = theater,
-                        paused = paused,
-                        chromeVisible = chromeVisible,
-                        onToggleChrome = onToggleChrome,
-                        onChromeInteraction = onChromeInteraction,
-                        onPlayingChange = onPlayingChange,
-                        topChrome = {
-                            header(
-                                Modifier
-                                    .windowInsetsPadding(
-                                        WindowInsets.safeDrawing.only(
-                                            WindowInsetsSides.Top +
-                                                WindowInsetsSides.Horizontal
-                                        )
-                                    )
-                                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                            )
-                        },
-                        onVideoFailed = {
-                            onVideoFailed()
-                            // A refused video is not a dead end: the theme usually has an
-                            // audio track, and the reader tapped once to hear it. Switching
-                            // here is the same promise the probe makes when it can answer
-                            // early, for the streams it could not read - no black frame, no
-                            // second tap.
-                            if (audio != null) onUseAudio(true) else onAudioFailed()
-                        },
-                        onAudioFailed = onAudioFailed,
-                        onPlayAudio = audio?.let { { onUseAudio(true) } },
-                        onOpenExternal = { url -> openExternalUrlOrCopy(context, url) }
+        ThemeSongPlayerWindowSurface(
+            state = state,
+            onDownload = startDownload,
+            onUseAudio = onUseAudio,
+            onVideoFailed = onVideoFailed,
+            onAudioFailed = onAudioFailed,
+            onTheaterChange = onTheaterChange,
+            onToggleChrome = onToggleChrome,
+            onChromeInteraction = onChromeInteraction,
+            onPlayingChange = onPlayingChange,
+            onDismiss = onDismiss
+        )
+    }
+}
+
+/** The sheet or theatre shell around the player's header and stage. */
+@Composable
+private fun ThemeSongPlayerWindowSurface(
+    state: ThemeSongPlayerWindowState,
+    onDownload: () -> Unit,
+    onUseAudio: (Boolean) -> Unit,
+    onVideoFailed: () -> Unit,
+    onAudioFailed: () -> Unit,
+    onTheaterChange: (Boolean) -> Unit,
+    onToggleChrome: () -> Unit,
+    onChromeInteraction: () -> Unit,
+    onPlayingChange: (Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val selection = state.selection
+    val theater = state.theater
+    Surface(
+        color = themeSongWindowSurfaceColor(theater),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // The portrait sheet carries the theme's artwork as a quiet wash
+            // behind the whole surface; the theatre blackens to the video.
+            if (!theater) {
+                ThemeSongPlayerBackdrop(artworkUrl = selection.artworkUrl)
+            }
+            DialogImmersiveEffect(enabled = theater || LocalImmersiveMode.current)
+            Column(
+                modifier = themeSongWindowColumnModifier(theater),
+                verticalArrangement = themeSongWindowArrangement(theater)
+            ) {
+                // The title row is the same three controls in both layouts; only
+                // where it sits changes. In the sheet it is a sibling above the
+                // stage, in the theatre the stage floats it over the picture - a
+                // header row of its own is height the picture cannot get back.
+                val header: @Composable (Modifier) -> Unit = { headerModifier ->
+                    ThemeSongPlayerWindowHeader(
+                        state = state,
+                        onDownload = onDownload,
+                        onTheaterChange = onTheaterChange,
+                        onDismiss = onDismiss,
+                        modifier = headerModifier
                     )
-                    if (!theater) {
-                        ThemeSongPlayerDetails(
-                            selection = selection,
-                            video = video,
-                            audio = audio,
-                            useAudio = useAudio,
-                            checkingVideo = checkingVideo,
-                            videoFailed = videoFailed,
-                            audioFailed = audioFailed,
-                            external = external,
-                            onUseAudio = onUseAudio,
-                            onOpenExternal = { url -> openExternalUrlOrCopy(context, url) }
-                        )
-                    }
+                }
+                if (!theater) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    header(Modifier)
+                }
+                ThemeSongPlayerWindowStage(
+                    state = state,
+                    topChrome = { header(themeSongTopChromeModifier()) },
+                    onToggleChrome = onToggleChrome,
+                    onChromeInteraction = onChromeInteraction,
+                    onPlayingChange = onPlayingChange,
+                    onVideoFailed = onVideoFailed,
+                    onUseAudio = onUseAudio,
+                    onAudioFailed = onAudioFailed
+                )
+                if (!theater) {
+                    ThemeSongPlayerDetails(
+                        selection = selection,
+                        video = state.video,
+                        audio = state.audio,
+                        useAudio = state.useAudio,
+                        checkingVideo = state.checkingVideo,
+                        videoFailed = state.videoFailed,
+                        audioFailed = state.audioFailed,
+                        external = state.external,
+                        onUseAudio = onUseAudio,
+                        onOpenExternal = { url -> openExternalUrlOrCopy(state.context, url) }
+                    )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun themeSongWindowSurfaceColor(theater: Boolean): Color =
+    if (theater) Color.Black else MaterialTheme.colorScheme.surface
+
+@Composable
+private fun themeSongWindowColumnModifier(theater: Boolean): Modifier = Modifier
+    .fillMaxSize()
+    // The theatre's picture goes to the glass; only its floating chrome keeps
+    // clear of the bars and the cutout, and it pads itself. Insetting the whole
+    // column here is what used to leave a black border around a "full-screen"
+    // video.
+    .then(
+        if (theater) {
+            Modifier
+        } else {
+            Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+        }
+    )
+    .padding(horizontal = if (theater) 0.dp else 16.dp)
+
+private fun themeSongWindowArrangement(theater: Boolean): Arrangement.Vertical =
+    Arrangement.spacedBy(if (theater) 0.dp else 14.dp)
+
+@Composable
+private fun themeSongTopChromeModifier(): Modifier = Modifier
+    .windowInsetsPadding(
+        WindowInsets.safeDrawing.only(
+            WindowInsetsSides.Top +
+                WindowInsetsSides.Horizontal
+        )
+    )
+    .padding(horizontal = 16.dp, vertical = 4.dp)
+
+@Composable
+private fun ThemeSongPlayerWindowHeader(
+    state: ThemeSongPlayerWindowState,
+    onDownload: () -> Unit,
+    onTheaterChange: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val selection = state.selection
+    val theater = state.theater
+    ThemeSongPlayerHeader(
+        // The badge's OP1/ED2 is jargon on the card it came from; the player has
+        // the room to say which half of the show this is.
+        themeLabel = selection.kindLabel,
+        themeTitle = selection.title,
+        canDownload = state.downloadPlan != null,
+        theater = theater,
+        onDownload = onDownload,
+        onToggleTheater = themeSongTheaterToggle(state.video, theater, onTheaterChange),
+        onClose = playerHeaderClose(theater, onTheaterChange, onDismiss),
+        modifier = modifier
+    )
+}
+
+private fun themeSongTheaterToggle(
+    video: String?,
+    theater: Boolean,
+    onTheaterChange: (Boolean) -> Unit
+): (() -> Unit)? = if (video != null) {
+    { onTheaterChange(!theater) }
+} else {
+    null
+}
+
+@Composable
+private fun ColumnScope.ThemeSongPlayerWindowStage(
+    state: ThemeSongPlayerWindowState,
+    topChrome: @Composable () -> Unit,
+    onToggleChrome: () -> Unit,
+    onChromeInteraction: () -> Unit,
+    onPlayingChange: (Boolean) -> Unit,
+    onVideoFailed: () -> Unit,
+    onUseAudio: (Boolean) -> Unit,
+    onAudioFailed: () -> Unit
+) {
+    val selection = state.selection
+    val audio = state.audio
+    ThemeSongPlayerStage(
+        video = state.video,
+        audio = audio,
+        useAudio = state.useAudio,
+        checkingVideo = state.checkingVideo,
+        videoFailed = state.videoFailed,
+        audioFailed = state.audioFailed,
+        artworkUrl = selection.artworkUrl,
+        title = selection.title,
+        artist = selection.artistLine,
+        kind = selection.kindLabel,
+        external = state.external,
+        fullscreen = state.theater,
+        paused = state.paused,
+        chromeVisible = state.chromeVisible,
+        onToggleChrome = onToggleChrome,
+        onChromeInteraction = onChromeInteraction,
+        onPlayingChange = onPlayingChange,
+        topChrome = topChrome,
+        onVideoFailed = {
+            onVideoFailed()
+            // A refused video is not a dead end: the theme usually has an
+            // audio track, and the reader tapped once to hear it. Switching
+            // here is the same promise the probe makes when it can answer
+            // early, for the streams it could not read - no black frame, no
+            // second tap.
+            if (audio != null) onUseAudio(true) else onAudioFailed()
+        },
+        onAudioFailed = onAudioFailed,
+        onPlayAudio = audio?.let { { onUseAudio(true) } },
+        onOpenExternal = { url -> openExternalUrlOrCopy(state.context, url) }
+    )
 }
 
 /**

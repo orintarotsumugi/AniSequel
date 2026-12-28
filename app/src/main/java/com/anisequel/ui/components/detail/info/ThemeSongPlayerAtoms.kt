@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -388,73 +389,134 @@ internal fun ThemeSongAudioArtwork(
     modifier: Modifier = Modifier
 ) {
     val palette = rememberThemeSongPalette()
-    val scheme = palette.scheme
-    val tileShape = ExpressiveShapes.extraLarge
-    val container = if (onDark) Color.White.copy(alpha = 0.12f) else palette.glass
-    // The kind pill carries the cover's second hue (tertiary) so it is visibly the
-    // show's accent rather than another shade of the seed.
-    val badgeContainer = if (onDark) Color.White.copy(alpha = 0.18f) else scheme.tertiaryContainer
-    val badgeContent = if (onDark) Color.White else scheme.onTertiaryContainer
-    val noteTint = if (onDark) Color.White.copy(alpha = 0.82f) else scheme.primary
-    val veil = if (onDark) Color.Black.copy(alpha = 0.46f) else scheme.surface.copy(alpha = 0.58f)
-
+    val colors = themeSongAudioArtworkColors(onDark, palette)
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
-        Surface(
-            shape = tileShape,
-            color = container,
-            tonalElevation = 0.dp,
-            shadowElevation = if (onDark) 0.dp else 10.dp,
-            border = if (onDark) null else BorderStroke(1.5.dp, palette.artworkRing),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            if (artworkUrl != null) {
-                AsyncImage(
-                    model = artworkUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = AppVectorIcons.MusicNote,
-                        contentDescription = null,
-                        tint = noteTint,
-                        modifier = Modifier.size(size * 0.42f)
-                    )
-                }
-            }
-        }
-        kind?.let { label ->
-            Surface(
-                shape = ExpressiveShapes.pill,
-                color = badgeContainer,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(10.dp)
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = badgeContent,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-            }
-        }
-        if (loading) {
-            Surface(
-                shape = tileShape,
-                color = veil,
+        ThemeSongAudioArtworkTile(
+            artworkUrl = artworkUrl,
+            container = colors.container,
+            noteTint = colors.noteTint,
+            onDark = onDark,
+            palette = palette,
+            size = size
+        )
+        ThemeSongAudioKindBadge(
+            kind = kind,
+            container = colors.badgeContainer,
+            content = colors.badgeContent
+        )
+        ThemeSongAudioLoadingVeil(
+            loading = loading,
+            veil = colors.veil,
+            tint = colors.loadingTint
+        )
+    }
+}
+
+/** One resolved colour set for the tile, badge and loading veil. */
+private data class ThemeSongAudioArtworkColors(
+    val container: Color,
+    val badgeContainer: Color,
+    val badgeContent: Color,
+    val noteTint: Color,
+    val veil: Color,
+    val loadingTint: Color
+)
+
+private fun themeSongAudioArtworkColors(
+    onDark: Boolean,
+    palette: ThemeSongPalette
+): ThemeSongAudioArtworkColors {
+    val scheme = palette.scheme
+    return ThemeSongAudioArtworkColors(
+        container = if (onDark) Color.White.copy(alpha = 0.12f) else palette.glass,
+        // The kind pill carries the cover's second hue (tertiary) so it is visibly
+        // the show's accent rather than another shade of the seed.
+        badgeContainer = if (onDark) Color.White.copy(alpha = 0.18f) else scheme.tertiaryContainer,
+        badgeContent = if (onDark) Color.White else scheme.onTertiaryContainer,
+        noteTint = if (onDark) Color.White.copy(alpha = 0.82f) else scheme.primary,
+        veil = if (onDark) Color.Black.copy(alpha = 0.46f) else scheme.surface.copy(alpha = 0.58f),
+        loadingTint = if (onDark) Color.White.copy(alpha = 0.92f) else scheme.primary
+    )
+}
+
+@Composable
+private fun ThemeSongAudioArtworkTile(
+    artworkUrl: String?,
+    container: Color,
+    noteTint: Color,
+    onDark: Boolean,
+    palette: ThemeSongPalette,
+    size: Dp
+) {
+    Surface(
+        shape = ExpressiveShapes.extraLarge,
+        color = container,
+        tonalElevation = 0.dp,
+        shadowElevation = if (onDark) 0.dp else 10.dp,
+        border = if (onDark) null else BorderStroke(1.5.dp, palette.artworkRing),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        if (artworkUrl != null) {
+            AsyncImage(
+                model = artworkUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    ExpressiveLoadingIndicator(
-                        modifier = Modifier.size(34.dp),
-                        color = if (onDark) Color.White.copy(alpha = 0.92f) else scheme.primary
-                    )
-                }
+            )
+        } else {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = AppVectorIcons.MusicNote,
+                    contentDescription = null,
+                    tint = noteTint,
+                    modifier = Modifier.size(size * 0.42f)
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.ThemeSongAudioKindBadge(
+    kind: String?,
+    container: Color,
+    content: Color
+) {
+    if (kind == null) return
+    Surface(
+        shape = ExpressiveShapes.pill,
+        color = container,
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .padding(10.dp)
+    ) {
+        Text(
+            text = kind,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = content,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun ThemeSongAudioLoadingVeil(
+    loading: Boolean,
+    veil: Color,
+    tint: Color
+) {
+    if (!loading) return
+    Surface(
+        shape = ExpressiveShapes.extraLarge,
+        color = veil,
+        modifier = Modifier.fillMaxSize()
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            ExpressiveLoadingIndicator(
+                modifier = Modifier.size(34.dp),
+                color = tint
+            )
         }
     }
 }
