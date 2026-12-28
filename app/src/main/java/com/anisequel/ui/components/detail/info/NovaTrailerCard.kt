@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -81,15 +82,7 @@ internal fun NovaTrailerCard(
 ) {
     val trailer = media.trailer ?: return
     val videoId = TrailerResolver.videoId(trailer.id, trailer.site)
-    // YouTube's poster is the one image the trailer object describes. The banner and
-    // then the cover keep the card drawable when a source sends a trailer with no
-    // playable id but a picture, so the Google fallback still has a button to tap.
-    val thumbnail = videoId
-        ?.let(TrailerResolver::thumbnailUrl)
-        ?.takeIf { it.isNotBlank() }
-        ?: trailer.thumbnail?.takeIf { it.isNotBlank() }
-        ?: media.bannerImage?.takeIf { it.isNotBlank() }
-        ?: media.posterUrl?.takeIf { it.isNotBlank() }
+    val thumbnail = trailerThumbnail(media, videoId)
     val shape = MaterialTheme.shapes.large
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -126,102 +119,25 @@ internal fun NovaTrailerCard(
             .clickable(
                 interactionSource = interactionSource,
                 role = Role.Button,
-                onClickLabel = if (videoId != null) {
-                    "Play the official trailer"
-                } else {
-                    "Search for the official trailer on Google"
-                }
+                onClickLabel = trailerClickLabel(videoId)
             ) {
-                if (videoId != null) {
-                    playing = true
-                } else {
-                    openTrailerExternally(
-                        context = context,
-                        url = null,
-                        query = "${media.displayName} official trailer"
-                    )
-                }
+                onTrailerTap(
+                    videoId = videoId,
+                    context = context,
+                    displayName = media.displayName,
+                    onPlay = { playing = true }
+                )
             }
             .testTag("nova_info_trailer_card")
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-        ) {
-            if (thumbnail != null) {
-                AsyncImage(
-                    model = thumbnail,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .unseamedCover()
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.05f),
-                            0.55f to Color.Black.copy(alpha = 0.22f),
-                            1f to scrimBottom
-                        )
-                    )
-            )
-            Surface(
-                shape = CircleShape,
-                color = playContainer,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.42f)),
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(54.dp)
-                    .graphicsLayer {
-                        scaleX = playScale.value
-                        scaleY = playScale.value
-                    }
-                    .testTag("nova_info_trailer_action")
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        // A play glyph over a poster means "watch"; a search glyph
-                        // means the trailer has no video here and the tap looks for
-                        // one. The two are not the same promise.
-                        imageVector = if (videoId != null) {
-                            AppVectorIcons.Play
-                        } else {
-                            AppVectorIcons.Search
-                        },
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier
-                            .padding(start = if (videoId != null) 3.dp else 0.dp)
-                            .size(26.dp)
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = if (videoId != null) "Official trailer" else "Find the trailer",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-                Text(
-                    text = media.displayName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.82f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
+        TrailerCardVisual(
+            displayName = media.displayName,
+            videoId = videoId,
+            thumbnail = thumbnail,
+            playScale = playScale,
+            playContainer = playContainer,
+            scrimBottom = scrimBottom
+        )
     }
 
     if (playing && videoId != null) {
@@ -230,6 +146,154 @@ internal fun NovaTrailerCard(
             title = media.displayName,
             fallbackUrl = TrailerResolver.watchUrl(videoId),
             onDismiss = { playing = false }
+        )
+    }
+}
+
+// YouTube's poster is the one image the trailer object describes. The banner and
+// then the cover keep the card drawable when a source sends a trailer with no
+// playable id but a picture, so the Google fallback still has a button to tap.
+private fun trailerThumbnail(media: MediaNode, videoId: String?): String? =
+    videoId
+        ?.let(TrailerResolver::thumbnailUrl)
+        ?.takeIf { it.isNotBlank() }
+        ?: media.trailer?.thumbnail?.takeIf { it.isNotBlank() }
+        ?: media.bannerImage?.takeIf { it.isNotBlank() }
+        ?: media.posterUrl?.takeIf { it.isNotBlank() }
+
+private fun trailerClickLabel(videoId: String?): String = if (videoId != null) {
+    "Play the official trailer"
+} else {
+    "Search for the official trailer on Google"
+}
+
+private fun onTrailerTap(
+    videoId: String?,
+    context: Context,
+    displayName: String,
+    onPlay: () -> Unit
+) {
+    if (videoId != null) {
+        onPlay()
+    } else {
+        openTrailerExternally(
+            context = context,
+            url = null,
+            query = "$displayName official trailer"
+        )
+    }
+}
+
+@Composable
+private fun TrailerCardVisual(
+    displayName: String,
+    videoId: String?,
+    thumbnail: String?,
+    playScale: State<Float>,
+    playContainer: Color,
+    scrimBottom: Color
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+    ) {
+        TrailerThumbnail(thumbnail)
+        TrailerScrim(scrimBottom)
+        TrailerPlayBadge(videoId, playScale, playContainer)
+        TrailerCaption(displayName, videoId)
+    }
+}
+
+@Composable
+private fun TrailerThumbnail(thumbnail: String?) {
+    if (thumbnail == null) return
+    AsyncImage(
+        model = thumbnail,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+            .fillMaxSize()
+            .unseamedCover()
+    )
+}
+
+@Composable
+private fun TrailerScrim(scrimBottom: Color) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.05f),
+                    0.55f to Color.Black.copy(alpha = 0.22f),
+                    1f to scrimBottom
+                )
+            )
+    )
+}
+
+@Composable
+private fun BoxScope.TrailerPlayBadge(
+    videoId: String?,
+    playScale: State<Float>,
+    playContainer: Color
+) {
+    Surface(
+        shape = CircleShape,
+        color = playContainer,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.42f)),
+        modifier = Modifier
+            .align(Alignment.Center)
+            .size(54.dp)
+            .graphicsLayer {
+                scaleX = playScale.value
+                scaleY = playScale.value
+            }
+            .testTag("nova_info_trailer_action")
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                // A play glyph over a poster means "watch"; a search glyph
+                // means the trailer has no video here and the tap looks for
+                // one. The two are not the same promise.
+                imageVector = trailerActionIcon(videoId),
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier
+                    .padding(start = if (videoId != null) 3.dp else 0.dp)
+                    .size(26.dp)
+            )
+        }
+    }
+}
+
+private fun trailerActionIcon(videoId: String?) = if (videoId != null) {
+    AppVectorIcons.Play
+} else {
+    AppVectorIcons.Search
+}
+
+@Composable
+private fun BoxScope.TrailerCaption(displayName: String, videoId: String?) {
+    Column(
+        modifier = Modifier
+            .align(Alignment.BottomStart)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = if (videoId != null) "Official trailer" else "Find the trailer",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = Color.White
+        )
+        Text(
+            text = displayName,
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = 0.82f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

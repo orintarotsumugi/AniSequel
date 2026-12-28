@@ -187,56 +187,136 @@ private fun DrawScope.drawShareContent(
 ) {
     drawShareHeader(card, layout.headerTop, palette)
     drawShareHero(card, layout.heroTop, palette)
-    layout.statsTop?.let { top ->
-        if (options.showStats && card.stats.isNotEmpty()) {
-            drawShareStats(card, top, palette)
-        }
-    }
-    layout.spotlightsTop?.let { top ->
-        if (options.showSpotlights && card.spotlights.isNotEmpty()) {
-            drawShareSpotlights(card, top, palette)
-        }
-    }
-    layout.rhythmTop?.let { top ->
-        if (options.showRhythm && card.rhythm.isNotEmpty()) {
-            drawShareRhythm(card, top, palette)
-        }
-    }
-    layout.titlesTop?.let { top ->
-        if (options.showTitles &&
-            !card.topTitlesHeading.isNullOrBlank() &&
-            card.topTitles.isNotEmpty()
-        ) {
-            drawShareTitles(card, top, palette)
-        }
-    }
-    layout.topRatedTop?.let { top ->
-        if (options.showTopRated && card.topRated.isNotEmpty()) {
-            drawShareTopRated(card, top, palette)
-        }
-    }
-    layout.studiosTop?.let { top ->
-        if (options.showStudios && (card.studios.isNotEmpty() || card.tags.isNotEmpty())) {
-            drawShareStudios(card, top, palette)
-        }
-    }
-    layout.breakdownsTop?.let { top ->
-        val hasBreakdowns = card.genres.isNotEmpty() ||
-            card.formats.isNotEmpty() ||
-            card.statuses.isNotEmpty()
-        if (options.showBreakdowns && hasBreakdowns) {
-            drawShareBreakdowns(card, top, palette)
-        }
-    }
-    layout.captionTop?.let { top ->
-        val paint = sharePaint(28f, palette.onSurface, bold = true)
-        var cursor = top
-        layout.captionLines.forEach { line ->
-            drawShareTextTop(line, SHARE_MARGIN, cursor, paint)
-            cursor += shareLineHeight(paint)
-        }
-    }
+    drawSharePrimarySections(card, options, layout, palette)
+    drawShareSecondarySections(card, options, layout, palette)
+    drawShareCaption(layout, palette)
     drawShareMetaAndFooter(card, options, layout, palette)
+}
+
+private fun DrawScope.drawSharePrimarySections(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    layout: WrapUpPageLayout,
+    palette: WrapUpExportPalette
+) {
+    drawShareStatsSection(card, options, layout.statsTop, palette)
+    drawShareSpotlightsSection(card, options, layout.spotlightsTop, palette)
+    drawShareRhythmSection(card, options, layout.rhythmTop, palette)
+    drawShareTitlesSection(card, options, layout.titlesTop, palette)
+}
+
+private fun DrawScope.drawShareSecondarySections(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    layout: WrapUpPageLayout,
+    palette: WrapUpExportPalette
+) {
+    drawShareTopRatedSection(card, options, layout.topRatedTop, palette)
+    drawShareStudiosSection(card, options, layout.studiosTop, palette)
+    drawShareBreakdownsSection(card, options, layout.breakdownsTop, palette)
+}
+
+private fun DrawScope.drawShareStatsSection(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    top: Float?,
+    palette: WrapUpExportPalette
+) {
+    val y = top ?: return
+    if (options.showStats && card.stats.isNotEmpty()) {
+        drawShareStats(card, y, palette)
+    }
+}
+
+private fun DrawScope.drawShareSpotlightsSection(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    top: Float?,
+    palette: WrapUpExportPalette
+) {
+    val y = top ?: return
+    if (options.showSpotlights && card.spotlights.isNotEmpty()) {
+        drawShareSpotlights(card, y, palette)
+    }
+}
+
+private fun DrawScope.drawShareRhythmSection(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    top: Float?,
+    palette: WrapUpExportPalette
+) {
+    val y = top ?: return
+    if (options.showRhythm && card.rhythm.isNotEmpty()) {
+        drawShareRhythm(card, y, palette)
+    }
+}
+
+private fun DrawScope.drawShareTitlesSection(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    top: Float?,
+    palette: WrapUpExportPalette
+) {
+    val y = top ?: return
+    if (options.showTitles &&
+        !card.topTitlesHeading.isNullOrBlank() &&
+        card.topTitles.isNotEmpty()
+    ) {
+        drawShareTitles(card, y, palette)
+    }
+}
+
+private fun DrawScope.drawShareTopRatedSection(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    top: Float?,
+    palette: WrapUpExportPalette
+) {
+    val y = top ?: return
+    if (options.showTopRated && card.topRated.isNotEmpty()) {
+        drawShareTopRated(card, y, palette)
+    }
+}
+
+private fun DrawScope.drawShareStudiosSection(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    top: Float?,
+    palette: WrapUpExportPalette
+) {
+    val y = top ?: return
+    if (options.showStudios && (card.studios.isNotEmpty() || card.tags.isNotEmpty())) {
+        drawShareStudios(card, y, palette)
+    }
+}
+
+private fun DrawScope.drawShareBreakdownsSection(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    top: Float?,
+    palette: WrapUpExportPalette
+) {
+    val y = top ?: return
+    val hasBreakdowns = card.genres.isNotEmpty() ||
+        card.formats.isNotEmpty() ||
+        card.statuses.isNotEmpty()
+    if (options.showBreakdowns && hasBreakdowns) {
+        drawShareBreakdowns(card, y, palette)
+    }
+}
+
+private fun DrawScope.drawShareCaption(
+    layout: WrapUpPageLayout,
+    palette: WrapUpExportPalette
+) {
+    val top = layout.captionTop ?: return
+    val paint = sharePaint(28f, palette.onSurface, bold = true)
+    var cursor = top
+    layout.captionLines.forEach { line ->
+        drawShareTextTop(line, SHARE_MARGIN, cursor, paint)
+        cursor += shareLineHeight(paint)
+    }
 }
 
 private fun DrawScope.drawShareHeader(
