@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -598,14 +599,6 @@ internal fun ThemeSongAudioStage(
     val pausedNow by rememberUpdatedState(paused)
     val failureNow by rememberUpdatedState(onFailure)
 
-    fun syncFrom(mediaPlayer: MediaPlayer) {
-        playback.sync(
-            positionMillis = runCatching { mediaPlayer.currentPosition }.getOrDefault(0),
-            durationMillis = runCatching { mediaPlayer.duration }.getOrDefault(0),
-            playing = runCatching { mediaPlayer.isPlaying }.getOrDefault(false)
-        )
-    }
-
     DisposableEffect(url) {
         onDispose {
             // Take whatever the download coroutine installed, then stop-then-release.
@@ -623,85 +616,34 @@ internal fun ThemeSongAudioStage(
     // when the dialog closes or the URL changes, so closing mid-download does not
     // leave an OkHttp thread writing into the cache after dispose.
     LaunchedEffect(url) {
-        val file = try {
-            ThemeSongAudioCache.fileFor(context, url)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            preparing = false
-            if (!lease.isDisposed) failureNow()
-            return@LaunchedEffect
-        }
-        currentCoroutineContext().ensureActive()
-        val mediaPlayer = openThemeSongAudio(
-            file = file,
-            isDisposed = { lease.isDisposed },
-            onPrepared = { prepared ->
-                playback.onPrepared(prepared.duration)
-                if (!pausedNow) {
-                    runCatching { prepared.start() }
-                        .onSuccess { syncFrom(prepared) }
-                        .onFailure { failureNow() }
-                }
-            },
-            onCompleted = { finished ->
-                playback.onCompleted()
-                syncFrom(finished)
-            },
-            onFailed = { failureNow() }
+        startThemeSongAudio(
+            context = context,
+            url = url,
+            playback = playback,
+            player = player,
+            lease = lease,
+            paused = { pausedNow },
+            onFailure = { failureNow() },
+            onPreparingChange = { preparing = it }
         )
-        preparing = false
-        if (mediaPlayer == null) return@LaunchedEffect
-        if (!lease.install(mediaPlayer)) {
-            releaseThemeSongAudio(mediaPlayer)
-            return@LaunchedEffect
-        }
-        player.value = mediaPlayer
-        runCatching { mediaPlayer.prepareAsync() }.onFailure {
-            player.value = null
-            releaseThemeSongAudio(lease.take())
-            failureNow()
-        }
     }
 
     // Stops at the end of the track for the video stage's reason: `hasEnded` in
     // the key, an early return while it holds, and a replay restarts the poll.
     LaunchedEffect(url, playback.hasEnded) {
-        if (playback.hasEnded) return@LaunchedEffect
-        while (true) {
-            player.value?.let(::syncFrom)
-            delay(THEME_SONG_PLAYBACK_TICK_MILLIS)
-        }
+        pollThemeSongAudio(playback, player)
     }
 
     LaunchedEffect(paused) {
-        if (!paused) return@LaunchedEffect
-        player.value?.let { mediaPlayer ->
-            runCatching { mediaPlayer.pause() }
-            syncFrom(mediaPlayer)
-        }
+        pauseThemeSongAudioIfNeeded(paused, playback, player)
     }
 
     val toggle: () -> Unit = {
-        player.value?.let { mediaPlayer ->
-            runCatching {
-                if (runCatching { mediaPlayer.isPlaying }.getOrDefault(false)) {
-                    mediaPlayer.pause()
-                } else {
-                    if (playback.hasEnded) mediaPlayer.seekTo(0)
-                    mediaPlayer.start()
-                }
-            }.onFailure { failureNow() }
-            syncFrom(mediaPlayer)
-        }
+        toggleThemeSongAudio(player.value, playback, failureNow)
     }
 
     val seek: (Float) -> Unit = { seconds ->
-        player.value?.let { mediaPlayer ->
-            val target = themeSongSeekTarget(seconds, playback.durationSeconds)
-            runCatching { mediaPlayer.seekTo((target * 1000f).toInt()) }
-            syncFrom(mediaPlayer)
-        }
+        seekThemeSongAudio(player.value, seconds, playback)
     }
 
     val palette = rememberThemeSongPalette()
@@ -770,6 +712,52 @@ private fun themeSongAudioArtSize(sideBySide: Boolean, maxWidth: Dp, maxHeight: 
         minOf(maxWidth * 0.56f, 208.dp, maxHeight * 0.42f)
     }
     return size.coerceAtLeast(96.dp)
+}
+
+/**
+ * Downloads the cached file, builds the platform player, and installs it under the
+ * lease. The helper keeps the stage's effect body to one call while preserving the
+ * cache-before-player order the silent-audio fix depends on.
+ */
+internal suspend fun startThemeSongAudio(
+    context: Context,
+    url: String,
+    playback: ThemeSongPlaybackState,
+    player: MutableState<MediaPlayer?>,
+    lease: ThemeSongAudioLease,
+    paused: () -> Boolean,
+    onFailure: () -> Unit,
+    onPreparingChange: (Boolean) -> Unit
+) {
+    val file = try {
+        ThemeSongAudioCache.fileFor(context, url)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        onPreparingChange(false)
+        if (!lease.isDisposed) onFailure()
+        return
+    }
+    currentCoroutineContext().ensureActive()
+    val mediaPlayer = openThemeSongAudio(
+        file = file,
+        isDisposed = { lease.isDisposed },
+        onPrepared = themeSongAudioPreparedCallback(playback, paused, onFailure),
+        onCompleted = themeSongAudioCompletedCallback(playback),
+        onFailed = onFailure
+    )
+    onPreparingChange(false)
+    if (mediaPlayer == null) return
+    if (!lease.install(mediaPlayer)) {
+        releaseThemeSongAudio(mediaPlayer)
+        return
+    }
+    player.value = mediaPlayer
+    runCatching { mediaPlayer.prepareAsync() }.onFailure {
+        player.value = null
+        releaseThemeSongAudio(lease.take())
+        onFailure()
+    }
 }
 
 /** The picture behind the audio stage: dark in the theatre, tinted wash on the sheet. */
