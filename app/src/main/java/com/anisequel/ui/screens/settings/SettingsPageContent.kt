@@ -109,6 +109,7 @@ internal fun SettingsPageContent(
             initialSection = targetSection.toSection<InterfaceSection>(),
             onInitialSectionConsumed = onTargetConsumed
         )
+        SettingsPage.MOTION -> MotionStudioTab(themePreferences = themePreferences)
         SettingsPage.TYPE_AND_DISPLAY -> TypeDisplayTab(
             themePreferences = themePreferences,
             interfacePreferences = interfacePreferences,

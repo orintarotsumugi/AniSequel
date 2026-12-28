@@ -22,6 +22,8 @@ data class ThemeSettings(
     val useDynamicColor: Boolean,
     val paletteId: String = "anisequel",
     val motionStyle: MotionStyle = MotionStyle.DEFAULT,
+    /** Motion studio's cover-flight curve, visual smoothness and UI open/close feel. */
+    val motionStudio: MotionStudioSettings = MotionStudioSettings.DEFAULT,
     /**
      * The pull-to-refresh figure, app-wide. Defaults to the expressive morph:
      * it is the silhouette the loading indicator already speaks, so a fresh

@@ -186,6 +186,7 @@ class ThemePreferences(context: Context) {
             useDynamicColor = preferences[Keys.USE_DYNAMIC_COLOR] ?: true,
             paletteId = preferences[Keys.THEME_PALETTE] ?: "anisequel",
             motionStyle = MotionStyle.fromStorage(preferences[Keys.MOTION_STYLE]),
+            motionStudio = MotionStudioStorage.read(preferences),
             refreshAnimationStyle = RefreshAnimationStyle.fromStorage(
                 preferences[Keys.REFRESH_ANIMATION_STYLE]
             ),
@@ -324,6 +325,13 @@ class ThemePreferences(context: Context) {
     suspend fun setMotionStyle(style: MotionStyle) {
         appContext.themeDataStore.edit { preferences ->
             preferences[Keys.MOTION_STYLE] = style.storageValue
+        }
+    }
+
+    /** Writes the whole Motion studio value through the one clamp boundary. */
+    suspend fun setMotionStudio(settings: MotionStudioSettings) {
+        appContext.themeDataStore.edit { preferences ->
+            MotionStudioStorage.write(preferences, settings)
         }
     }
 
@@ -776,6 +784,7 @@ class ThemePreferences(context: Context) {
             // The reading font, size and title scroll are their own page's choices
             // and are reset there, not by "Reset appearance".
             preferences.remove(Keys.IMMERSIVE_MODE)
+            MotionStudioStorage.clear(preferences)
         }
     }
 

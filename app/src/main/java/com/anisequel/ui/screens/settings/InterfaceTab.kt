@@ -263,12 +263,6 @@ internal enum class InterfaceSection(
         icon = AppVectorIcons.SectionAppearance,
         testTag = "card_design_row_poster"
     ),
-    MOTION(
-        title = "Motion",
-        subtitle = "How much the app animates, with a sample",
-        icon = AppVectorIcons.SectionMotion,
-        testTag = "interface_row_motion"
-    ),
     PULL_TO_REFRESH(
         title = "Pull to refresh",
         subtitle = "The figure your lists refresh with, with a preview",
@@ -330,7 +324,6 @@ private fun InterfaceHub(
         SettingsShelfGroup(
             label = "Behaviour",
             sections = listOf(
-                InterfaceSection.MOTION,
                 InterfaceSection.PULL_TO_REFRESH,
                 InterfaceSection.GESTURES
             ),
@@ -401,13 +394,6 @@ private fun InterfaceSectionBody(
             barTabs = barTabs,
             profileAvatarUrl = viewerAvatarUrl
         )
-        InterfaceSection.MOTION -> SettingsScrollColumn {
-            MotionSection(
-                themePreferences = themePreferences,
-                settings = themeSettings,
-                scope = scope
-            )
-        }
         InterfaceSection.PULL_TO_REFRESH -> SettingsScrollColumn {
             RefreshAnimationSection(
                 themePreferences = themePreferences,

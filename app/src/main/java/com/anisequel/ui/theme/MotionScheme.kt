@@ -7,6 +7,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MotionScheme
 import com.anisequel.data.repository.MotionStyle
+import com.anisequel.ui.components.expressive.MotionStudioRuntime
 
 /**
  * Which step of a `MotionScheme` is being asked for. The Material contract has
@@ -84,7 +85,13 @@ private class StyleMotionScheme(
                 Spring.DampingRatioLowBouncy to Spring.StiffnessVeryLow
             MotionStyle.INSTANT -> return snap<T>()
         }
-        return spring<T>(dampingRatio = damping, stiffness = stiffness)
+        // Motion studio's spring mapping scales the same resolved numbers the
+        // app tokens use, so M3 components and app-driven motion stay one feel.
+        val studio = MotionStudioRuntime.settings
+        val tunedDamping = (damping * (1f - (studio.springBounce - 0.5f) * 1.6f))
+            .coerceIn(0.15f, 1f)
+        val tunedStiffness = (stiffness * studio.springStiffness).coerceAtLeast(1f)
+        return spring<T>(dampingRatio = tunedDamping, stiffness = tunedStiffness)
     }
 
     private fun <T> effectsSpec(slot: MotionSlot): FiniteAnimationSpec<T> {
@@ -101,9 +108,11 @@ private class StyleMotionScheme(
             MotionStyle.DREAMY -> Spring.StiffnessVeryLow
             MotionStyle.INSTANT -> return snap<T>()
         }
+        val tunedStiffness = (stiffness * MotionStudioRuntime.settings.springStiffness)
+            .coerceAtLeast(1f)
         return spring<T>(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = stiffness
+            stiffness = tunedStiffness
         )
     }
 }

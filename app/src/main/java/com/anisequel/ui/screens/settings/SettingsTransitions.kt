@@ -11,7 +11,14 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.ui.unit.IntOffset
+import com.anisequel.data.repository.UiPageTransition
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.expressive.PageMotionTokens
+import com.anisequel.ui.navigation.motionStudioCloseSpeed
+import com.anisequel.ui.navigation.motionStudioOpenSpeed
+import com.anisequel.ui.navigation.motionStudioTransitionKind
 
 /**
  * The motion of going one level deeper in Settings, of coming back out, and of
@@ -88,30 +95,35 @@ internal fun settingsLevelMove(initialState: Any?, targetState: Any?): SettingsL
  * by it, not fade in over it. The push is the opposite - the arriving page is
  * on top, which is the default.
  */
-internal fun AnimatedContentTransitionScope<*>.settingsLevelTransition(): ContentTransform =
-    when (settingsLevelMove(initialState, targetState)) {
+internal fun AnimatedContentTransitionScope<*>.settingsLevelTransition(): ContentTransform {
+    val kind = motionStudioTransitionKind()
+    val transition: ContentTransform = when (settingsLevelMove(initialState, targetState)) {
         SettingsLevelMove.OPEN -> {
             // The arriving page takes the larger share of the travel and the
             // shelf recedes less, so the direction reads as one page covering
             // the other rather than two cards swapping places. The shelf also
             // settles to 97%, the exact value CLOSE returns it from, so going
             // back and forth never jumps at either hand-off.
-            val enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
-                slideInHorizontally(
-                    animationSpec = ExpressiveMotion.FastSpatialOffset
-                ) { width -> width / 3 } +
-                scaleIn(
-                    initialScale = 0.97f,
-                    animationSpec = ExpressiveMotion.SettleSpatial
-                )
-            val exit = fadeOut(animationSpec = ExpressiveMotion.FastEffects) +
-                slideOutHorizontally(
-                    animationSpec = ExpressiveMotion.FastSpatialOffset
-                ) { width -> -width / 5 } +
-                scaleOut(
-                    targetScale = 0.97f,
-                    animationSpec = ExpressiveMotion.SettleSpatial
-                )
+            val speed = motionStudioOpenSpeed()
+            val fade = settingsFade(speed)
+            val slide = settingsSlide(speed)
+            val settle = settingsScale(speed)
+            val slideIn = slideInHorizontally(animationSpec = slide) { width -> width / 3 }
+            val slideOut = slideOutHorizontally(animationSpec = slide) { width -> -width / 5 }
+            val scaleInPart = scaleIn(initialScale = 0.97f, animationSpec = settle)
+            val scaleOutPart = scaleOut(targetScale = 0.97f, animationSpec = settle)
+            val enter = when (kind) {
+                UiPageTransition.SLIDE_SCALE -> fadeIn(fade) + slideIn + scaleInPart
+                UiPageTransition.SLIDE -> fadeIn(fade) + slideIn
+                UiPageTransition.SCALE -> fadeIn(fade) + scaleInPart
+                UiPageTransition.FADE -> fadeIn(fade)
+            }
+            val exit = when (kind) {
+                UiPageTransition.SLIDE_SCALE -> fadeOut(fade) + slideOut + scaleOutPart
+                UiPageTransition.SLIDE -> fadeOut(fade) + slideOut
+                UiPageTransition.SCALE -> fadeOut(fade) + scaleOutPart
+                UiPageTransition.FADE -> fadeOut(fade)
+            }
             (enter togetherWith exit) using null
         }
         SettingsLevelMove.CLOSE -> {
@@ -121,19 +133,23 @@ internal fun AnimatedContentTransitionScope<*>.settingsLevelTransition(): Conten
             // the outgoing page falls a tenth of its height, shrinks slightly
             // away from the reader and fades, so only one surface is moving and
             // the eye knows which one left.
-            val enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
-                scaleIn(
-                    initialScale = 0.97f,
-                    animationSpec = ExpressiveMotion.SettleSpatial
-                )
-            val exit = fadeOut(animationSpec = ExpressiveMotion.FastEffects) +
-                slideOutVertically(
-                    animationSpec = ExpressiveMotion.FastSpatialOffset
-                ) { height -> height / 10 } +
-                scaleOut(
-                    targetScale = 0.96f,
-                    animationSpec = ExpressiveMotion.SettleSpatial
-                )
+            val speed = motionStudioCloseSpeed()
+            val fade = settingsFade(speed)
+            val slide = settingsSlide(speed)
+            val settle = settingsScale(speed)
+            val enter = if (kind == UiPageTransition.FADE || kind == UiPageTransition.SLIDE) {
+                fadeIn(fade)
+            } else {
+                fadeIn(fade) + scaleIn(initialScale = 0.97f, animationSpec = settle)
+            }
+            val drop = slideOutVertically(animationSpec = slide) { height -> height / 10 }
+            val leaveScale = scaleOut(targetScale = 0.96f, animationSpec = settle)
+            val exit = when (kind) {
+                UiPageTransition.FADE -> fadeOut(fade)
+                UiPageTransition.SCALE -> fadeOut(fade) + leaveScale
+                UiPageTransition.SLIDE -> fadeOut(fade) + drop
+                UiPageTransition.SLIDE_SCALE -> fadeOut(fade) + drop + leaveScale
+            }
             ContentTransform(
                 targetContentEnter = enter,
                 initialContentExit = exit,
@@ -147,22 +163,49 @@ internal fun AnimatedContentTransitionScope<*>.settingsLevelTransition(): Conten
             // with a small settle and a slight vertical drift says
             // "replaced" without suggesting a stack direction, which is the only
             // true thing about the move.
-            val enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
-                slideInVertically(
-                    animationSpec = ExpressiveMotion.FastSpatialOffset
-                ) { height -> height / 24 } +
-                scaleIn(
-                    initialScale = 0.98f,
-                    animationSpec = ExpressiveMotion.SettleSpatial
-                )
-            val exit = fadeOut(animationSpec = ExpressiveMotion.FastEffects) +
-                slideOutVertically(
-                    animationSpec = ExpressiveMotion.FastSpatialOffset
-                ) { height -> -height / 24 } +
-                scaleOut(
-                    targetScale = 0.98f,
-                    animationSpec = ExpressiveMotion.SettleSpatial
-                )
+            val speed = motionStudioOpenSpeed()
+            val fade = settingsFade(speed)
+            val slide = settingsSlide(speed)
+            val settle = settingsScale(speed)
+            val driftIn = slideInVertically(animationSpec = slide) { height -> height / 24 }
+            val driftOut = slideOutVertically(animationSpec = slide) { height -> -height / 24 }
+            val scaleInPart = scaleIn(initialScale = 0.98f, animationSpec = settle)
+            val scaleOutPart = scaleOut(targetScale = 0.98f, animationSpec = settle)
+            val enter = when (kind) {
+                UiPageTransition.SLIDE_SCALE -> fadeIn(fade) + driftIn + scaleInPart
+                UiPageTransition.SLIDE -> fadeIn(fade) + driftIn
+                UiPageTransition.SCALE -> fadeIn(fade) + scaleInPart
+                UiPageTransition.FADE -> fadeIn(fade)
+            }
+            val exit = when (kind) {
+                UiPageTransition.SLIDE_SCALE -> fadeOut(fade) + driftOut + scaleOutPart
+                UiPageTransition.SLIDE -> fadeOut(fade) + driftOut
+                UiPageTransition.SCALE -> fadeOut(fade) + scaleOutPart
+                UiPageTransition.FADE -> fadeOut(fade)
+            }
             (enter togetherWith exit) using null
         }
+    }
+    return transition
+}
+
+private fun settingsFade(speedScale: Float): FiniteAnimationSpec<Float> =
+    if (speedScale == 1f) {
+        ExpressiveMotion.FastEffects
+    } else {
+        PageMotionTokens.fade(fast = true, speedScale = speedScale)
+    }
+
+private fun settingsSlide(speedScale: Float): FiniteAnimationSpec<IntOffset> =
+    if (speedScale == 1f) {
+        ExpressiveMotion.FastSpatialOffset
+    } else {
+        PageMotionTokens.slide(fast = true, speedScale = speedScale)
+    }
+
+private fun settingsScale(speedScale: Float): FiniteAnimationSpec<Float> =
+    if (speedScale == 1f) {
+        ExpressiveMotion.SettleSpatial
+    } else {
+        PageMotionTokens.scale(speedScale)
     }

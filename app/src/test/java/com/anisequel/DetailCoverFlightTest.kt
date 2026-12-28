@@ -215,8 +215,8 @@ class DetailCoverFlightTest {
         val full = source(fullViewer)
 
         assertTrue(
-            "the title-page flight chooses no variation, so every open takes the same path",
-            text.contains("CoverFlightCurve.random(")
+            "the title-page flight chooses its curve from Motion studio's settings",
+            text.contains("coverFlightCurveFor(")
         )
         assertTrue(
             "the title-page overlay does not hand its curve to the copy",
@@ -232,7 +232,7 @@ class DetailCoverFlightTest {
         )
         assertTrue(
             "the viewer does not choose a per-open curve",
-            full.contains("CoverFlightCurve.random(") && full.contains("curve = flightCurve")
+            full.contains("coverFlightCurveFor(") && full.contains("curve = flightCurve")
         )
 
         val card = Rect(24f, 1900f, 224f, 2100f)
@@ -729,6 +729,11 @@ class DetailCoverFlightTest {
             "the viewer hands the caller's window rectangle straight to its own dialog",
             text.contains("toWindowRect(it, dialogView.screenOffset())")
         )
+        assertTrue(
+            "the viewer must re-anchor its origin before every draw",
+            text.contains("ViewTreeObserver.OnPreDrawListener") &&
+                text.contains("addOnPreDrawListener(listener)") &&
+                text.contains("removeOnPreDrawListener(listener)"))
         val info = source(
             "app/src/main/java/com/anisequel/ui/components/detail/info/NovaInfoPage.kt"
         )
@@ -860,7 +865,7 @@ class DetailCoverFlightTest {
     fun `the flight curve stays inside its corridor for every seed`() {
         val card = Rect(24f, 1900f, 224f, 2100f)
         val hero = Rect(122f, 320f, 238f, 494f)
-        val cover = (card.width + hero.width) * 0.5f
+        val cover = minOf(card.width, hero.width)
         for (seed in 1..32) {
             val curve = CoverFlightCurve.random(seed)
             for (step in 1 until 20) {
@@ -872,7 +877,7 @@ class DetailCoverFlightTest {
                 val distance = kotlin.math.sqrt(dx * dx + dy * dy)
                 assertTrue(
                     "seed $seed at $p travels $distance px, beyond the flight corridor",
-                    distance <= cover * 0.17f + 0.01f
+                    distance <= cover * 0.10f + 0.01f
                 )
             }
         }

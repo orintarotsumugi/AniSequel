@@ -132,7 +132,7 @@ class SettingsSearchTest {
         val suggestions = SettingsSearch.suggestions()
 
         assertEquals(
-            listOf("Bottom bar lift", "Theme mode", "App lock", "Motion", "What's new"),
+            listOf("Bottom bar lift", "Theme mode", "App lock", "Motion studio", "What's new"),
             suggestions.map { it.title }
         )
         assertTrue(suggestions.all { it.id.isNotBlank() })

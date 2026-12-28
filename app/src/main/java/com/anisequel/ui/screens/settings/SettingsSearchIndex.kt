@@ -75,7 +75,7 @@ internal object SettingsSearch {
         "bar_lift",
         "theme_mode",
         "app_lock",
-        "interface_motion",
+        "page_motion",
         "whats_new"
     )
 
