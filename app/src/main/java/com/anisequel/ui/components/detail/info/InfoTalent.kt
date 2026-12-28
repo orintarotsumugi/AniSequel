@@ -51,6 +51,7 @@ import com.anisequel.ui.components.JokePreviewBus
 import com.anisequel.ui.components.detail.SectionHeading
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
+import java.util.Locale
 
 /**
  * The cast and crew sections: the rows behind every tap that opens a person.
@@ -259,7 +260,7 @@ private fun CharacterCard(
                     }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = edge.roleLabel.uppercase(java.util.Locale.ROOT),
+                    text = edge.roleLabel.uppercase(Locale.ROOT),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
@@ -524,7 +525,7 @@ private fun RolePill(
         modifier = modifier
     ) {
         Text(
-            text = label.uppercase(java.util.Locale.ROOT),
+            text = label.uppercase(Locale.ROOT),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onPrimary,
             fontWeight = FontWeight.Bold,

@@ -17,9 +17,9 @@ import java.util.Locale
  * pin, and none of them need a DownloadManager to be wrong.
  */
 internal data class ThemeSongDownloadPlan(
- val url: String,
- val fileName: String,
- val mimeType: String
+    val url: String,
+    val fileName: String,
+    val mimeType: String
 )
 
 /**
@@ -32,17 +32,17 @@ internal data class ThemeSongDownloadPlan(
  * hint, so the fallback follows the track the reader chose.
  */
 internal fun ThemePlaybackSelection.downloadPlan(useAudio: Boolean): ThemeSongDownloadPlan? {
- val link = (if (useAudio) audioUrl else videoUrl)
- ?.trim()
- ?.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
- ?: return null
- val extension = link.downloadExtension().takeIf { it in DOWNLOAD_EXTENSIONS }
- ?: if (useAudio) "ogg" else "webm"
- return ThemeSongDownloadPlan(
- url = link,
- fileName = downloadFileName(extension),
- mimeType = downloadMimeType(extension, useAudio)
- )
+    val link = (if (useAudio) audioUrl else videoUrl)
+        ?.trim()
+        ?.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
+        ?: return null
+    val extension = link.downloadExtension().takeIf { it in DOWNLOAD_EXTENSIONS }
+        ?: if (useAudio) "ogg" else "webm"
+    return ThemeSongDownloadPlan(
+        url = link,
+        fileName = downloadFileName(extension),
+        mimeType = downloadMimeType(extension, useAudio)
+    )
 }
 
 /**
@@ -55,23 +55,23 @@ internal fun ThemePlaybackSelection.downloadPlan(useAudio: Boolean): ThemeSongDo
  * something is kept until the cap is reached.
  */
 private fun ThemePlaybackSelection.downloadFileName(extension: String): String {
- val stem = listOfNotNull("AniSequel", themeLabel, title, artistLine)
- .map(::downloadSegment)
- .filter { it.isNotEmpty() }
- .joinToString(" - ")
- .ifEmpty { "AniSequel theme" }
- .take(MAX_DOWNLOAD_STEM)
- .trimEnd(' ', '.', '-')
- return "$stem.$extension"
+    val stem = listOfNotNull("AniSequel", themeLabel, title, artistLine)
+        .map(::downloadSegment)
+        .filter { it.isNotEmpty() }
+        .joinToString(" - ")
+        .ifEmpty { "AniSequel theme" }
+        .take(MAX_DOWNLOAD_STEM)
+        .trimEnd(' ', '.', '-')
+    return "$stem.$extension"
 }
 
 /** A segment that is safe on every filesystem, and still legible. */
 private fun downloadSegment(raw: String): String =
- raw.filter { character ->
- character.isLetterOrDigit() || character in " -_()[]&'+.,!"
- }
- .replace(Regex("\\s+"), " ")
- .trim(' ', '.', '-')
+    raw.filter { character ->
+        character.isLetterOrDigit() || character in " -_()[]&'+.,!"
+    }
+        .replace(Regex("\\s+"), " ")
+        .trim(' ', '.', '-')
 
 /**
  * The extension at the end of the link's path, with the query and fragment gone.
@@ -81,19 +81,19 @@ private fun downloadSegment(raw: String): String =
  * path is cut at both separators first.
  */
 private fun String.downloadExtension(): String {
- val path = substringBefore('?').substringBefore('#')
- return path.substringAfterLast('/', "").substringAfterLast('.', "").lowercase(Locale.ROOT)
+    val path = substringBefore('?').substringBefore('#')
+    return path.substringAfterLast('/', "").substringAfterLast('.', "").lowercase(Locale.ROOT)
 }
 
 private fun downloadMimeType(extension: String, useAudio: Boolean): String = when (extension) {
- "mp4" -> "video/mp4"
- "mkv" -> "video/x-matroska"
- "webm" -> if (useAudio) "audio/webm" else "video/webm"
- "mp3" -> "audio/mpeg"
- "m4a", "aac" -> "audio/mp4"
- "opus" -> "audio/opus"
- "ogg" -> "audio/ogg"
- else -> if (useAudio) "audio/ogg" else "video/webm"
+    "mp4" -> "video/mp4"
+    "mkv" -> "video/x-matroska"
+    "webm" -> if (useAudio) "audio/webm" else "video/webm"
+    "mp3" -> "audio/mpeg"
+    "m4a", "aac" -> "audio/mp4"
+    "opus" -> "audio/opus"
+    "ogg" -> "audio/ogg"
+    else -> if (useAudio) "audio/ogg" else "video/webm"
 }
 
 /**
@@ -106,20 +106,20 @@ private fun downloadMimeType(extension: String, useAudio: Boolean): String = whe
  * download manager, or a full disk is an answer the UI has to show, not a crash.
  */
 internal fun enqueueThemeSongDownload(
- context: Context,
- plan: ThemeSongDownloadPlan
+    context: Context,
+    plan: ThemeSongDownloadPlan
 ): Result<Long> = runCatching {
- val manager = context.applicationContext.getSystemService(DownloadManager::class.java)
- ?: error("This device has no download manager")
- val request = DownloadManager.Request(Uri.parse(plan.url))
- .setTitle(plan.fileName.substringBeforeLast('.'))
- .setDescription("AniSequel theme song")
- .setMimeType(plan.mimeType)
- .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
- .setAllowedOverMetered(true)
- .setAllowedOverRoaming(false)
- .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "AniSequel/${plan.fileName}")
- manager.enqueue(request)
+    val manager = context.applicationContext.getSystemService(DownloadManager::class.java)
+        ?: error("This device has no download manager")
+    val request = DownloadManager.Request(Uri.parse(plan.url))
+        .setTitle(plan.fileName.substringBeforeLast('.'))
+        .setDescription("AniSequel theme song")
+        .setMimeType(plan.mimeType)
+        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+        .setAllowedOverMetered(true)
+        .setAllowedOverRoaming(false)
+        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "AniSequel/${plan.fileName}")
+    manager.enqueue(request)
 }
 
 /**
@@ -130,18 +130,18 @@ internal fun enqueueThemeSongDownload(
  * DownloadManager handoff can give before the notification appears.
  */
 internal fun startThemeSongDownload(context: Context, plan: ThemeSongDownloadPlan?) {
- val resolved = plan ?: return
- val started = enqueueThemeSongDownload(context, resolved)
- Toast.makeText(
- context,
- if (started.isSuccess) "Download started" else "Could not start the download",
- Toast.LENGTH_SHORT
- ).show()
+    val resolved = plan ?: return
+    val started = enqueueThemeSongDownload(context, resolved)
+    Toast.makeText(
+        context,
+        if (started.isSuccess) "Download started" else "Could not start the download",
+        Toast.LENGTH_SHORT
+    ).show()
 }
 
 /** The track the player is showing, which is the one the download and link follow. */
 internal fun externalThemeUrl(video: String?, audio: String?, useAudio: Boolean): String? =
- if (useAudio) audio else video
+    if (useAudio) audio else video
 
 private const val MAX_DOWNLOAD_STEM = 96
 
