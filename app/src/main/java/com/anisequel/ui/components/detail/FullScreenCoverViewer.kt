@@ -1,6 +1,7 @@
 package com.anisequel.ui.components.detail
 
 import android.content.Context
+import android.view.View
 import android.view.ViewTreeObserver
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -155,6 +156,71 @@ private fun launchCoverSave(
             )
         )
     }
+}
+
+/**
+ * Keeps [origin] converted into [dialogView]'s window coordinates before every
+ * draw while the viewer is open.
+ *
+ * The dialog's view is only placed once attached, and its window can move
+ * afterwards - split-screen, freeform, an unfolding device - so the conversion
+ * is re-checked against the pre-draw pass rather than done once. A one-shot
+ * effect read `screenOffset()` before the window was placed (or kept the old
+ * offset after it moved), which is the "sometimes the cover starts in the wrong
+ * place" bug: the copy flew from where the window used to be. Returns null until
+ * the first anchor has run, because nothing may be drawn from the origin then.
+ *
+ * Extracted from the viewer composable so its conditionals do not pile onto an
+ * already branch-heavy screen (CodeFactor complexity).
+ */
+@Composable
+private fun rememberDialogOrigin(
+    dialogView: View,
+    origin: Rect?,
+    key: Any?
+): Rect? {
+    var dialogOrigin by remember(key) { mutableStateOf<Rect?>(null) }
+    val currentOrigin by rememberUpdatedState(origin)
+    DisposableEffect(dialogView, origin, key) {
+        var anchoredAt: IntOffset? = null
+        var anchoredRect: Rect? = null
+        fun anchor() {
+            val screen = currentOrigin
+            if (screen == null) {
+                if (dialogOrigin != null) dialogOrigin = null
+                anchoredAt = null
+                anchoredRect = null
+                return
+            }
+            val windowOffset = dialogView.screenOffset()
+            val previous = anchoredRect
+            if (anchoredAt == windowOffset &&
+                previous != null &&
+                previous.left == screen.left &&
+                previous.top == screen.top &&
+                previous.right == screen.right &&
+                previous.bottom == screen.bottom
+            ) return
+            anchoredAt = windowOffset
+            anchoredRect = screen
+            // The offset is read again at the moment of anchoring so a rect
+            // is never converted against a different frame's window position.
+            dialogOrigin = screen.let { toWindowRect(it, dialogView.screenOffset()) }
+        }
+        val observer = dialogView.viewTreeObserver
+        val listener = ViewTreeObserver.OnPreDrawListener {
+            anchor()
+            true
+        }
+        observer.addOnPreDrawListener(listener)
+        anchor()
+        onDispose {
+            // The dialog view can detach before this composition leaves;
+            // removeOnPreDrawListener on a dead observer throws.
+            if (observer.isAlive) observer.removeOnPreDrawListener(listener)
+        }
+    }
+    return dialogOrigin
 }
 
 @Composable
@@ -409,55 +475,9 @@ fun FullScreenCoverViewer(
             (dialogView.parent as? DialogWindowProvider)?.window?.setDimAmount(0f)
         }
         // The caller's rectangle is in screen pixels, while everything in this
-        // dialog draws in its own window. The dialog's view is only placed once
-        // attached, and its window can move afterwards - split-screen, freeform,
-        // an unfolding device - so the conversion is re-checked before every draw
-        // rather than done once. A one-shot effect read `screenOffset()` before
-        // the window was placed (or kept the old offset after it moved), which is
-        // the "sometimes the cover starts in the wrong place" bug: the copy flew
-        // from where the window used to be. Nothing is drawn from the origin
-        // until the first anchor has run.
-        var dialogOrigin by remember(media.namespaceKey) { mutableStateOf<Rect?>(null) }
-        val currentOrigin by rememberUpdatedState(origin)
-        DisposableEffect(dialogView, origin, media.namespaceKey) {
-            var anchoredAt: IntOffset? = null
-            var anchoredRect: Rect? = null
-            fun anchor() {
-                val screen = currentOrigin
-                if (screen == null) {
-                    if (dialogOrigin != null) dialogOrigin = null
-                    anchoredAt = null
-                    anchoredRect = null
-                    return
-                }
-                val windowOffset = dialogView.screenOffset()
-                val previous = anchoredRect
-                if (anchoredAt == windowOffset &&
-                    previous != null &&
-                    previous.left == screen.left &&
-                    previous.top == screen.top &&
-                    previous.right == screen.right &&
-                    previous.bottom == screen.bottom
-                ) return
-                anchoredAt = windowOffset
-                anchoredRect = screen
-                // The offset is read again at the moment of anchoring so a rect
-                // is never converted against a different frame's window position.
-                dialogOrigin = screen.let { toWindowRect(it, dialogView.screenOffset()) }
-            }
-            val observer = dialogView.viewTreeObserver
-            val listener = ViewTreeObserver.OnPreDrawListener {
-                anchor()
-                true
-            }
-            observer.addOnPreDrawListener(listener)
-            anchor()
-            onDispose {
-                // The dialog view can detach before this composition leaves;
-                // removeOnPreDrawListener on a dead observer throws.
-                if (observer.isAlive) observer.removeOnPreDrawListener(listener)
-            }
-        }
+        // dialog draws in its own window. See [rememberDialogOrigin] for why the
+        // conversion is re-anchored before every draw.
+        val dialogOrigin = rememberDialogOrigin(dialogView, origin, media.namespaceKey)
         // The reveal's choreography lives in two private composables below
         // (`CoverRevealEffects` and `CoverCloseEffects`) so the decision points for
         // entrance and exit sit next to the springs they drive, rather than inside a
