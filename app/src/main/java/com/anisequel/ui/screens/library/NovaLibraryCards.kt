@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,20 +41,20 @@ import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.isManga
 import com.anisequel.data.model.namespaceKey
-import com.anisequel.domain.card.CardDesign
 import com.anisequel.domain.list.ListStatuses
-import com.anisequel.ui.components.MarqueeText
-import com.anisequel.ui.components.cards.LibraryRating
+import com.anisequel.domain.card.CardTitlePlacement
+import com.anisequel.domain.card.metaCornerFor
 import com.anisequel.ui.components.cards.LocalCardDesign
+import com.anisequel.ui.components.cards.LocalMediaCardStyle
+import com.anisequel.ui.components.cards.MediaPosterCell
 import com.anisequel.ui.components.cards.PosterImage
 import com.anisequel.ui.components.cards.PosterPlaceholder
 import com.anisequel.ui.components.cards.ListOwner
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.cardRatingStyle
-import com.anisequel.ui.components.cards.cardTitleMotion
-import com.anisequel.ui.components.cards.cardTitleStyle
 import com.anisequel.ui.components.cards.libraryRating
 import com.anisequel.ui.components.detail.detailCoverPressOrigin
+import com.anisequel.ui.components.cards.toAlignment
 import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
@@ -530,8 +529,6 @@ private fun LibraryGridPoster(
 ) {
     NovaPoster(
         entry = entry,
-        compact = viewMode == LibraryViewMode.COMPACT ||
-            viewMode == LibraryViewMode.SHELF,
         // The mode answers this, not the surface: the two Settings previews read
         // the same property, so a preview cannot print a caption the grid drops.
         showTitle = viewMode.showsCaption,
@@ -559,16 +556,15 @@ private fun tileCoverOrigin(hero: Boolean, wide: Boolean, posterUrl: String?): S
 /**
  * One cover in the new grid.
  *
- * The progress capsule is on the cover, top-left, exactly as the reference draws
- * it. The title is under the artwork, not over it: a second caption on a cover
- * that already carries its own typography is the failure `ProfileLibraryTab`
- * documents. Semibold, two lines - a bold label that clips at the first line
- * makes two seasons look like the same title.
+ * Delegates the artwork, title, rating and border/glow to [MediaPosterCell] so the
+ * page, the profile list, the skeleton and both Settings previews share one answer
+ * to the reader's card style. What stays here is what only the Library grid owns:
+ * the progress capsule (placed at [metaCornerFor], away from a poster rating) and
+ * the slim status/progress line under a big card.
  */
 @Composable
 private fun NovaPoster(
     entry: MediaListEntryItem,
-    compact: Boolean,
     showTitle: Boolean,
     large: Boolean,
     onClick: () -> Unit,
@@ -581,11 +577,10 @@ private fun NovaPoster(
     val media = entry.media
     val interactionSource = remember { MutableInteractionSource() }
     val design = LocalCardDesign.current
-    // The grid drew no rating at all: the list and table modes had a score column and
-    // the poster modes had a name and a progress pill, so "what did I give this" was
-    // only answerable after opening the entry. Same helper and same owner as the rows,
-    // so a title scored in one mode is scored in all of them. The media's own type is
-    // the authority, not the page's current half: an "All" scope can hold both.
+    val style = LocalMediaCardStyle.current
+    // Same helper and same owner as the rows, so a title scored in one mode is scored
+    // in all of them. The media's own type is the authority, not the page's current
+    // half: an "All" scope can hold both.
     val rating = if (design.showScores) libraryRating(entry, ListOwner.MINE) else null
     // `takeIf { it > 0 }`: a zero count is AniList's "not announced", and the
     // progress pill would otherwise caption the cover "3 | 0".
@@ -615,130 +610,52 @@ private fun NovaPoster(
             )
             .testTag("nova_library_poster")
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(posterAspectRatio(hero, wide, large, design))
-                .clip(posterCornerShape(compact))
-                .detailCoverPressOrigin(
-                    tileCoverOrigin(hero, wide, posterUrl),
-                    posterCornerShape(compact)
-                )
-        ) {
-            // The grid is what a cold start opens on, and `Color.Transparent` meant a
-            // poster with no dominant colour in its data had nothing at all behind it
-            // until its cover decoded. The title's initials give every cell content on
-            // the first frame; see [PosterPlaceholder].
-            PosterPlaceholder(
-                title = media.displayName,
-                tint = coverTint,
-                modifier = Modifier.matchParentSize()
-            )
-            // The shared cover path, sized to the cell and crossfaded over the
-            // placeholder: this drew the bare URL string, so library covers
-            // popped in over their placeholders while dashboard covers (through
-            // `MediaPosterCell`) dissolved - and decoded full-size into thumbs.
-            posterUrl?.let { url ->
-                PosterImage(
-                    url = url,
-                    contentDescription = media.displayName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+        MediaPosterCell(
+            coverUrl = posterUrl,
+            coverColor = coverTint,
+            title = media.displayName,
+            score = rating,
+            style = style,
+            // The shared cell multiplies this by the card design's cover bias; the
+            // base aspect already divided the bias out of the landscape modes.
+            aspect = posterBaseAspect(hero, wide, large, design),
+            // Hero and wide cells are a landscape crop of the portrait cover; the
+            // detail flight must not start from a picture the reader never saw.
+            pressOriginUrl = tileCoverOrigin(hero, wide, posterUrl),
+            titleVisible = showTitle,
+            modifier = Modifier.fillMaxWidth(),
+            overlay = {
+                if (progress != null) {
+                    NovaProgressPill(
+                        progress = progress,
+                        total = total,
+                        isManga = mediaIsManga,
+                        modifier = Modifier
+                            .align(metaCornerFor(style).toAlignment())
+                            .padding(5.dp)
+                    )
+                }
             }
-            if (progress != null) {
-                NovaProgressPill(
-                    progress = progress,
-                    total = total,
-                    isManga = mediaIsManga,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(5.dp)
-                )
-            }
-        }
+        )
         val captionVisible = showTitle && design.printsText
-        if (captionVisible) {
+        // The slim status/progress line is the extra context a big card carries; the
+        // card style still decides whether the title is printed at all (Cover only
+        // has no caption, and a stray status line under it read as a broken card).
+        if (captionVisible && large && style.titlePlacement != CardTitlePlacement.HIDDEN) {
             Spacer(modifier = Modifier.height(5.dp))
-            NovaPosterCaption(
-                entry = entry,
-                large = large,
-                rating = rating,
-                design = design
-            )
-        }
-    }
-}
-
-/**
- * The lines a poster prints under its cover: the name, the score, and the status.
- *
- * Split out of [NovaPoster] rather than kept inside it, because this is where every
- * decision on a card lives - scroll or clip, two lines or three, whether there is a
- * score to print at all - and next to the poster's own layout it pushed that function
- * past what a reader can scan. The poster is now geometry; the caption is the text.
- *
- * The two drawings of one caption are chosen by whether anything may move. With
- * motion, a name that does not fit scrolls on one line: the reader can read the whole
- * of it, and at three across the part an ellipsis was cutting - the season number, the
- * subtitle - is the part that tells two entries apart. Without motion it stays the two
- * or three ellipsized lines it always was, because a still row of text is what a reader
- * who chose Instant asked to see.
- */
-@Composable
-private fun NovaPosterCaption(
-    entry: MediaListEntryItem,
-    large: Boolean,
-    rating: LibraryRating?,
-    design: CardDesign
-) {
-    val media = entry.media
-    val mediaIsManga = media.isManga
-    val titleStyle = cardTitleStyle(design)
-    val titleMotion = cardTitleMotion(design)
-    val shownRating = rating?.takeIf { design.showScores }
-    if (design.showTitles) {
-        if (titleMotion.animates) {
-            MarqueeText(
-                text = media.displayName,
-                style = titleStyle,
-                color = MaterialTheme.colorScheme.onSurface,
-                motion = titleMotion,
-                modifier = Modifier.fillMaxWidth()
-            )
-        } else {
             Text(
-                text = media.displayName,
-                style = titleStyle,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = if (large) 3 else 2,
+                text = listOfNotNull(
+                    ListStatuses.label(entry.status, mediaIsManga),
+                    libraryProgressLabel(entry)
+                ).joinToString(" · "),
+                // The same step the card style's rating line uses, so a reader who
+                // enlarged the small print on their cards enlarged this too.
+                style = cardRatingStyle(design),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
-    }
-    if (shownRating != null) {
-        if (design.showTitles) Spacer(modifier = Modifier.height(1.dp))
-        Text(
-            text = "★ ${shownRating.label}",
-            style = cardRatingStyle(design),
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1
-        )
-    }
-    if (large) {
-        Text(
-            text = listOfNotNull(
-                ListStatuses.label(entry.status, mediaIsManga),
-                libraryProgressLabel(entry)
-            ).joinToString(" · "),
-            // The same step the card style's rating line uses, so a reader who
-            // enlarged the small print on their cards enlarged this too.
-            style = cardRatingStyle(design),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 

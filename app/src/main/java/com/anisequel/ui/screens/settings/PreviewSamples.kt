@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import com.anisequel.data.model.MediaCoverImage
 import com.anisequel.data.model.MediaListEntryItem
@@ -25,7 +26,8 @@ import com.anisequel.ui.components.expressive.ExpressiveShapes
 @Composable
 internal fun MiniCover(
     entry: MediaListEntryItem?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner)
 ) {
     // A preview with no library used to draw four flat grey boxes, so the reader
     // choosing a layout saw placeholders rather than poster-shaped covers. The
@@ -34,7 +36,7 @@ internal fun MiniCover(
     val cover = entry?.media?.posterColor.toCoverColorOrNull()
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
+            .clip(shape)
             .then(
                 if (cover != null) {
                     Modifier.background(cover)

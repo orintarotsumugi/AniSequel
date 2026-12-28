@@ -85,7 +85,7 @@ internal fun NovaContinueCard(
     }
     val posterUrl = cardPosterUrl(media)
     val cardWidth = when (style) {
-        ContinueRailStyle.POSTER, ContinueRailStyle.INSIDE, ContinueRailStyle.GLASS -> 132.dp
+        ContinueRailStyle.POSTER, ContinueRailStyle.INSIDE -> 132.dp
         ContinueRailStyle.WAVE -> 236.dp
         ContinueRailStyle.CINEMA -> 248.dp
         ContinueRailStyle.SPLIT -> 252.dp
@@ -140,13 +140,6 @@ internal fun NovaContinueCard(
                 coverTint = coverTint,
                 interactive = interactive
             )
-            ContinueRailStyle.GLASS -> GlassContinueCard(
-                entry = entry,
-                progress = progress,
-                posterUrl = posterUrl,
-                coverTint = coverTint,
-                interactive = interactive
-            )
             ContinueRailStyle.SPLIT -> SplitContinueCard(
                 entry = entry,
                 progress = progress,
@@ -158,7 +151,7 @@ internal fun NovaContinueCard(
     }
 }
 
-/** The shipped layout: portrait cover with the caption, bar and count beneath it. */
+/** The shipped layout: portrait cover with the caption, count and bar beneath it. */
 @Composable
 private fun PosterContinueCard(
     entry: MediaListEntryItem,
@@ -232,13 +225,16 @@ private fun PosterContinueCard(
         modifier = Modifier.padding(horizontal = 2.dp)
     )
     Spacer(modifier = Modifier.height(6.dp))
-    ContinueProgressBar(fraction = progress.fraction)
-    Spacer(modifier = Modifier.height(4.dp))
     ContinueCountRow(
         progress = progress,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 2.dp)
+    )
+    Spacer(modifier = Modifier.height(5.dp))
+    ContinueProgressBar(
+        fraction = progress.fraction,
+        modifier = Modifier.padding(horizontal = 2.dp)
     )
 }
 
@@ -290,9 +286,10 @@ private fun InsideContinueCard(
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
-                        0.42f to Color.Black.copy(alpha = 0.08f),
-                        0.70f to Color.Black.copy(alpha = 0.52f),
-                        1f to Color.Black.copy(alpha = 0.90f)
+                        0.30f to Color.Black.copy(alpha = 0.06f),
+                        0.52f to Color.Black.copy(alpha = 0.50f),
+                        0.76f to Color.Black.copy(alpha = 0.84f),
+                        1f to Color.Black.copy(alpha = 0.94f)
                     )
                 )
         )
@@ -307,7 +304,7 @@ private fun InsideContinueCard(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White.copy(alpha = 0.80f),
+                    color = Color.White.copy(alpha = 0.88f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -471,9 +468,10 @@ private fun CinemaContinueCard(
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
-                        0.44f to Color.Black.copy(alpha = 0.08f),
-                        0.72f to Color.Black.copy(alpha = 0.55f),
-                        1f to Color.Black.copy(alpha = 0.90f)
+                        0.20f to Color.Black.copy(alpha = 0.06f),
+                        0.46f to Color.Black.copy(alpha = 0.54f),
+                        0.72f to Color.Black.copy(alpha = 0.86f),
+                        1f to Color.Black.copy(alpha = 0.96f)
                     )
                 )
         )
@@ -488,7 +486,7 @@ private fun CinemaContinueCard(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White.copy(alpha = 0.80f),
+                    color = Color.White.copy(alpha = 0.88f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -517,112 +515,6 @@ private fun CinemaContinueCard(
                 barHeight = 10.dp,
                 modifier = Modifier.fillMaxWidth()
             )
-        }
-    }
-}
-
-/**
- * A portrait cover with a frosted glass panel floating over its lower edge.
- *
- * The panel is a translucent surfaceContainerHigh sheet with an outline hairline,
- * so the artwork stays visible through the bottom third instead of being cut off
- * by an opaque caption. Everything - episode label, title, count and the flat
- * progress track - lives inside that one panel; there is no top capsule or
- * separate caption below the cover.
- */
-@Composable
-private fun GlassContinueCard(
-    entry: MediaListEntryItem,
-    progress: ContinueProgress,
-    posterUrl: String?,
-    coverTint: Color?,
-    interactive: Boolean
-) {
-    val media = entry.media
-    val cardShape = RoundedCornerShape(ExpressiveShapes.LargeCorner)
-    val panelShape = RoundedCornerShape(ExpressiveShapes.MediumCorner)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(0.70f)
-            .shadow(2.dp, cardShape, clip = false)
-            .clip(cardShape)
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                shape = cardShape
-            )
-            .then(
-                continuePressOrigin(
-                    url = posterUrl,
-                    shape = cardShape,
-                    interactive = interactive
-                )
-            )
-    ) {
-        ContinueArtwork(
-            title = media.displayName,
-            tint = coverTint,
-            posterUrl = posterUrl
-        )
-        // The frosted panel sits on bright artwork; a soft bottom scrim keeps
-        // its hairline and text readable without darkening the whole cover.
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(96.dp)
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.38f)
-                    )
-                )
-        )
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(8.dp)
-                .shadow(3.dp, panelShape, clip = false)
-                .clip(panelShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f))
-                .border(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                    shape = panelShape
-                )
-                .padding(horizontal = 8.dp, vertical = 7.dp)
-        ) {
-            progress.label?.let { label ->
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-            }
-            Text(
-                text = media.displayName,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                minLines = 2,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (progress.countLabel != null || progress.remainingLabel != null) {
-                Spacer(modifier = Modifier.height(3.dp))
-                ContinueCountRow(
-                    progress = progress,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            ContinueProgressBar(fraction = progress.fraction)
         }
     }
 }
@@ -676,7 +568,9 @@ private fun SplitContinueCard(
                 posterUrl = posterUrl
             )
             // Fade the cover's right edge into the card surface so the artwork
-            // meets the details column without a hard vertical cut.
+            // meets the details column without a hard vertical cut. The target is
+            // the opaque surface rather than a near-opaque copy, because a
+            // translucent end leaves a 6% sliver of cover visible as a seam.
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
@@ -686,7 +580,7 @@ private fun SplitContinueCard(
                         Brush.horizontalGradient(
                             listOf(
                                 Color.Transparent,
-                                cardSurface.copy(alpha = 0.94f)
+                                cardSurface
                             )
                         )
                     )

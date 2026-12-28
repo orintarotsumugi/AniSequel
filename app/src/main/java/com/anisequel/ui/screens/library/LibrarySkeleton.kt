@@ -31,10 +31,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.card.CardDesign
+import com.anisequel.domain.card.CardTitlePlacement
+import com.anisequel.domain.card.MediaCardStyle
+import com.anisequel.domain.card.metaCornerFor
+import com.anisequel.domain.card.scoreCornerOf
 import com.anisequel.domain.ui.LibraryViewMode
 import com.anisequel.ui.components.ShimmerBox
 import com.anisequel.ui.components.cards.LocalCardDesign
-import com.anisequel.ui.components.cards.cardCoverAspect
+import com.anisequel.ui.components.cards.LocalMediaCardStyle
+import com.anisequel.ui.components.cards.toAlignment
 import com.anisequel.ui.components.cards.cardTitleMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.nova.NovaSurface
@@ -489,46 +494,64 @@ private fun LibraryPosterSkeleton(
     hero: Boolean,
     index: Int
 ) {
+    val style = LocalMediaCardStyle.current
     val large = viewMode == LibraryViewMode.CARDS || hero || viewMode.usesWideStill
-    val compact = viewMode == LibraryViewMode.COMPACT || viewMode == LibraryViewMode.SHELF
-    val aspect = posterAspect(viewMode, design, large, hero)
-    val coverShape = RoundedCornerShape(
-        if (compact) ExpressiveShapes.MediumCorner else ExpressiveShapes.LargeCorner
-    )
+    val aspect = posterAspectRatio(hero, viewMode.usesWideStill, large, design)
+    val coverShape = RoundedCornerShape(design.cornerRadius.dp)
+    val titleShown = showCaptions && design.showTitles
+    val titleOverlaid = titleShown && style.titlePlacement == CardTitlePlacement.OVERLAY_BOTTOM
+    val titleHidden = !titleShown || style.titlePlacement == CardTitlePlacement.HIDDEN
     Column(modifier = Modifier.fillMaxWidth()) {
         LibraryPosterCoverSkeleton(
             phase = phase,
             aspect = aspect,
-            coverShape = coverShape
+            coverShape = coverShape,
+            design = design,
+            style = style,
+            titleOverlaid = titleOverlaid
         )
-        if (showCaptions) {
-            LibraryPosterCaptionSkeleton(
+        if (!titleOverlaid && !titleHidden) {
+            Spacer(Modifier.height(5.dp))
+            LibraryPosterTitleSkeleton(
                 phase = phase,
-                design = design,
                 large = large,
                 titleAnimates = titleAnimates,
                 index = index
             )
         }
+        // The score follows the same owner as MediaPosterCell: a poster badge is
+        // drawn in the cover, and only a body score reserves a line under the title.
+        if (design.showScores && scoreCornerOf(style) == null && !titleHidden) {
+            Spacer(Modifier.height(if (titleOverlaid) 6.dp else 1.dp))
+            ShimmerBox(
+                modifier = Modifier
+                    .width(42.dp)
+                    .height(10.dp),
+                shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
+                phase = phase
+            )
+        }
+        if (showCaptions && large && style.titlePlacement != CardTitlePlacement.HIDDEN) {
+            Spacer(Modifier.height(3.dp))
+            ShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth(0.54f)
+                    .height(10.dp),
+                shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
+                phase = phase
+            )
+        }
     }
-}
-
-private fun posterAspect(
-    viewMode: LibraryViewMode,
-    design: CardDesign,
-    large: Boolean,
-    hero: Boolean
-): Float = when {
-    hero -> MOSAIC_HERO_ASPECT
-    viewMode.usesWideStill -> SPOTLIGHT_ASPECT
-    else -> cardCoverAspect(if (large) 0.74f else 0.68f, design)
 }
 
 @Composable
 private fun LibraryPosterCoverSkeleton(
     phase: State<Float>,
     aspect: Float,
-    coverShape: Shape
+    coverShape: Shape,
+    design: CardDesign,
+    style: MediaCardStyle,
+    titleOverlaid: Boolean
 ) {
     Box(
         modifier = Modifier
@@ -540,51 +563,35 @@ private fun LibraryPosterCoverSkeleton(
             shape = coverShape,
             phase = phase
         )
+        if (design.showScores) {
+            scoreCornerOf(style)?.let { corner ->
+                ShimmerBox(
+                    modifier = Modifier
+                        .align(corner.toAlignment())
+                        .padding(5.dp)
+                        .size(width = 34.dp, height = 16.dp),
+                    shape = ExpressiveShapes.pill,
+                    phase = phase
+                )
+            }
+        }
+        if (titleOverlaid) {
+            ShimmerBox(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .fillMaxWidth(0.72f)
+                    .height(12.dp),
+                shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
+                phase = phase
+            )
+        }
         ShimmerBox(
             modifier = Modifier
-                .align(Alignment.TopStart)
+                .align(metaCornerFor(style).toAlignment())
                 .padding(5.dp)
                 .size(width = 38.dp, height = 18.dp),
             shape = ExpressiveShapes.pill,
-            phase = phase
-        )
-    }
-}
-
-@Composable
-private fun LibraryPosterCaptionSkeleton(
-    phase: State<Float>,
-    design: CardDesign,
-    large: Boolean,
-    titleAnimates: Boolean,
-    index: Int
-) {
-    Spacer(Modifier.height(5.dp))
-    if (design.showTitles) {
-        LibraryPosterTitleSkeleton(
-            phase = phase,
-            large = large,
-            titleAnimates = titleAnimates,
-            index = index
-        )
-    }
-    if (design.showScores) {
-        if (design.showTitles) Spacer(Modifier.height(2.dp))
-        ShimmerBox(
-            modifier = Modifier
-                .width(42.dp)
-                .height(10.dp),
-            shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
-            phase = phase
-        )
-    }
-    if (large) {
-        Spacer(Modifier.height(3.dp))
-        ShimmerBox(
-            modifier = Modifier
-                .fillMaxWidth(0.54f)
-                .height(10.dp),
-            shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
             phase = phase
         )
     }

@@ -235,18 +235,19 @@ fun motionGlyph(style: MotionStyle): ImageVector = when (style) {
 }
 
 /**
- * One filled circle, as two cubics.
+ * One filled circle, as two half-arcs.
  *
  * `PathBuilder` has no primitive for a circle, and this family draws several of
- * them at different radii; spelling out six `curveTo` coordinates per dot was how
- * the first draft ended up with two dots at slightly different sizes. The handle
- * length is the usual 1.12 x radius, which is close enough to a true circle that
- * no edge shows at 18dp.
+ * them at different radii; spelling out coordinates per dot was how the first
+ * draft ended up with two dots at slightly different sizes. The first fix used
+ * two cubics with a 1.12 x radius handle, but a 180-degree cubic needs a 4/3
+ * handle to reach the sides: 1.12 pulled the midpoint in to 0.84 x radius, so
+ * every dot was a vertical oval. Two `arcTo` half-circles are round by
+ * construction, the same idiom `AppExtraVectors` already uses for its dots.
  */
 private fun PathBuilder.circle(cx: Float, cy: Float, radius: Float) {
-    val handle = radius * 1.12f
-    moveTo(cx, cy - radius)
-    curveTo(cx + handle, cy - radius, cx + handle, cy + radius, cx, cy + radius)
-    curveTo(cx - handle, cy + radius, cx - handle, cy - radius, cx, cy - radius)
+    moveTo(cx - radius, cy)
+    arcTo(radius, radius, 0f, false, true, cx + radius, cy)
+    arcTo(radius, radius, 0f, false, true, cx - radius, cy)
     close()
 }
