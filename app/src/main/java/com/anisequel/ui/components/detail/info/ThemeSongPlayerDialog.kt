@@ -169,7 +169,7 @@ internal fun ThemeSongPlayerDialog(
             checkingVideo = false
         }
     }
- val external = externalThemeUrl(video, audio, useAudio)
+    val external = externalThemeUrl(video, audio, useAudio)
     // A theme no longer turns the phone sideways just because it has a picture.
     // Opening from a card lands in the portrait sheet like every other detail
     // surface; landscape is an explicit choice made with the fullscreen control.
@@ -239,31 +239,32 @@ internal fun ThemeSongPlayerDialog(
     }
     val downloadPlan = selection.downloadPlan(useAudio)
     ThemeSongPlayerWindow(
- state = ThemeSongPlayerWindowState(
- selection = selection,
- context = context,
- video = video,
- audio = audio,
- useAudio = useAudio,
- checkingVideo = checkingVideo,
- videoFailed = videoFailed,
- audioFailed = audioFailed,
- external = external,
- theater = theater,
- chromeVisible = chromeVisible,
- paused = !allowPlayback,
- downloadPlan = downloadPlan
- ),
- onUseAudio = { useAudio = it },
- onVideoFailed = { videoFailed = true },
- onAudioFailed = { audioFailed = true },
- onTheaterChange = { theater = it },
- onToggleChrome = toggleChrome,
- onChromeInteraction = noteChromeInteraction,
- onPlayingChange = { playing = it },
- onDismiss = onDismiss
- )
+        state = ThemeSongPlayerWindowState(
+            selection = selection,
+            context = context,
+            video = video,
+            audio = audio,
+            useAudio = useAudio,
+            checkingVideo = checkingVideo,
+            videoFailed = videoFailed,
+            audioFailed = audioFailed,
+            external = external,
+            theater = theater,
+            chromeVisible = chromeVisible,
+            paused = !allowPlayback,
+            downloadPlan = downloadPlan
+        ),
+        onUseAudio = { useAudio = it },
+        onVideoFailed = { videoFailed = true },
+        onAudioFailed = { audioFailed = true },
+        onTheaterChange = { theater = it },
+        onToggleChrome = toggleChrome,
+        onChromeInteraction = noteChromeInteraction,
+        onPlayingChange = { playing = it },
+        onDismiss = onDismiss
+    )
 }
+
 /**
  * The dialog window itself: the stage, the header and the portrait facts.
  *
@@ -274,31 +275,31 @@ internal fun ThemeSongPlayerDialog(
  */
 @Composable
 private fun ThemeSongPlayerWindow(
- state: ThemeSongPlayerWindowState,
- onUseAudio: (Boolean) -> Unit,
- onVideoFailed: () -> Unit,
- onAudioFailed: () -> Unit,
- onTheaterChange: (Boolean) -> Unit,
- onToggleChrome: () -> Unit,
- onChromeInteraction: () -> Unit,
- onPlayingChange: (Boolean) -> Unit,
- onDismiss: () -> Unit
+    state: ThemeSongPlayerWindowState,
+    onUseAudio: (Boolean) -> Unit,
+    onVideoFailed: () -> Unit,
+    onAudioFailed: () -> Unit,
+    onTheaterChange: (Boolean) -> Unit,
+    onToggleChrome: () -> Unit,
+    onChromeInteraction: () -> Unit,
+    onPlayingChange: (Boolean) -> Unit,
+    onDismiss: () -> Unit
 ) {
- val selection = state.selection
- val context = state.context
- val video = state.video
- val audio = state.audio
- val useAudio = state.useAudio
- val checkingVideo = state.checkingVideo
- val videoFailed = state.videoFailed
- val audioFailed = state.audioFailed
- val external = state.external
- val theater = state.theater
- val chromeVisible = state.chromeVisible
- val paused = state.paused
- val downloadPlan = state.downloadPlan
- val startDownload: () -> Unit = { startThemeSongDownload(context, downloadPlan) }
- Dialog(
+    val selection = state.selection
+    val context = state.context
+    val video = state.video
+    val audio = state.audio
+    val useAudio = state.useAudio
+    val checkingVideo = state.checkingVideo
+    val videoFailed = state.videoFailed
+    val audioFailed = state.audioFailed
+    val external = state.external
+    val theater = state.theater
+    val chromeVisible = state.chromeVisible
+    val paused = state.paused
+    val downloadPlan = state.downloadPlan
+    val startDownload: () -> Unit = { startThemeSongDownload(context, downloadPlan) }
+    Dialog(
         onDismissRequest = {
             if (theater) {
                 onTheaterChange(false)
@@ -396,38 +397,35 @@ private fun ThemeSongPlayerWindow(
                         )
                     },
                     onVideoFailed = {
- onVideoFailed()
- // A refused video is not a dead end: the theme usually has an audio
- // track, and the reader tapped once to hear it. Switching here is the
- // same promise the probe makes when it can answer early, for the streams
- // it could not read - no black frame, no second tap.
- if (audio != null) onUseAudio(true) else onAudioFailed()
+                        onVideoFailed()
+                        // A refused video is not a dead end: the theme usually has an audio
+                        // track, and the reader tapped once to hear it. Switching here is the
+                        // same promise the probe makes when it can answer early, for the streams
+                        // it could not read - no black frame, no second tap.
+                        if (audio != null) onUseAudio(true) else onAudioFailed()
                     },
- onAudioFailed = onAudioFailed,
- onPlayAudio = audio?.let { { onUseAudio(true) } },
+                    onAudioFailed = onAudioFailed,
+                    onPlayAudio = audio?.let { { onUseAudio(true) } },
                     onOpenExternal = { url -> openExternalUrlOrCopy(context, url) }
                 )
- if (!theater) {
- ThemeSongPlayerDetails(
- selection = selection,
- video = video,
- audio = audio,
- useAudio = useAudio,
- checkingVideo = checkingVideo,
- videoFailed = videoFailed,
- audioFailed = audioFailed,
- external = external,
- onUseAudio = onUseAudio,
- onOpenExternal = { url -> openExternalUrlOrCopy(context, url) }
- )
- }
+                if (!theater) {
+                    ThemeSongPlayerDetails(
+                        selection = selection,
+                        video = video,
+                        audio = audio,
+                        useAudio = useAudio,
+                        checkingVideo = checkingVideo,
+                        videoFailed = videoFailed,
+                        audioFailed = audioFailed,
+                        external = external,
+                        onUseAudio = onUseAudio,
+                        onOpenExternal = { url -> openExternalUrlOrCopy(context, url) }
+                    )
+                }
             }
         }
     }
 }
-
-
-
 
 /**
  * One screen of the player, gathered so the window takes a value instead of ten
@@ -435,19 +433,19 @@ private fun ThemeSongPlayerWindow(
  * the stage and the facts read.
  */
 private data class ThemeSongPlayerWindowState(
- val selection: ThemePlaybackSelection,
- val context: Context,
- val video: String?,
- val audio: String?,
- val useAudio: Boolean,
- val checkingVideo: Boolean,
- val videoFailed: Boolean,
- val audioFailed: Boolean,
- val external: String?,
- val theater: Boolean,
- val chromeVisible: Boolean,
- val paused: Boolean,
- val downloadPlan: ThemeSongDownloadPlan?
+    val selection: ThemePlaybackSelection,
+    val context: Context,
+    val video: String?,
+    val audio: String?,
+    val useAudio: Boolean,
+    val checkingVideo: Boolean,
+    val videoFailed: Boolean,
+    val audioFailed: Boolean,
+    val external: String?,
+    val theater: Boolean,
+    val chromeVisible: Boolean,
+    val paused: Boolean,
+    val downloadPlan: ThemeSongDownloadPlan?
 )
 
 /**
@@ -457,71 +455,63 @@ private data class ThemeSongPlayerWindowState(
  */
 @Composable
 private fun ThemeSongPlayerDetails(
- selection: ThemePlaybackSelection,
- video: String?,
- audio: String?,
- useAudio: Boolean,
- checkingVideo: Boolean,
- videoFailed: Boolean,
- audioFailed: Boolean,
- external: String?,
- onUseAudio: (Boolean) -> Unit,
- onOpenExternal: (String) -> Unit
+    selection: ThemePlaybackSelection,
+    video: String?,
+    audio: String?,
+    useAudio: Boolean,
+    checkingVideo: Boolean,
+    videoFailed: Boolean,
+    audioFailed: Boolean,
+    external: String?,
+    onUseAudio: (Boolean) -> Unit,
+    onOpenExternal: (String) -> Unit
 ) {
-                    ThemeSongPlaybackModeRow(
-                        video = video,
-                        audio = audio,
-                        useAudio = useAudio,
-                        checkingVideo = checkingVideo,
-                        videoFailed = videoFailed,
-                        audioFailed = audioFailed,
-                        onUseAudio = onUseAudio
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        ThemeFact("Song", selection.title ?: "Not listed")
-                        selection.artistLine?.let { ThemeFact("Artist", it) }
-                        selection.episodesLabel?.let { ThemeFact("Episodes", it) }
-                        if (selection.spoiler) {
-                            Text(
-                                text = "Marked as a spoiler on AnimeThemes",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.58f)
-                            )
-                        }
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "Themes from AnimeThemes.moe",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.52f),
-                            modifier = Modifier.weight(1f)
-                        )
-                        external?.let { url ->
-                            TextButton(
-                                onClick = { onOpenExternal(url) },
-                                modifier = Modifier.testTag("theme_player_external")
-                            ) {
-                                Text(
-                                    text = "Open in browser",
-                                    color = Color.White.copy(alpha = 0.82f)
-                                )
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
+    ThemeSongPlaybackModeRow(
+        video = video,
+        audio = audio,
+        useAudio = useAudio,
+        checkingVideo = checkingVideo,
+        videoFailed = videoFailed,
+        audioFailed = audioFailed,
+        onUseAudio = onUseAudio
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        ThemeFact("Song", selection.title ?: "Not listed")
+        selection.artistLine?.let { ThemeFact("Artist", it) }
+        selection.episodesLabel?.let { ThemeFact("Episodes", it) }
+        if (selection.spoiler) {
+            Text(
+                text = "Marked as a spoiler on AnimeThemes",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.58f)
+            )
+        }
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = "Themes from AnimeThemes.moe",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.52f),
+            modifier = Modifier.weight(1f)
+        )
+        external?.let { url ->
+            TextButton(
+                onClick = { onOpenExternal(url) },
+                modifier = Modifier.testTag("theme_player_external")
+            ) {
+                Text(
+                    text = "Open in browser",
+                    color = Color.White.copy(alpha = 0.82f)
+                )
+            }
+        }
+    }
+    Spacer(modifier = Modifier.height(4.dp))
 }
-/**
- * The player's title and its three controls, shared by both layouts.
- *
- * Extracted from the dialog body because the theatre and the portrait sheet draw
- * the same row at different widths, and a second copy is where the download and
- * fullscreen buttons would slowly stop agreeing about what they do. The close
- * button is last and always present: the hint does not cover a dialog, and the
- * back gesture has to commit to an exit even mid-landscape.
- */
+
 /**
  * The header's close action: mirrors Back, leaving theater first and only
  * closing the player outside it. The glyph alone used to close the whole
@@ -539,6 +529,15 @@ internal fun playerHeaderClose(
     onDismiss
 }
 
+/**
+ * The player's title and its three controls, shared by both layouts.
+ *
+ * Extracted from the dialog body because the theatre and the portrait sheet draw
+ * the same row at different widths, and a second copy is where the download and
+ * fullscreen buttons would slowly stop agreeing about what they do. The close
+ * button is last and always present: the hint does not cover a dialog, and the
+ * back gesture has to commit to an exit even mid-landscape.
+ */
 @Composable
 private fun ThemeSongPlayerHeader(
     themeLabel: String,

@@ -12,7 +12,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,10 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,21 +53,25 @@ import com.anisequel.ui.components.openExternalUrl
 import com.anisequel.ui.components.openExternalUrlOrCopy
 
 /**
- * The official trailer, played inside the app with Dantotsu's YouTube embed.
+ * The official trailer, and the one tap that leaves the app for it.
  *
- * ## Why the player is in the app
+ * ## Why there is no player here
  *
- * A trailer belongs to the title page, and handing it to YouTube lost the page
- * the reader came from. The card opens [NovaTrailerPlayer], which hosts
- * Dantotsu's youtube-nocookie iframe in a WebView with the fixes recorded in
- * NOTES.md (visible from the first frame, no compositing layer around the video
- * plane, an app-owned HTTPS origin). The external route stays as the escape
- * hatch inside the player, so a refused video never leaves the reader stuck.
+ * This card used to open an in-app viewer: a `WebView` around YouTube's IFrame API,
+ * with its own controller, reducer, transport and failure cards. It was removed
+ * because the one thing it could not guarantee was the picture. A cross-origin video
+ * plane inside a Compose-composited native view can report `onReady`, run its audio
+ * and never attach - the black frame the viewer's whole state machine was written
+ * around. The fixes that removed the iframe's transform and waited for the first
+ * PLAYING state made the page more correct without making the picture provable: it
+ * still depended on Chromium's layer tree. YouTube's own app has the decoder, the
+ * controls, the background rules and the reader's account; handing the video to it
+ * is both less code and a better player.
  *
  * ## The tap never does nothing
  *
- * An AniList trailer that resolves to a real YouTube id opens the in-app
- * player. A trailer from another service opens a Google search for the title
+ * A YouTube id that AniList actually issued opens the video: the YouTube app first,
+ * then any browser. A trailer with no YouTube id opens a Google search for the title
  * instead, which is where a reader goes when there is no video to play. See
  * [openTrailerExternally].
  */
@@ -82,7 +82,15 @@ internal fun NovaTrailerCard(
 ) {
     val trailer = media.trailer ?: return
     val videoId = TrailerResolver.videoId(trailer.id, trailer.site)
-    val thumbnail = trailerThumbnail(media, videoId)
+    // YouTube's poster is the one image the trailer object describes. The banner and
+    // then the cover keep the card drawable when a source sends a trailer with no
+    // playable id but a picture, so the Google fallback still has a button to tap.
+    val thumbnail = videoId
+        ?.let(TrailerResolver::thumbnailUrl)
+        ?.takeIf { it.isNotBlank() }
+        ?: trailer.thumbnail?.takeIf { it.isNotBlank() }
+        ?: media.bannerImage?.takeIf { it.isNotBlank() }
+        ?: media.posterUrl?.takeIf { it.isNotBlank() }
     val shape = MaterialTheme.shapes.large
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -102,9 +110,6 @@ internal fun NovaTrailerCard(
         label = "nova_trailer_scrim"
     )
     val context = LocalContext.current
-    // Saved so rotating the phone while the player is open keeps it open; the
-    // WebView itself reloads from the start after the Activity is recreated.
-    var playing by rememberSaveable(videoId) { mutableStateOf(false) }
     Surface(
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f),
@@ -119,182 +124,98 @@ internal fun NovaTrailerCard(
             .clickable(
                 interactionSource = interactionSource,
                 role = Role.Button,
-                onClickLabel = trailerClickLabel(videoId)
+                onClickLabel = if (videoId != null) {
+                    "Open the official trailer on YouTube"
+                } else {
+                    "Search for the official trailer on Google"
+                }
             ) {
-                onTrailerTap(
-                    videoId = videoId,
+                openTrailerExternally(
                     context = context,
-                    displayName = media.displayName,
-                    onPlay = { playing = true }
+                    url = videoId?.let(TrailerResolver::watchUrl),
+                    query = "${media.displayName} official trailer"
                 )
             }
             .testTag("nova_info_trailer_card")
     ) {
-        TrailerCardVisual(
-            displayName = media.displayName,
-            videoId = videoId,
-            thumbnail = thumbnail,
-            playScale = playScale,
-            playContainer = playContainer,
-            scrimBottom = scrimBottom
-        )
-    }
-
-    if (playing && videoId != null) {
-        NovaTrailerPlayer(
-            videoId = videoId,
-            title = media.displayName,
-            fallbackUrl = TrailerResolver.watchUrl(videoId),
-            onDismiss = { playing = false }
-        )
-    }
-}
-
-// YouTube's poster is the one image the trailer object describes. The banner and
-// then the cover keep the card drawable when a source sends a trailer with no
-// playable id but a picture, so the Google fallback still has a button to tap.
-private fun trailerThumbnail(media: MediaNode, videoId: String?): String? =
-    videoId
-        ?.let(TrailerResolver::thumbnailUrl)
-        ?.takeIf { it.isNotBlank() }
-        ?: media.trailer?.thumbnail?.takeIf { it.isNotBlank() }
-        ?: media.bannerImage?.takeIf { it.isNotBlank() }
-        ?: media.posterUrl?.takeIf { it.isNotBlank() }
-
-private fun trailerClickLabel(videoId: String?): String = if (videoId != null) {
-    "Play the official trailer"
-} else {
-    "Search for the official trailer on Google"
-}
-
-private fun onTrailerTap(
-    videoId: String?,
-    context: Context,
-    displayName: String,
-    onPlay: () -> Unit
-) {
-    if (videoId != null) {
-        onPlay()
-    } else {
-        openTrailerExternally(
-            context = context,
-            url = null,
-            query = "$displayName official trailer"
-        )
-    }
-}
-
-@Composable
-private fun TrailerCardVisual(
-    displayName: String,
-    videoId: String?,
-    thumbnail: String?,
-    playScale: State<Float>,
-    playContainer: Color,
-    scrimBottom: Color
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(16f / 9f)
-    ) {
-        TrailerThumbnail(thumbnail)
-        TrailerScrim(scrimBottom)
-        TrailerPlayBadge(videoId, playScale, playContainer)
-        TrailerCaption(displayName, videoId)
-    }
-}
-
-@Composable
-private fun TrailerThumbnail(thumbnail: String?) {
-    if (thumbnail == null) return
-    AsyncImage(
-        model = thumbnail,
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = Modifier
-            .fillMaxSize()
-            .unseamedCover()
-    )
-}
-
-@Composable
-private fun TrailerScrim(scrimBottom: Color) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.05f),
-                    0.55f to Color.Black.copy(alpha = 0.22f),
-                    1f to scrimBottom
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+        ) {
+            if (thumbnail != null) {
+                AsyncImage(
+                    model = thumbnail,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .unseamedCover()
                 )
-            )
-    )
-}
-
-@Composable
-private fun BoxScope.TrailerPlayBadge(
-    videoId: String?,
-    playScale: State<Float>,
-    playContainer: Color
-) {
-    Surface(
-        shape = CircleShape,
-        color = playContainer,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.42f)),
-        modifier = Modifier
-            .align(Alignment.Center)
-            .size(54.dp)
-            .graphicsLayer {
-                scaleX = playScale.value
-                scaleY = playScale.value
             }
-            .testTag("nova_info_trailer_action")
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                // A play glyph over a poster means "watch"; a search glyph
-                // means the trailer has no video here and the tap looks for
-                // one. The two are not the same promise.
-                imageVector = trailerActionIcon(videoId),
-                contentDescription = null,
-                tint = Color.White,
+            Box(
                 modifier = Modifier
-                    .padding(start = if (videoId != null) 3.dp else 0.dp)
-                    .size(26.dp)
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.05f),
+                            0.55f to Color.Black.copy(alpha = 0.22f),
+                            1f to scrimBottom
+                        )
+                    )
             )
+            Surface(
+                shape = CircleShape,
+                color = playContainer,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.42f)),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(54.dp)
+                    .graphicsLayer {
+                        scaleX = playScale.value
+                        scaleY = playScale.value
+                    }
+                    .testTag("nova_info_trailer_action")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        // A play glyph over a poster means "watch"; a search glyph
+                        // means the trailer has no video here and the tap looks for
+                        // one. The two are not the same promise.
+                        imageVector = if (videoId != null) {
+                            AppVectorIcons.Play
+                        } else {
+                            AppVectorIcons.Search
+                        },
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier
+                            .padding(start = if (videoId != null) 3.dp else 0.dp)
+                            .size(26.dp)
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = if (videoId != null) "Official trailer" else "Find the trailer",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                Text(
+                    text = media.displayName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.82f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
-    }
-}
-
-private fun trailerActionIcon(videoId: String?) = if (videoId != null) {
-    AppVectorIcons.Play
-} else {
-    AppVectorIcons.Search
-}
-
-@Composable
-private fun BoxScope.TrailerCaption(displayName: String, videoId: String?) {
-    Column(
-        modifier = Modifier
-            .align(Alignment.BottomStart)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Text(
-            text = if (videoId != null) "Official trailer" else "Find the trailer",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = Color.White
-        )
-        Text(
-            text = displayName,
-            style = MaterialTheme.typography.bodySmall,
-            color = Color.White.copy(alpha = 0.82f),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 
@@ -302,11 +223,7 @@ private fun BoxScope.TrailerCaption(displayName: String, videoId: String?) {
 private const val YOUTUBE_APP_PACKAGE = "com.google.android.youtube"
 
 /**
- * The in-app player's escape hatch, and the fallback when there is no video.
- *
- * Inside [NovaTrailerPlayer] this is the "Open on YouTube" action, so a refused
- * embed still has a way out. When [url] is null the tap becomes a Google search,
- * the answer for a trailer AniList did not issue as a YouTube video.
+ * Hands a trailer to YouTube, and to Google when there is no video to hand over.
  *
  * The YouTube app is tried first because it plays the video with its own controls,
  * its own background rules and the reader's account; a browser tab is the next best

@@ -115,6 +115,7 @@ import com.anisequel.ui.theme.LocalAppDarkTheme
 import com.anisequel.ui.theme.LocalImmersiveMode
 import com.anisequel.ui.theme.asHeroTitle
 import com.anisequel.ui.theme.immersiveDisplayInsets
+import java.util.Locale
 import kotlinx.coroutines.delay
 
 /**
@@ -648,7 +649,7 @@ private fun HeroFavourite(
 /** One container of the hero's glass, so both controls are the same material. */
 @Composable
 private fun HeroChrome(
-    shape: androidx.compose.ui.graphics.Shape,
+    shape: Shape,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
@@ -865,7 +866,7 @@ private fun HeroLockup(
                     if (statusLabel != null) {
                         HeroChip(
                             icon = AppVectorIcons.Info,
-                            label = statusLabel.uppercase(java.util.Locale.ROOT),
+                            label = statusLabel.uppercase(Locale.ROOT),
                             accent = true
                         )
                     }
@@ -879,7 +880,7 @@ private fun HeroLockup(
                             } else {
                                 AppVectorIcons.Tv
                             },
-                            label = media.formatLabel.uppercase(java.util.Locale.ROOT)
+                            label = media.formatLabel.uppercase(Locale.ROOT)
                         )
                     }
                     media.studioCredits.firstOrNull()?.let { studio ->

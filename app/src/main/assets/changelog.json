@@ -1,6 +1,19 @@
 {
   "versions": [
     {
+      "version": "3.6.5",
+      "entries": [
+        {
+          "title": "Trailers open in YouTube again",
+          "detail": "The in-app trailer player has been removed. Tapping the trailer card or the Extras row now hands a real YouTube trailer to the YouTube app, then to a browser if the app is missing, and searches Google when AniList's trailer is not a YouTube video. The card keeps its trailer icon and play badge, and the Extras row again says \"Opens on YouTube\"."
+        },
+        {
+          "title": "Info page sections open in order",
+          "detail": "The Info page's opening animation now steps evenly through the sections that are actually shown, so a hidden conditional section no longer leaves a gap in the reveal. The section helpers, imports and formatting in the Info package were cleaned up too."
+        }
+      ]
+    },
+    {
       "version": "3.6.4",
       "entries": [
         {

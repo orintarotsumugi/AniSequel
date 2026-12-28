@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -110,7 +111,7 @@ internal fun WatchOrderLoading(
 
 @Composable
 private fun WatchOrderLoadingRow(
-    phase: androidx.compose.runtime.State<Float>,
+    phase: State<Float>,
     index: Int
 ) {
     Surface(

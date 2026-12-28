@@ -190,7 +190,10 @@ what lets the pill wrap a short title and still use all the room a long one
 needs.
 
 **The staggered entrance is capped, one-shot, and skipped on `INSTANT`.** Seven
-sections at 55ms each is 385ms of stagger; the rest arrive together.
+sections at 42ms each is 294ms of stagger; the rest arrive together. The delay is
+keyed to a section's ordinal among the sections actually added by
+`InfoSectionScope`, not a hardcoded per-call-site index, so a skipped conditional
+section leaves no gap in the sequence and two cards cannot share a place.
 `sectionReveal` returns no modifier at all when the motion style is `INSTANT`,
 because the delay *is* motion. Its "already played" flag is `rememberSaveable`,
 not `remember`: the `LazyColumn` keeps an item's saved state under its key after
@@ -338,26 +341,34 @@ The wavy progress card and the trailer card (drawn from YouTube's deterministic
 thumbnail) are the other new surfaces; the synopsis, Categories, cast, relations
 and the rest are the same cards, in the reference order.
 
-**The trailer plays in the app again (3.6.4).** The card and the Extras row
-open `NovaTrailerPlayer`, a Compose dialog hosting Dantotsu's YouTube-nocookie
-iframe document with YouTube's own controls. The 2.8.9 removal is kept as history
-below: the new player uses the reference app's simpler direct-iframe markup
-rather than the old IFrame-API state machine, and keeps the three fixes that
-history established - visible from the first frame, no clip/fade/transform or
-forced layer around the video plane, and an app-owned HTTPS `baseUrl` so YouTube
-sees a non-YouTube referrer and origin (the reference's `youtube-nocookie.com`
-base is the 152/153 refusal recorded here). The WebView loads only after layout
-has a size, refuses mixed content and file/content access, pauses the iframe in
-`onPause` via the IFrame API `postMessage` command when the app backgrounds, and
-offers Retry and Open on YouTube on failure.
+**The trailer leaves the app, by design.** The card and the Extras row open the
+video in YouTube; there is no in-app player, and the viewer that used to be here was
+removed on purpose rather than left half-fixed. It was a `WebView` around YouTube's
+IFrame API - the one view in the app with JavaScript on - and the failure it could
+not be talked out of is the compositing one: a cross-origin video plane can report
+`onReady`, run its audio and never attach, so the reader gets a black rectangle with
+live controls. Every attempt to make that reliable - size the iframe without a
+transform, gate readiness on the first PLAYING state, fail to a retry - still left a
+player whose picture depended on Chromium's layer tree. YouTube's app has the
+decoder, the controls, the background rules and the reader's account; the hand-off
+is less code and the better player.
 
-`openTrailerExternally` remains as the player's escape hatch and as the path
-when AniList's trailer is not a YouTube video: the YouTube app first (set as the
-intent package; the attempt is the check), then any browser, then a Google
-search. That search is why there is no state where the trailer control is a dead
-tap. `TrailerResolver` still validates every id before it reaches a URL or the
-iframe document. The adapted files and their changes are recorded in
-`THIRD_PARTY_NOTICES.md`.
+`openTrailerExternally` is the whole path now: the YouTube app first (set as the
+intent package; the attempt is the check, because package visibility makes a
+`resolveActivity` answer unreliable), then any browser, and then a Google search.
+The search is not a consolation prize - it is what the card does when AniList's
+trailer is not a YouTube video at all (a bare id from another service is not
+evidence of one), so there is no state where the trailer control is a dead tap.
+The Extras row says which of the two the tap will do ("Opens on YouTube" or
+"Searches on Google"), the card swaps its play glyph for a search glyph and its
+label from "Official trailer" to "Find the trailer", and neither opens a window of
+this app's own.
+
+What the old player needed and no longer ships is gone with it: the wrapper
+document and its origin rules, the bridge, the controller, the reducer, the
+transport, and the poster-image handling. `TrailerResolver` stays, because a
+trailer id still has to be validated before it becomes a URL - the card and the row
+must agree with each other, and the id is interpolated into a URL, not into markup.
 
 **The poster is one picture in two windows.** A card records its rectangle on
 the *press* (`boundsInWindow`, `PointerEventPass.Initial`, consuming nothing), and
@@ -6849,32 +6860,6 @@ from classic.
 block at the head of `assets/changelog.json` and `update.json` regenerated from
 it.
 
-## 3.6.4: the trailer plays in the app again
-
-AniSequel's trailer card and Extras row open a new in-app player,
-`NovaTrailerPlayer`, built from Dantotsu's `TrailerHtml.kt` player document and
-`TrailerBannerHelper.kt` WebView setup. The iframe is
-`youtube-nocookie.com/embed/<id>` with `controls=1`, `autoplay=1`, `rel=0`,
-`modestbranding=1`, `fs=0`, `playsinline=1` and `enablejsapi=1`; the document is
-loaded under `https://com.aistudio.anisequel.app/` (the app-owned origin already
-used by the earlier trailer work) so the Referer exists and YouTube does not read
-the page as YouTube embedding itself. The origin is also passed in the iframe
-URL as YouTube's IFrame API documentation requires when `enablejsapi=1` is used.
-
-The previous 2.8.9 removal is not reversed blindly: the new player keeps the
-black-frame lessons from 2.7.3/2.8.4 - visible and opaque from creation,
-platform-default layer with no `clip`/`graphicsLayer` around the `AndroidView`,
-no alpha fade, opaque dialog window, load only after layout has a non-zero size,
-`MIXED_CONTENT_NEVER_ALLOW`, file/content access off, renderer death reported as
-a failure. It pauses the iframe through the IFrame API `postMessage` command
-when the activity pauses, shows Retry and Open on YouTube on a main-frame load
-failure, and keeps the Google-search fallback for non-YouTube trailers.
-
-Version 3.6.4, code 1434, one past 3.6.3/1433 in all three places, with the
-changelog block at the head of `assets/changelog.json` and `update.json`
-regenerated from it. `TrailerHandoffTest` pins the wiring, the reference
-document, the app-origin base URL and the non-compositing view rules.
-
 ## 3.6.4: the Wrap-Up export studio gains templates and optional sections
 
 The Wrap-Up image exporter now offers six templates. `NEON_GRID` draws a
@@ -6908,3 +6893,21 @@ the renderer keeps the upgraded hierarchy of tracked section eyebrows, accented
 hero treatment, coloured stat/spotlight tabs, first-place rank badges, carded
 breakdown columns and a footer accent dot. The version stays 3.6.4 / 1434, and
 the new entries are part of the existing 3.6.4 changelog block.
+
+## 3.6.5: the trailer opens in YouTube again
+
+The in-app trailer player added in 3.6.4 is removed. `NovaTrailerPlayer`,
+`NovaTrailerHtml` and their adapted-file notices are deleted, and the trailer
+card and Extras row call `openTrailerExternally` directly again: a real YouTube
+id goes to the YouTube app first, then a browser, and a trailer without a
+YouTube id becomes a Google search. The card keeps its trailer icon and play
+badge, and the Extras row again says "Opens on YouTube" when the tap leaves the
+app. `TrailerHandoffTest` returns to pinning the hand-off. Version 3.6.5, code
+1435, one past 3.6.4/1434 in all three places, with the 3.6.5 changelog block
+at the head of `assets/changelog.json` and `update.json` regenerated from it.
+
+The Info page's opening stagger moved from a hardcoded per-section index to the
+running ordinal held by `InfoSectionScope`, so the sections that are actually
+shown step evenly with no gaps where a conditional card or row was skipped. The
+per-section call sites in `NovaInfoPage` no longer pass an index, and the Info
+package's imports and formatting were cleaned up alongside it.

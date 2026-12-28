@@ -2,6 +2,7 @@ package com.anisequel.ui.components.detail.info
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.MediaRelationEdge
 import com.anisequel.data.model.MediaSearchType
 import com.anisequel.data.model.isManga
 import com.anisequel.data.repository.AniListRepository
@@ -360,7 +361,7 @@ private class WatchOrderFetcher(
     private fun MediaNode.franchiseKeyOf(): Pair<String, Int> =
         (if (isManga) "MANGA" else "ANIME") to id
 
-    private fun com.anisequel.data.model.MediaRelationEdge.isSpineOf(
+    private fun MediaRelationEdge.isSpineOf(
         subject: MediaNode
     ): Boolean {
         if (node.franchiseKeyOf() == subject.franchiseKeyOf()) return false

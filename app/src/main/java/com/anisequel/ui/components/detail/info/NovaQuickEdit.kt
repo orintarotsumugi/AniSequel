@@ -35,6 +35,7 @@ import com.anisequel.data.model.quickProgressLabel
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.detail.StatusMenuItems
 import com.anisequel.ui.components.detail.StepButton
+import com.anisequel.ui.components.detail.UNSAVED_EDITOR_MESSAGE
 import com.anisequel.ui.components.detail.statusIcon
 import com.anisequel.ui.components.detail.statusLabel
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
@@ -305,7 +306,7 @@ private fun QuickEditFeedback(
     }
     if (unsavedEditorChanges && !isEntryLoading) {
         Text(
-            text = com.anisequel.ui.components.detail.UNSAVED_EDITOR_MESSAGE,
+            text = UNSAVED_EDITOR_MESSAGE,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.testTag("nova_quick_unsaved_editor")
