@@ -179,7 +179,9 @@ internal fun WrapUpBestMonthCard(
         icon = AppVectorIcons.Calendar,
         modifier = modifier,
         accentSlot = 5,
-        trailing = "${best.count} ${if (best.count == 1) "title" else "titles"}"
+        trailing = "${best.count} ${if (best.count == 1) "title" else "titles"}",
+        description = "The calendar month in which you completed the most anime, " +
+            "drawn from the completion dates on your list."
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -232,7 +234,9 @@ internal fun WrapUpFormatsCard(
         icon = AppVectorIcons.StatStatus,
         modifier = modifier,
         accentSlot = accentSlot,
-        trailing = "Lifetime"
+        trailing = "Lifetime",
+        description = "How your list splits across TV, movie, OVA, ONA, special and other " +
+            "formats. The bar length shows each format's share of the entries with one."
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             formats.take(5).forEachIndexed { index, row ->
@@ -261,7 +265,9 @@ internal fun WrapUpMilestonesCard(
         icon = AppVectorIcons.Trophy,
         modifier = modifier,
         accentSlot = 1,
-        trailing = "$unlockedCount unlocked"
+        trailing = "$unlockedCount unlocked",
+        description = "Real milestones calculated from your episodes, chapters, watch time " +
+            "and streak. Unlocked wins are marked; the next goal shows its progress bar."
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -429,7 +435,9 @@ internal fun WrapUpMediaBalanceCard(
         icon = AppVectorIcons.StatGenre,
         modifier = modifier,
         accentSlot = 2,
-        trailing = entriesLabel
+        trailing = entriesLabel,
+        description = "How your anime and manga libraries compare. The split bar shows entry " +
+            "counts while the tiles below total episodes watched and chapters read."
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Only draw the split when there are list entries to split. Stats
@@ -461,9 +469,9 @@ internal fun WrapUpMediaBalanceCard(
                     mangaColor = mangaAccent,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(14.dp)
+                        .height(18.dp)
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -525,11 +533,13 @@ internal fun WrapUpStudioSpotlightCard(
     if (studio == null && voice == null && startYear == null) return
     val accent = chartSlotColor(4)
     WrapUpCard(
-        title = "Studio & cast",
+        title = "Top studio, cast & era",
         icon = AppVectorIcons.ProfileStats,
         modifier = modifier,
         accentSlot = 4,
-        trailing = "Favourites"
+        trailing = "Leaders",
+        description = "The single highest-ranked studio, voice actor and release era from " +
+            "your AniList statistics - the leaders behind the full rankings further down."
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
