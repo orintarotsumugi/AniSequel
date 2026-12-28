@@ -19,7 +19,12 @@ import java.io.File
  *    separate `remember(media.namespaceKey)` calls rather than one per-namespace
  *    state object whose dismissal clears all three together;
  *  - `DetailRefreshEffect` keyed on the raw media type, so a summary's null type
- *    filling in as ANIME restarted the fetch for the same namespace.
+ *    filling in as ANIME restarted the fetch for the same namespace;
+ *  - the Extras copy row, the meta rows sheet and its title copy rows kept their
+ *    state unkeyed inside constant-keyed list items, so a relation hop carried
+ *    the previous title's confirmation or open sheet across;
+ *  - the hero's compact overflow menu kept its open flag unkeyed, so the menu
+ *    stayed open over the next title's actions.
  */
 class NovaInfoStateKeyingTest {
 
@@ -37,6 +42,15 @@ class NovaInfoStateKeyingTest {
     )
     private val sheet = source(
         "app/src/main/java/com/anisequel/ui/components/detail/SequelDetailSheet.kt"
+    )
+    private val extras = source(
+        "app/src/main/java/com/anisequel/ui/components/detail/info/InfoExtrasCard.kt"
+    )
+    private val metaRows = source(
+        "app/src/main/java/com/anisequel/ui/components/detail/info/InfoMetaRowsSection.kt"
+    )
+    private val hero = source(
+        "app/src/main/java/com/anisequel/ui/components/detail/info/NovaInfoHero.kt"
     )
 
     @Test
@@ -87,6 +101,52 @@ class NovaInfoStateKeyingTest {
             effects.contains("LaunchedEffect(mediaId, mediaType, resumed)")
         )
         assertTrue(sheet.contains("mediaKey = shownSubject.media.namespaceKey"))
+    }
+
+    @Test
+    fun `the extras copy row resets its confirmation when the link changes`() {
+        assertTrue(
+            "the copy confirmation must follow the title and link, not the " +
+                "constant Extras item slot",
+            extras.contains("var copied by remember(title, url)") &&
+                extras.contains("var copyTick by remember(title, url)")
+        )
+        assertFalse(
+            "an unkeyed copy flag would show Link copied on the next relation hop",
+            extras.contains("var copied by remember {") ||
+                extras.contains("var copyTick by remember {")
+        )
+    }
+
+    @Test
+    fun `the meta rows sheet and title copy rows follow the title and row identity`() {
+        assertTrue(
+            "the open sheet must reset when the namespace changes",
+            metaRows.contains("var open by remember(media.namespaceKey)")
+        )
+        assertTrue(
+            "a refreshed title can drop or reorder names, so each title row needs " +
+                "its own key rather than its list position",
+            metaRows.contains("key(label, value) {")
+        )
+        assertTrue(
+            "each title row's copy state lives inside that keyed group",
+            metaRows.substringAfter("rows.forEach { (label, value) ->")
+                .substringBefore("\n    }")
+                .contains("TitleRow(label = label, value = value, border = border)")
+        )
+    }
+
+    @Test
+    fun `the hero overflow menu resets when the title changes`() {
+        assertTrue(
+            "the hero must pass the media namespace into its top controls",
+            hero.contains("menuKey = media.namespaceKey")
+        )
+        assertTrue(
+            "the compact overflow menu must key its open flag on the title",
+            hero.contains("var menuOpen by remember(menuKey) { mutableStateOf(false) }")
+        )
     }
 
     private fun findProjectRoot(): File {
