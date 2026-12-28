@@ -81,6 +81,15 @@ internal enum class SettingsPage(
     // preview of the card, not a palette.
     // Its parts each have a sub-page of their own - see [InterfaceTab].
     UI("Interface", "Home, library, navigation, card layouts and gestures", AppVectorIcons.ViewGrid, ownsHeader = true),
+    // A studio page like Seasonal: cover-flight curve, smoothness and page
+    // transition controls are only judgeable next to a live sample, and the old
+    // single Motion row on Interface could change the style but not the flight.
+    // Flat (ownsHeader = false) so the shared header and v2 section index wrap it.
+    MOTION(
+        "Motion studio",
+        "Cover flights, page transitions and spring physics",
+        AppVectorIcons.SectionMotion
+    ),
     // Its own page rather than rows on Appearance: font, size and title motion
     // change how reading feels on every screen, and each one needs a sample to be
     // judged by - which is a page, not a switch.

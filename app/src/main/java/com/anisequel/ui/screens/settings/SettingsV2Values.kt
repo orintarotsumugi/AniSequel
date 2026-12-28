@@ -47,7 +47,6 @@ internal fun rememberSettingsV2RowValues(
 
     return remember(theme, iface, cardStyle, quickAdd, jokes) {
         buildMap {
-            put("interface_row_motion", theme.motionStyle.displayName)
             put("interface_row_pull_to_refresh", theme.refreshAnimationStyle.displayName)
             put("theme_row_background", if (theme.trueBlack) "OLED on" else "OLED off")
             put(

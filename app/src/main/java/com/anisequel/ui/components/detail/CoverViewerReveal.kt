@@ -11,13 +11,16 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.anisequel.ui.components.cards.unseamedCover
@@ -28,6 +31,8 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
  * The artwork's journey between the poster and the pager frame.
@@ -89,7 +94,9 @@ internal fun CoverRevealOverlay(
      * grid on the same kind of path as it flies in from a card. Defaults to the
      * straight line for callers with nothing to vary.
      */
-    curve: CoverFlightCurve = CoverFlightCurve.Straight
+    curve: CoverFlightCurve = CoverFlightCurve.Straight,
+    /** Shadow/trail/edge/fold choices; previews pass their draft explicitly. */
+    visuals: CoverFlightVisuals = CoverFlightVisuals.current
 ) {
     if (target.width <= 0f || target.height <= 0f) return
     Box(
@@ -108,7 +115,8 @@ internal fun CoverRevealOverlay(
                 color = coverBg,
                 startShape = originShape,
                 startCornerPx = originCornerPx,
-                targetShape = RectangleShape
+                targetShape = RectangleShape,
+                trailStrength = visuals.trailStrength
             )
             .graphicsLayer {
                 // Always clip to the travelling shape: an unknown origin gets
@@ -125,10 +133,18 @@ internal fun CoverRevealOverlay(
                 rotationZ = curve.rotationAt(p)
                 // Longer lens than the layer default; see SheetCoverFlight.
                 cameraDistance = 16f * density
+                shadowElevation = 12.dp.toPx() * sin(PI * p).toFloat() * visuals.shadowStrength
+                val blur = coverFlightEdgeBlurPx(visuals.edgeBlur, p, density)
+                renderEffect = if (blur > 0f) {
+                    BlurEffect(blur, blur, TileMode.Clamp)
+                } else {
+                    null
+                }
                 shape = flightShape(originShape, originCornerPx, RectangleShape, p)
                 clip = true
             }
             .background(coverBg)
+            .coverFlightVisuals(progress = progress, visuals = visuals, bloomColor = coverBg)
             .testTag("cover_reveal_artwork")
     ) {
         val imageUrl = url.takeIf { it.isNotBlank() }

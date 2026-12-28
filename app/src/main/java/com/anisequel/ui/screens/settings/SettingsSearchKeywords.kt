@@ -18,6 +18,11 @@ internal val settingsPageKeywords = mapOf(
         "background wallpaper dynamic material you backdrop banner cover retain anime tint",
     SettingsPage.UI to "interface layout cards motion gestures navigation bar " +
         "poster design shelf bar lift info page",
+    SettingsPage.MOTION to "motion studio animation cover flight page transition " +
+        "paper closing folded sheet fold crease preset curve arc s-bend straight " +
+        "floaty springy custom bow drift lift zoom tilt swing pitch yaw variation " +
+        "smoothness shadow trail wake blur edge corner bloom glow depth speed " +
+        "spring stiffness bounce overshoot sample replay style",
     SettingsPage.TYPE_AND_DISPLAY to "font text size reading accessibility scale " +
         "title scroll dpi density display size automatic manual ui zoom bigger " +
         "smaller device panel presets exact full screen fullscreen immersive " +
@@ -58,8 +63,6 @@ internal val interfaceSectionKeywords = mapOf(
     InterfaceSection.CARD_TEXT to "card name score title size bold rating caption",
     InterfaceSection.CARD_POSTER to "poster art source betterposters overlays " +
         "unique seasons rating genre trend",
-    InterfaceSection.MOTION to "animation motion style sample replay " +
-        "press spring feel",
     InterfaceSection.PULL_TO_REFRESH to "pull to refresh refresh animation " +
         "indicator spinner morph sunny cookie flower pixel cat dog ball " +
         "swipe down reload lists",

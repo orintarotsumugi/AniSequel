@@ -22,6 +22,7 @@ internal object SettingsV2Catalog {
             pages = listOf(
                 SettingsPage.APPEARANCE,
                 SettingsPage.UI,
+                SettingsPage.MOTION,
                 SettingsPage.TYPE_AND_DISPLAY
             )
         ),
@@ -54,6 +55,13 @@ internal object SettingsV2Catalog {
      * actually registered an anchor while the page is composed.
      */
     fun studioSections(page: SettingsPage): List<String> = when (page) {
+        SettingsPage.MOTION -> listOf(
+            "Live preview",
+            "Page transitions",
+            "Cover flight",
+            "Smoothness",
+            "Style and sample"
+        )
         SettingsPage.SEASONAL -> listOf(
             "Preview",
             "Season & shape",

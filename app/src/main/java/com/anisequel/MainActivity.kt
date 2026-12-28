@@ -437,6 +437,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     MotionStyle.INSTANT
                 },
+                motionStudio = themeSettings.motionStudio,
                 trueBlack = themeSettings.trueBlack,
                 customColorHex = themeSettings.customColorHex,
                 animeThemeActive = themeSettings.animeThemeActive,

@@ -252,7 +252,12 @@ class SettingsV2Test {
             "What's new",
             "App icon",
             "Your logo",
-            "How it works"
+            "How it works",
+            "Live preview",
+            "Page transitions",
+            "Cover flight",
+            "Smoothness",
+            "Style and sample"
         ).forEach { title ->
             assertTrue("the studio catalog lost \"$title\"", catalog.contains("\"$title\""))
         }

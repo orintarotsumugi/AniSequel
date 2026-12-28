@@ -52,6 +52,8 @@ internal data class SettingsSummaries(
     val appearance: String? = null,
     /** Card style, e.g. "Exotic". */
     val interfaceStyle: String? = null,
+    /** The selected cover-flight preset and page transition. */
+    val motion: String? = null,
     /** App-wide text scale, e.g. "110%". */
     val type: String? = null,
     /** Refresh interval, e.g. "30 min". */
@@ -104,6 +106,9 @@ internal fun rememberSettingsSummaries(
     return SettingsSummaries(
         appearance = theme?.themeMode?.displayName,
         interfaceStyle = cardStyle?.displayName,
+        motion = theme?.motionStudio?.let { studio ->
+            "${studio.coverPreset.displayName} · ${studio.uiTransition.displayName}"
+        },
         type = theme?.fontScale?.let { scale -> "${(scale * 100).roundToInt()}%" },
         library = interval?.displayName,
         jokes = jokes?.let { settings ->

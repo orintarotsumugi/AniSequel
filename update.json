@@ -1,7 +1,7 @@
 {
-  "version": "3.6.5",
-  "version_code": 1435,
-  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.6.5",
-  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.6.5/anisequel-universal.apk",
-  "notes": "- Trailers open in YouTube again: The in-app trailer player has been removed. Tapping the trailer card or the Extras row now hands a real YouTube trailer to the YouTube app, then to a browser if the app is missing, and searches Google when AniList's trailer is not a YouTube video. The card keeps its trailer icon and play badge, and the Extras row again says \"Opens on YouTube\".\n- Info page sections open in order: The Info page's opening animation now steps evenly through the sections that are actually shown, so a hidden conditional section no longer leaves a gap in the reveal. The section helpers, imports and formatting in the Info package were cleaned up too."
+  "version": "3.6.6",
+  "version_code": 1436,
+  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.6.6",
+  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.6.6/anisequel-universal.apk",
+  "notes": "- Cover flights start from the right place: The full-screen cover viewer now re-checks its dialog window position before every frame, so the artwork no longer starts off-target when the dialog is still being placed or its window moves in split-screen or freeform.\n- Calmer cover flight variation: The random bow, drift, lift, zoom, tilt, swing, pitch and yaw are scaled to the smaller of the two cover sizes and kept inside a tighter corridor, so each open still has its own route without carrying the cover away from its path.\n- Motion studio: Motion studio is a new Settings page directly below Interface. It puts the real cover flight under a live preview beside its curve sliders, smoothness controls for shadow, trail, edge blur, corner glow and fold depth, page transition styles with open and close speeds, and global spring stiffness and bounce. The existing motion style picker and sample moved there unchanged.\n- Paper closing cover preset and custom flight curves: The cover flight editor offers Arc, S-Bend, Straight, Floaty, Springy and Paper closing presets, a per-open variation amount and custom curve sliders. Choosing a preset copies its numbers into the editor, editing a slider marks the flight Custom, and the card-to-page flight and full-screen viewer now draw the chosen shadow, wake, edge blur and fold shading."
 }
