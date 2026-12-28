@@ -3,13 +3,10 @@ package com.anisequel.ui.components.detail.info
 import android.content.Context
 import android.content.pm.ActivityInfo
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,13 +21,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,26 +37,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil.compose.AsyncImage
 import com.anisequel.data.model.ThemePlaybackSelection
 import com.anisequel.ui.components.AppVectorIcons
-import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
-import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.findActivity
 import com.anisequel.ui.components.openExternalUrlOrCopy
 import com.anisequel.ui.components.rememberIsResumed
@@ -314,113 +298,121 @@ private fun ThemeSongPlayerWindow(
         )
     ) {
         Surface(
-            color = Color.Black,
+            color = if (theater) Color.Black else MaterialTheme.colorScheme.surface,
             modifier = Modifier.fillMaxSize()
         ) {
-            DialogImmersiveEffect(enabled = theater || LocalImmersiveMode.current)
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    // The theatre's picture goes to the glass; only its floating
-                    // chrome keeps clear of the bars and the cutout, and it pads
-                    // itself. Insetting the whole column here is what used to leave
-                    // a black border around a "full-screen" video.
-                    .then(
-                        if (theater) {
-                            Modifier
-                        } else {
-                            Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
-                        }
-                    )
-                    .padding(horizontal = if (theater) 0.dp else 16.dp),
-                verticalArrangement = if (theater) {
-                    Arrangement.spacedBy(0.dp)
-                } else {
-                    Arrangement.spacedBy(14.dp)
-                }
-            ) {
-                // The title row is the same three controls in both layouts; only
-                // where it sits changes. In the sheet it is a sibling above the
-                // stage, in the theatre the stage floats it over the picture - a
-                // header row of its own is height the picture cannot get back.
-                val header: @Composable (Modifier) -> Unit = { headerModifier ->
-                    ThemeSongPlayerHeader(
-                        // The badge's OP1/ED2 is jargon on the card it came from;
-                        // the player has the room to say which half of the show this
-                        // is.
-                        themeLabel = selection.kindLabel,
-                        themeTitle = selection.title,
-                        canDownload = downloadPlan != null,
-                        theater = theater,
-                        onDownload = startDownload,
-                        onToggleTheater = if (video != null) {
-                            { onTheaterChange(!theater) }
-                        } else {
-                            null
-                        },
-                        onClose = playerHeaderClose(theater, onTheaterChange, onDismiss),
-                        modifier = headerModifier
-                    )
-                }
+            Box(modifier = Modifier.fillMaxSize()) {
+                // The portrait sheet carries the theme's artwork as a quiet wash
+                // behind the whole surface; the theatre blackens to the video.
                 if (!theater) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    header(Modifier)
+                    ThemeSongPlayerBackdrop(artworkUrl = selection.artworkUrl)
                 }
-                ThemeSongPlayerStage(
-                    video = video,
-                    audio = audio,
-                    useAudio = useAudio,
-                    checkingVideo = checkingVideo,
-                    videoFailed = videoFailed,
-                    audioFailed = audioFailed,
-                    artworkUrl = selection.artworkUrl,
-                    title = selection.title,
-                    artist = selection.artistLine,
-                    kind = selection.kindLabel,
-                    external = external,
-                    fullscreen = theater,
-                    paused = paused,
-                    chromeVisible = chromeVisible,
-                    onToggleChrome = onToggleChrome,
-                    onChromeInteraction = onChromeInteraction,
-                    onPlayingChange = onPlayingChange,
-                    topChrome = {
-                        header(
-                            Modifier
-                                .windowInsetsPadding(
-                                    WindowInsets.safeDrawing.only(
-                                        WindowInsetsSides.Top +
-                                            WindowInsetsSides.Horizontal
-                                    )
-                                )
-                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                DialogImmersiveEffect(enabled = theater || LocalImmersiveMode.current)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        // The theatre's picture goes to the glass; only its floating
+                        // chrome keeps clear of the bars and the cutout, and it pads
+                        // itself. Insetting the whole column here is what used to leave
+                        // a black border around a "full-screen" video.
+                        .then(
+                            if (theater) {
+                                Modifier
+                            } else {
+                                Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+                            }
                         )
-                    },
-                    onVideoFailed = {
-                        onVideoFailed()
-                        // A refused video is not a dead end: the theme usually has an audio
-                        // track, and the reader tapped once to hear it. Switching here is the
-                        // same promise the probe makes when it can answer early, for the streams
-                        // it could not read - no black frame, no second tap.
-                        if (audio != null) onUseAudio(true) else onAudioFailed()
-                    },
-                    onAudioFailed = onAudioFailed,
-                    onPlayAudio = audio?.let { { onUseAudio(true) } },
-                    onOpenExternal = { url -> openExternalUrlOrCopy(context, url) }
-                )
-                if (!theater) {
-                    ThemeSongPlayerDetails(
-                        selection = selection,
+                        .padding(horizontal = if (theater) 0.dp else 16.dp),
+                    verticalArrangement = if (theater) {
+                        Arrangement.spacedBy(0.dp)
+                    } else {
+                        Arrangement.spacedBy(14.dp)
+                    }
+                ) {
+                    // The title row is the same three controls in both layouts; only
+                    // where it sits changes. In the sheet it is a sibling above the
+                    // stage, in the theatre the stage floats it over the picture - a
+                    // header row of its own is height the picture cannot get back.
+                    val header: @Composable (Modifier) -> Unit = { headerModifier ->
+                        ThemeSongPlayerHeader(
+                            // The badge's OP1/ED2 is jargon on the card it came from;
+                            // the player has the room to say which half of the show this
+                            // is.
+                            themeLabel = selection.kindLabel,
+                            themeTitle = selection.title,
+                            canDownload = downloadPlan != null,
+                            theater = theater,
+                            onDownload = startDownload,
+                            onToggleTheater = if (video != null) {
+                                { onTheaterChange(!theater) }
+                            } else {
+                                null
+                            },
+                            onClose = playerHeaderClose(theater, onTheaterChange, onDismiss),
+                            modifier = headerModifier
+                        )
+                    }
+                    if (!theater) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        header(Modifier)
+                    }
+                    ThemeSongPlayerStage(
                         video = video,
                         audio = audio,
                         useAudio = useAudio,
                         checkingVideo = checkingVideo,
                         videoFailed = videoFailed,
                         audioFailed = audioFailed,
+                        artworkUrl = selection.artworkUrl,
+                        title = selection.title,
+                        artist = selection.artistLine,
+                        kind = selection.kindLabel,
                         external = external,
-                        onUseAudio = onUseAudio,
+                        fullscreen = theater,
+                        paused = paused,
+                        chromeVisible = chromeVisible,
+                        onToggleChrome = onToggleChrome,
+                        onChromeInteraction = onChromeInteraction,
+                        onPlayingChange = onPlayingChange,
+                        topChrome = {
+                            header(
+                                Modifier
+                                    .windowInsetsPadding(
+                                        WindowInsets.safeDrawing.only(
+                                            WindowInsetsSides.Top +
+                                                WindowInsetsSides.Horizontal
+                                        )
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                            )
+                        },
+                        onVideoFailed = {
+                            onVideoFailed()
+                            // A refused video is not a dead end: the theme usually has an
+                            // audio track, and the reader tapped once to hear it. Switching
+                            // here is the same promise the probe makes when it can answer
+                            // early, for the streams it could not read - no black frame, no
+                            // second tap.
+                            if (audio != null) onUseAudio(true) else onAudioFailed()
+                        },
+                        onAudioFailed = onAudioFailed,
+                        onPlayAudio = audio?.let { { onUseAudio(true) } },
                         onOpenExternal = { url -> openExternalUrlOrCopy(context, url) }
                     )
+                    if (!theater) {
+                        ThemeSongPlayerDetails(
+                            selection = selection,
+                            video = video,
+                            audio = audio,
+                            useAudio = useAudio,
+                            checkingVideo = checkingVideo,
+                            videoFailed = videoFailed,
+                            audioFailed = audioFailed,
+                            external = external,
+                            onUseAudio = onUseAudio,
+                            onOpenExternal = { url -> openExternalUrlOrCopy(context, url) }
+                        )
+                    }
                 }
             }
         }
@@ -475,16 +467,28 @@ private fun ThemeSongPlayerDetails(
         audioFailed = audioFailed,
         onUseAudio = onUseAudio
     )
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        ThemeFact("Song", selection.title ?: "Not listed")
-        selection.artistLine?.let { ThemeFact("Artist", it) }
-        selection.episodesLabel?.let { ThemeFact("Episodes", it) }
-        if (selection.spoiler) {
-            Text(
-                text = "Marked as a spoiler on AnimeThemes",
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.58f)
-            )
+    val palette = rememberThemeSongPalette()
+    val scheme = palette.scheme
+    Surface(
+        shape = ExpressiveShapes.extraLarge,
+        color = palette.card,
+        border = BorderStroke(1.dp, palette.cardBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            ThemeFact("Song", selection.title ?: "Not listed")
+            selection.artistLine?.let { ThemeFact("Artist", it) }
+            selection.episodesLabel?.let { ThemeFact("Episodes", it) }
+            if (selection.spoiler) {
+                Text(
+                    text = "Marked as a spoiler on AnimeThemes",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = scheme.onSurfaceVariant
+                )
+            }
         }
     }
     Row(
@@ -494,7 +498,7 @@ private fun ThemeSongPlayerDetails(
         Text(
             text = "Themes from AnimeThemes.moe",
             style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.52f),
+            color = scheme.onSurfaceVariant,
             modifier = Modifier.weight(1f)
         )
         external?.let { url ->
@@ -504,7 +508,7 @@ private fun ThemeSongPlayerDetails(
             ) {
                 Text(
                     text = "Open in browser",
-                    color = Color.White.copy(alpha = 0.82f)
+                    color = scheme.primary
                 )
             }
         }
@@ -549,64 +553,67 @@ private fun ThemeSongPlayerHeader(
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = rememberThemeSongPalette()
+    val scheme = palette.scheme
+    val titleColor = if (theater) Color.White else scheme.onSurface
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = themeLabel,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = Color.White.copy(alpha = 0.72f)
-            )
+            // The kind pill uses the cover's second hue (tertiary) in the sheet,
+            // matching the audio tile's badge; the theatre keeps white on picture.
+            Surface(
+                shape = ExpressiveShapes.pill,
+                color = if (theater) Color.White.copy(alpha = 0.18f) else scheme.tertiaryContainer
+            ) {
+                Text(
+                    text = themeLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (theater) Color.White else scheme.onTertiaryContainer,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = themeTitle ?: "Theme song",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = Color.White,
+                color = titleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
         onToggleTheater?.let { toggle ->
-            IconButton(
+            ThemeSongHeaderAction(
+                icon = if (theater) {
+                    AppVectorIcons.FullscreenCollapse
+                } else {
+                    AppVectorIcons.FullscreenExpand
+                },
+                contentDescription = if (theater) "Exit fullscreen" else "Play in landscape",
+                testTag = "theme_player_fullscreen",
                 onClick = toggle,
-                modifier = Modifier.testTag("theme_player_fullscreen")
-            ) {
-                Icon(
-                    imageVector = if (theater) {
-                        AppVectorIcons.FullscreenCollapse
-                    } else {
-                        AppVectorIcons.FullscreenExpand
-                    },
-                    contentDescription = if (theater) "Exit fullscreen" else "Play in landscape",
-                    tint = Color.White
-                )
-            }
-        }
-        if (canDownload) {
-            IconButton(
-                onClick = onDownload,
-                modifier = Modifier.testTag("theme_player_download")
-            ) {
-                Icon(
-                    imageVector = AppVectorIcons.Download,
-                    contentDescription = "Download the theme song",
-                    tint = Color.White
-                )
-            }
-        }
-        IconButton(
-            onClick = onClose,
-            modifier = Modifier.testTag("theme_player_close")
-        ) {
-            Icon(
-                imageVector = AppVectorIcons.Close,
-                contentDescription = "Close player",
-                tint = Color.White
+                onPicture = theater
             )
         }
+        if (canDownload) {
+            ThemeSongHeaderAction(
+                icon = AppVectorIcons.Download,
+                contentDescription = "Download the theme song",
+                testTag = "theme_player_download",
+                onClick = onDownload,
+                onPicture = theater
+            )
+        }
+        ThemeSongHeaderAction(
+            icon = AppVectorIcons.Close,
+            contentDescription = "Close player",
+            testTag = "theme_player_close",
+            onClick = onClose,
+            onPicture = theater
+        )
     }
 }
 
@@ -677,13 +684,20 @@ private fun ColumnScope.ThemeSongPlayerStage(
     onPlayAudio: (() -> Unit)?,
     onOpenExternal: (String) -> Unit
 ) {
+    val palette = rememberThemeSongPalette()
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxWidth()
             .weight(1f)
             .then(if (fullscreen) Modifier else Modifier.clip(RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner)))
-            .background(Color.White.copy(alpha = 0.06f))
+            .then(
+                if (fullscreen) {
+                    Modifier.background(Color.Black)
+                } else {
+                    Modifier.background(palette.stageGlass)
+                }
+            )
     ) {
         if (checkingVideo) {
             CheckingStage(artworkUrl = artworkUrl)
@@ -716,7 +730,8 @@ private fun ColumnScope.ThemeSongPlayerStage(
                 onPlayAudio = onPlayAudio,
                 onOpenExternal = external?.let { url ->
                     { onOpenExternal(url) }
-                }
+                },
+                onDark = fullscreen
             )
         }
         // The theatre's title row rides over the picture with the same fade as the
@@ -735,175 +750,12 @@ private fun ColumnScope.ThemeSongPlayerStage(
                         exit = fadeOut(ExpressiveMotion.FastEffects),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.Black.copy(alpha = 0.82f), Color.Transparent)
-                                )
-                            )
+                            .background(ThemeSongPictureTopScrim)
                     ) {
                         Box(Modifier.fillMaxWidth()) { chrome() }
                     }
                 }
             }
         }
-    }
-}
-
-/**
- * The short window between opening the dialog and knowing which track can play.
- *
- * The probe is a network read of the container header. Drawing the video surface
- * during it would start the very playback the answer is about, so the stage waits
- * with the theme's own artwork and a single progress mark. The label says what is
- * being waited on; a bare spinner over black reads as a stuck player. A replay
- * never reaches this stage - the probe remembers its answer - so this is only the
- * first open of a stream.
- */
-@Composable
-private fun CheckingStage(artworkUrl: String?) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("theme_player_checking"),
-        contentAlignment = Alignment.Center
-    ) {
-        // The page's artwork instead of a black rectangle: the header already names
-        // the theme, and the image makes the one network check look like the theme
-        // opening rather than the player hanging. It is already in Coil's cache from
-        // the card the reader tapped.
-        artworkUrl?.let { art ->
-            AsyncImage(
-                model = art,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.62f))
-        )
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            ExpressiveLoadingIndicator(
-                modifier = Modifier.size(36.dp),
-                color = Color.White.copy(alpha = 0.90f)
-            )
-            Text(
-                text = "Checking this theme's video…",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.82f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun ThemePlaybackFailure(
-    hasAudio: Boolean,
-    onPlayAudio: (() -> Unit)?,
-    onOpenExternal: (() -> Unit)?
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.padding(28.dp)
-    ) {
-        Text(
-            text = "This theme could not be played here.",
-            style = MaterialTheme.typography.titleMedium,
-            color = Color.White
-        )
-        Text(
-            text = "The file may be offline, or this device may not support its codec.",
-            style = MaterialTheme.typography.bodySmall,
-            color = Color.White.copy(alpha = 0.64f)
-        )
-        if (hasAudio && onPlayAudio != null) {
-            FilledTonalButton(
-                onClick = onPlayAudio,
-                modifier = Modifier.testTag("theme_player_play_audio")
-            ) {
-                Text("Play the audio track")
-            }
-        }
-        onOpenExternal?.let {
-            TextButton(
-                onClick = it,
-                modifier = Modifier.testTag("theme_player_open_external")
-            ) {
-                Text("Open in browser", color = Color.White.copy(alpha = 0.88f))
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlaybackModeButton(
-    label: String,
-    selected: Boolean,
-    testTag: String,
-    onClick: () -> Unit
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val containerColor by animateColorAsState(
-        targetValue = if (selected) Color.White.copy(alpha = 0.18f) else Color.Transparent,
-        animationSpec = ExpressiveMotion.FastColorEffects,
-        label = "playback_mode_container"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = Color.White.copy(alpha = if (selected) 0.42f else 0.16f),
-        animationSpec = ExpressiveMotion.FastColorEffects,
-        label = "playback_mode_border"
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (selected) Color.White else Color.White.copy(alpha = 0.58f),
-        animationSpec = ExpressiveMotion.FastColorEffects,
-        label = "playback_mode_content"
-    )
-
-    Surface(
-        shape = ExpressiveShapes.pill,
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
-        modifier = Modifier
-            .semantics { this.selected = selected }
-            .bouncyPress(pressedScale = 0.94f, interactionSource = interactionSource)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Tab,
-                onClick = onClick
-            )
-            .testTag(testTag)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = contentColor,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-        )
-    }
-}
-
-@Composable
-private fun ThemeFact(label: String, value: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.46f),
-            modifier = Modifier.width(64.dp)
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall,
-            color = Color.White.copy(alpha = 0.82f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }

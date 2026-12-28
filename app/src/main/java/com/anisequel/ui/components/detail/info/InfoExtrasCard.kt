@@ -249,13 +249,17 @@ private fun CopyLinkRow(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var copied by remember { mutableStateOf(false) }
+    // The Extras card is one list item with a constant key, so Compose keeps this
+    // slot alive when the page hops to a related title. Keying on the link it
+    // copied means the new title starts silent instead of inheriting the previous
+    // title's "Link copied" confirmation.
+    var copied by remember(title, url) { mutableStateOf(false) }
     // Keyed on the *tap*, not on `copied`. Writing `true` again while the
     // acknowledgement is already showing changes no state, so a `copied`-keyed
     // effect never restarts and a second tap truncates the window instead of
     // restarting it - the claim this row's own comment makes. A counter changes
     // on every copy, and restarting the effect is what restarting the window is.
-    var copyTick by remember { mutableIntStateOf(0) }
+    var copyTick by remember(title, url) { mutableIntStateOf(0) }
 
     LaunchedEffect(copyTick) {
         if (copyTick == 0) return@LaunchedEffect

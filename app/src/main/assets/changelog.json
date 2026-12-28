@@ -1,6 +1,36 @@
 {
   "versions": [
     {
+      "version": "3.6.8",
+      "entries": [
+        {
+          "title": "Theme songs play with sound again",
+          "detail": "AnimeThemes' media host rejects requests with no browser identity, which left the audio track silent. Theme audio is now fetched through OkHttp with a browser User-Agent into the app cache and played from the local file, with HTTP errors and HTML pages rejected before playback, so replaying or seeking a theme no longer asks the CDN again."
+        },
+        {
+          "title": "Theme song player in Material 3 Expressive",
+          "detail": "The player now carries the theme artwork as a backdrop on the portrait sheet, shows an expressive audio artwork tile with a kind pill and loading veil, and uses a tonal transport panel with a wavy seek track that switches to the white-on-picture palette in landscape. Header actions and transport buttons use bouncy press feedback, the Video/Audio selector morphs its capsule shape, and the checking, failure and facts surfaces follow the active colour scheme."
+        },
+        {
+          "title": "Theme player keeps the anime cover colours",
+          "detail": "The player now derives one remembered palette from the active anime cover seed and second hue: the facts card, header glass, transport panel, artwork tile and play button are tinted with the show's colours instead of falling back to neutral containers, and the cover artwork shows through a lighter tinted veil. Shared scrims and gradient brushes are allocated once, keeping colour work off the recomposition path. The failure panel also switches to white-on-picture in fullscreen so it stays legible in light mode."
+        }
+      ]
+    },
+    {
+      "version": "3.6.7",
+      "entries": [
+        {
+          "title": "Info page controls reset on a relation hop",
+          "detail": "Following a related title now clears the previous title's Info page state: the Extras copy row returns from \"Link copied\", the Titles, Synonyms and Producers sheet closes, and the compact hero overflow menu no longer stays open over the next title's actions."
+        },
+        {
+          "title": "Title copy controls follow each name",
+          "detail": "Each row in the Titles sheet is keyed by its label and value, so a detail refresh that drops or reorders names cannot carry a copy confirmation tick onto a different name."
+        }
+      ]
+    },
+    {
       "version": "3.6.6",
       "entries": [
         {

@@ -58,6 +58,8 @@ Upstream references used for the adapted files include
 | `app/src/main/java/com/anisequel/ui/screens/profile/ProfileStatsSummaryCard.kt` | Made the summary card media-aware: the existing six anime figures are unchanged, while the Manga view shows Dantotsu `CompactStatsContent`'s entries/chapters/volumes totals plus the manga mean score, using AniSequel's card layout and cells. The Stats redesign restyled the cells as tonal icon tiles and animated the media switch with the shared motion tokens; figures and formatting are unchanged. |
 | `app/src/main/java/com/anisequel/ui/screens/profile/ProfileStatsPeopleCards.kt` | New file for the Stats redesign's People cards: avatar rows (portrait or themed vector fallback), draw-phase animated share bars, value pills and clickable rows that open the person sheet or studio page when an id and callback are present. Built from AniSequel's Material 3 Expressive components; no upstream Compose code was copied. |
 | `app/src/main/java/com/anisequel/data/repository/DemoProfileProvider.kt` | Expanded the demo profile's anime and manga statistics fixtures with the additional distributions and per-row metric fields so the new filters and cards have representative data in demo mode. |
+| `app/src/main/java/com/anisequel/ui/components/detail/info/ThemeSongMediaEngine.kt` | Ported `createThemeMediaPlayer` from `ani/dantotsu/media/MediaInfoFragment.kt` (commit ce43dee): kept the `CONTENT_TYPE_MUSIC`/`USAGE_MEDIA` attributes, the prepared/completion/error listeners and the `onError` returning `true` (handled). Changed the source from a stream URL to a local cached `File` path because the CDN rejects requests without a browser User-Agent, and added `ThemeSongAudioLease` so a player created after a suspending download can be handed to the single stop-then-release path without racing disposal. Dantotsu's video `MpvPlayerActivity.launchStandaloneStream` path was not copied; AniSequel keeps its own `VideoView` stage. |
+| `app/src/main/java/com/anisequel/ui/components/detail/info/ThemeSongPlaybackStages.kt` | The audio session lifecycle follows Dantotsu's `createThemeMediaPlayer` usage: the prepared/error callbacks ignore delivery after disposal (Dantotsu's `isAdded` guard) and `releaseThemeSongAudio` keeps the stop-then-release order. The file is otherwise AniSequel's Compose player: the `VideoView` stage, codec/transport wiring, cached-file fetch, Material 3 Expressive audio stage and shared transport. |
 
 ## Dantotsu license text
 
@@ -101,7 +103,8 @@ Upstream references used for the adapted behaviour include
 `app/src/main/java/com/anisync/android/domain/recap/PeriodChange.kt`,
 `app/src/main/java/com/anisync/android/domain/stats/ActivityInsights.kt` and
 `app/src/main/java/com/anisync/android/domain/recap/RecapStory.kt`,
-`app/src/main/java/com/anisync/android/data/AppIconManager.kt`, plus
+`app/src/main/java/com/anisync/android/data/AppIconManager.kt`,
+`app/src/main/java/com/anisync/android/data/media/MediaHttp.kt`, plus
 `app/src/main/java/com/anisync/android/presentation/share/studio/ShareStudioScreen.kt`,
 `StudioPanels.kt`, `StudioCapture.kt`, `ShareStudioUiState.kt`,
 `app/src/main/java/com/anisync/android/presentation/share/cards/ShareCardModels.kt`
@@ -135,6 +138,7 @@ tree.
 | `app/src/main/java/com/anisequel/data/model/AniListAccountOptions.kt` | New model adapted from AniSync's `data/UserOptionsRepositoryImpl.kt` defaults and `disabledListActivity` mapping, plus the selection shape in `app/src/main/graphql/Viewer.graphql` and `UpdateUserOptions.graphql`. Rebuilt over AniSequel's Moshi models, nullable `AccountOptionsPatch` and list-activity enum; no upstream source code copied verbatim. |
 | `app/src/main/java/com/anisequel/ui/screens/settings/AniListAccountOptionsCard.kt` | New card adapted from AniSync's `presentation/settings/AniListOptionsScreen.kt` option labels, activity-merge presets and profile colours, with Dantotsu's `rowOrder` values from `settings/AnilistSettingsActivity.kt` and `connections/anilist/AnilistQueries.kt`. Reimplemented with AniSequel's `SectionCard`, `SwitchRow` and `SettingsChoiceChip`; no upstream composable code was copied. |
 | `app/src/main/java/com/anisequel/data/network/GraphQLQueries.kt` | Added `GET_ACCOUNT_OPTIONS` and `UPDATE_ACCOUNT_OPTIONS` following the selection and argument shape of AniSync's `Viewer.graphql` and `UpdateUserOptions.graphql`, with Dantotsu's `mediaListOptions { rowOrder }` field. Written as separate AniSequel queries so `GET_VIEWER` keeps its cached shape. |
+| `app/src/main/java/com/anisequel/ui/components/detail/info/ThemeSongAudioCache.kt` | Adopted `MediaHttp.USER_AGENT` (the Chrome-on-Android browser identity) and the HTTP/1.1 media-client decision from `data/media/MediaHttp.kt`, and reimplemented the download as a narrow Android cache for one AnimeThemes audio track: OkHttp with connect/read/call timeouts, rejection of non-success and `text/html` answers, SHA-256 cache names with the audio extension kept, an atomic `.part` write, coroutine-cancelled calls, and a local `File` handed to the platform `MediaPlayer`. Not a Media3/ExoPlayer data source and no ExoPlayer code was copied. |
 
 ## AniSync license text
 
