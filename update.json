@@ -1,7 +1,7 @@
 {
-  "version": "3.6.1",
-  "version_code": 1431,
-  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.6.1",
-  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.6.1/anisequel-universal.apk",
-  "notes": "- Continue Watching rail drops Glass and polishes its cards: The Glass Continue Watching style is removed, and any install that had it selected returns to the default Poster card. The remaining five card styles are refined: the count row and progress line now follow the same order on every style, the Poster track lines up with its caption, the Inside and Cinema artwork gradients start higher and darken further so white titles stay readable over bright covers, and the Split cover fades cleanly into its card surface. The Settings preview and loading skeletons were updated to match."
+  "version": "3.6.2",
+  "version_code": 1432,
+  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.6.2",
+  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.6.2/anisequel-universal.apk",
+  "notes": "- Cover flights arrive and return in one motion: Opening and closing a title's cover no longer holds for a frame: reverse flights start from rest instead of inheriting the opening's speed, the page entrance and poster travel leave together, and the full-screen viewer's chrome and artwork now animate simultaneously on both entry and exit. The flight path is kept inside a controlled corridor so its bow and sway never wander across the page's controls, and the trailing wake is fuller."
 }

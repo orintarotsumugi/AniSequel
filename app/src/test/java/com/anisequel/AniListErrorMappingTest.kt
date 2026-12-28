@@ -279,6 +279,16 @@ class AniListErrorMappingTest {
             request: GraphQLRequest
         ): GraphQLResponse<StudioData> = notServed("getStudio")
 
+        override suspend fun getAccountOptions(
+            request: GraphQLRequest
+        ): GraphQLResponse<com.anisequel.data.model.AccountOptionsData> =
+            notServed("getAccountOptions")
+
+        override suspend fun updateAccountOptions(
+            request: GraphQLRequest
+        ): GraphQLResponse<com.anisequel.data.model.UpdateAccountOptionsData> =
+            notServed("updateAccountOptions")
+
         // Added with the status strip. Failure classification never asks whether
         // AniList is reachable, so an accidental call should fail loudly.
         override suspend fun ping(
@@ -647,6 +657,17 @@ class RequestCoalescingPolicyTest {
         override suspend fun ping(
             request: GraphQLRequest
         ): GraphQLResponse<ApiStatusData> = notServed("ping")
+
+        override suspend fun getAccountOptions(
+            request: GraphQLRequest
+        ): GraphQLResponse<com.anisequel.data.model.AccountOptionsData> =
+            throw UnsupportedOperationException("getAccountOptions is not served by this double")
+
+        override suspend fun updateAccountOptions(
+            request: GraphQLRequest
+        ): GraphQLResponse<com.anisequel.data.model.UpdateAccountOptionsData> =
+            throw UnsupportedOperationException("updateAccountOptions is not served by this double")
+
     }
 
     @Test

@@ -730,6 +730,20 @@ internal object SettingsSearch {
 
         add(
             searchResult(
+                id = "account_options",
+                page = SettingsPage.ACCOUNT,
+                title = "AniList account settings",
+                subtitle = "Content, titles, scoring, activity and profile colour",
+                eyebrow = "AniList account",
+                icon = AppVectorIcons.SectionAniList,
+                keywords = "anilist options preferences adult 18+ title language staff " +
+                    "names scoring score format row order activity merge airing " +
+                    "notifications messages profile colour color",
+                priority = 25
+            )
+        )
+        add(
+            searchResult(
                 id = "anilist_client",
                 page = SettingsPage.ACCOUNT,
                 title = "AniList Client ID",

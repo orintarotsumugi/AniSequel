@@ -90,10 +90,21 @@ internal data class CoverFlightCurve(
         val sway = cover * drift
         val rise = cover * lift
         val sBend = cover * swing
-        return Offset(
+        val offset = Offset(
             x = (perpendicularX * bow + sway) * arc + perpendicularX * sBend * bend,
             y = (perpendicularY * bow + rise) * arc + perpendicularY * sBend * bend
         )
+        // Keep the flourish inside a corridor around the straight line. The
+        // individual terms can add up on a wide cover and carry the poster over
+        // unrelated controls or off the edge of the display; clamping the vector
+        // keeps every seed expressive without letting one wander across the screen.
+        val limit = cover * MAX_OFFSET_FRACTION
+        val distance = sqrt(offset.x * offset.x + offset.y * offset.y)
+        return if (distance > limit && distance > 0f) {
+            Offset(offset.x * limit / distance, offset.y * limit / distance)
+        } else {
+            offset
+        }
     }
 
     fun scaleAt(progress: Float): Float = 1f + zoom * arcAt(progress)
@@ -147,18 +158,26 @@ internal data class CoverFlightCurve(
         fun random(seed: Int): CoverFlightCurve {
             val random = Random(seed)
             val direction = if (random.nextBoolean()) 1f else -1f
-            val side = direction * random.between(0.06f, 0.17f)
-            val drift = random.signed(0.055f)
-            val lift = random.signed(0.09f)
-            val zoom = random.between(0.015f, 0.06f)
-            val tilt = direction * random.between(0.6f, 3.6f)
+            val side = direction * random.between(0.07f, 0.16f)
+            val drift = random.signed(0.04f)
+            val lift = random.signed(0.065f)
+            val zoom = random.between(0.02f, 0.07f)
+            val tilt = direction * random.between(0.8f, 3.8f)
             // Half the opens get an S-bend, so a run of opens alternates between
             // one broad arc and an arc that changes mind halfway.
-            val swing = if (random.nextBoolean()) random.signed(0.05f) else 0f
-            val pitch = random.signed(4.5f)
-            val yaw = random.signed(5.5f)
+            val swing = if (random.nextBoolean()) random.signed(0.04f) else 0f
+            val pitch = random.signed(4f)
+            val yaw = random.signed(5f)
             return CoverFlightCurve(side, drift, lift, zoom, tilt, swing, pitch, yaw)
         }
+
+        /**
+         * The furthest any curve may stray from the straight line, as a fraction
+         * of the average cover width. The bow, sway, lift and S-bend are built
+         * from separate random amplitudes, so without this cap a wide card could
+         * combine all of them and the flight would cross the page's controls.
+         */
+        private const val MAX_OFFSET_FRACTION = 0.17f
 
         private fun Random.between(from: Float, to: Float): Float =
             from + nextFloat() * (to - from)

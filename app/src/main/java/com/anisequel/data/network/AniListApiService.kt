@@ -1,5 +1,6 @@
 package com.anisequel.data.network
 
+import com.anisequel.data.model.AccountOptionsData
 import com.anisequel.data.model.ActivityDetailData
 import com.anisequel.data.model.ApiStatusData
 import com.anisequel.data.model.ActivityFeedData
@@ -39,6 +40,7 @@ import com.anisequel.data.model.ThreadCommentsData
 import com.anisequel.data.model.ThreadDetailData
 import com.anisequel.data.model.ToggleLikeData
 import com.anisequel.data.model.ToggleFavouriteData
+import com.anisequel.data.model.UpdateAccountOptionsData
 import com.anisequel.data.model.UserByNameData
 import com.anisequel.data.model.UserOverviewData
 import com.anisequel.data.model.ViewerData
@@ -69,6 +71,23 @@ interface AniListApiService {
     suspend fun getViewer(
         @Body request: GraphQLRequest
     ): GraphQLResponse<ViewerData>
+
+    /**
+     * The viewer's server-side AniList preferences, read fresh for the account
+     * page. See [GraphQLQueries.GET_ACCOUNT_OPTIONS].
+     */
+    @POST("/")
+    @Headers("Content-Type: application/json", "Accept: application/json")
+    suspend fun getAccountOptions(
+        @Body request: GraphQLRequest
+    ): GraphQLResponse<AccountOptionsData>
+
+    /** Updates one or more server-side AniList preferences. Requires a session. */
+    @POST("/")
+    @Headers("Content-Type: application/json", "Accept: application/json")
+    suspend fun updateAccountOptions(
+        @Body request: GraphQLRequest
+    ): GraphQLResponse<UpdateAccountOptionsData>
 
     @POST("/")
     @Headers("Content-Type: application/json", "Accept: application/json")
