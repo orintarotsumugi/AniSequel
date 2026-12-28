@@ -201,7 +201,9 @@ internal fun WrapUpCompletedCard(
         icon = AppVectorIcons.CheckCircle,
         modifier = modifier,
         accentSlot = 0,
-        trailing = "${recap.completedCount} ${if (recap.completedCount == 1) "title" else "titles"}"
+        trailing = "${recap.completedCount} ${if (recap.completedCount == 1) "title" else "titles"}",
+        description = "Anime you finished in this period, taken from the completion dates " +
+            "on your list. Episode totals appear above the newest titles."
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             completedEpisodesSummary(recap)?.let { summary ->
@@ -245,7 +247,9 @@ internal fun WrapUpMangaCompletedCard(
         icon = AppVectorIcons.SourceBook,
         modifier = modifier,
         accentSlot = 2,
-        trailing = "${recap.completedMangaCount} ${if (recap.completedMangaCount == 1) "title" else "titles"}"
+        trailing = "${recap.completedMangaCount} ${if (recap.completedMangaCount == 1) "title" else "titles"}",
+        description = "Manga you finished in this period, taken from the completion dates " +
+            "on your list. Chapter totals appear above the newest titles."
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             completedChaptersSummary(recap)?.let { summary ->
@@ -286,7 +290,9 @@ internal fun WrapUpMostWatchedCard(
         accentSlot = 3,
         trailing = library.completedCount
             .takeIf { it > 0 }
-            ?.let { "$it completed" }
+            ?.let { "$it completed" },
+        description = "The anime on your list with the most episodes watched, ranked from " +
+            "the top. Progress comes from your saved list entries."
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             library.mostWatched.forEachIndexed { index, title ->
@@ -315,7 +321,9 @@ internal fun WrapUpMostReadMangaCard(
         accentSlot = 2,
         trailing = library.completedCount
             .takeIf { it > 0 }
-            ?.let { "$it completed" }
+            ?.let { "$it completed" },
+        description = "The manga on your list with the most chapters read, ranked from the " +
+            "top. Progress comes from your saved list entries."
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             library.mostWatched.forEachIndexed { index, title ->
@@ -349,7 +357,9 @@ internal fun WrapUpScoreCard(
         accentSlot = accentSlot,
         trailing = library.scoredCount
             .takeIf { it > 0 }
-            ?.let { "$it scored" }
+            ?.let { "$it scored" },
+        description = "Your average score across scored entries, followed by the " +
+            "highest-rated titles on the list."
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             if (average != null) {
@@ -408,7 +418,9 @@ internal fun WrapUpOtakuLevelCard(
         icon = AppVectorIcons.Trophy,
         modifier = modifier,
         accentSlot = 5,
-        trailing = "Level ${level.rank}"
+        trailing = "Level ${level.rank}",
+        description = "Your watch-time tier, calculated from the minutes in your AniList " +
+            "statistics. The bar tracks progress toward the next tier."
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {

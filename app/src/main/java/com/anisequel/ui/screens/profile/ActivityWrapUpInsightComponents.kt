@@ -96,14 +96,14 @@ internal fun WrapUpBreakdownRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(88.dp),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.width(112.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -112,15 +112,16 @@ internal fun WrapUpBreakdownRow(
             color = accent,
             modifier = Modifier
                 .weight(1f)
-                .height(10.dp),
+                .height(14.dp),
             label = "wrapup_breakdown_${label}"
         )
         Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = value,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(62.dp),
+            modifier = Modifier.width(64.dp),
             textAlign = TextAlign.End,
             maxLines = 1
         )
@@ -141,7 +142,9 @@ internal fun WrapUpGenresCard(
         icon = AppVectorIcons.StatGenre,
         modifier = modifier,
         accentSlot = 1,
-        trailing = "Lifetime"
+        trailing = "Lifetime",
+        description = "The genres that appear most across your anime and manga lists, " +
+            "merged into one ranking so the card describes your whole profile."
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             genres.forEachIndexed { index, genre ->
@@ -174,7 +177,9 @@ internal fun WrapUpStatusCard(
         icon = AppVectorIcons.StatStatus,
         modifier = modifier,
         accentSlot = 2,
-        trailing = trailing
+        trailing = trailing,
+        description = "Every entry on your lists grouped by status. The header pill shows " +
+            "the share that reached Completed across both anime and manga."
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             statuses.forEachIndexed { index, row ->
@@ -205,7 +210,9 @@ internal fun WrapUpScoreDistributionCard(
         icon = AppVectorIcons.StatScore,
         modifier = modifier,
         accentSlot = accentSlot,
-        trailing = "${library.scoredCount} scored"
+        trailing = "${library.scoredCount} scored",
+        description = "Scored entries split into five out-of-ten bands, so you can see " +
+            "whether your ratings cluster high, sit in the middle, or spread out."
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             bands.forEachIndexed { index, band ->

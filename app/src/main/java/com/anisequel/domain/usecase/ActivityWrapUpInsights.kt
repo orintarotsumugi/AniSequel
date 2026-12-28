@@ -4,6 +4,7 @@ import com.anisequel.data.model.AnimeStats
 import com.anisequel.data.model.MangaStats
 import com.anisequel.data.model.UserGenreStatistic
 import com.anisequel.data.model.UserStatusStatistic
+import com.anisequel.data.model.countryName
 import com.anisequel.domain.list.ListStatuses
 import java.util.Locale
 
@@ -153,6 +154,106 @@ private class StatusTally {
     var hasAnime: Boolean = false
     var hasManga: Boolean = false
 }
+
+/** How many rows each provider-statistics card shows. */
+internal const val WRAP_UP_PROVIDER_RANK_LIMIT = 5
+
+/**
+ * Folds a named count distribution into the ranked rows the Wrap-Up cards draw.
+ *
+ * Blank names and non-positive counts are dropped because AniList can include
+ * both, and a zero-count row is not a leader. Casing variants of one name sum
+ * before ranking, with the lexicographically smallest spelling kept so the
+ * result is deterministic regardless of the order AniList returned its rows.
+ * Ties sort by folded name so a recomputation never flips the leader.
+ */
+internal fun rankNamedCounts(
+    candidates: List<Pair<String, Int>>,
+    limit: Int = WRAP_UP_PROVIDER_RANK_LIMIT
+): List<WrapUpNamedCount> = candidates
+    .mapNotNull { (name, count) ->
+        name.trim().takeIf { it.isNotEmpty() && count > 0 }?.let { it to count }
+    }
+    .groupBy({ it.first.lowercase(Locale.ROOT) }, { it })
+    .map { (_, rows) ->
+        WrapUpNamedCount(
+            name = rows.minOf { it.first },
+            count = rows.sumOf { it.second }
+        )
+    }
+    .sortedWith(
+        compareByDescending<WrapUpNamedCount> { it.count }
+            .thenBy { it.name.lowercase(Locale.ROOT) }
+    )
+    .take(limit.coerceAtLeast(1))
+
+private fun <T> rankProviderRows(
+    animeRows: List<T>?,
+    mangaRows: List<T>?,
+    nameAndCount: (T) -> Pair<String, Int>?
+): List<WrapUpNamedCount> = rankNamedCounts(
+    animeRows.orEmpty().mapNotNull(nameAndCount) +
+        mangaRows.orEmpty().mapNotNull(nameAndCount)
+)
+
+internal fun buildTopAniListTags(
+    animeStats: AnimeStats?,
+    mangaStats: MangaStats?
+): List<WrapUpNamedCount> = rankProviderRows(animeStats?.tags, mangaStats?.tags) { row ->
+    row.tag?.name?.let { it to (row.count ?: 0) }
+}
+
+internal fun buildTopReleaseYears(
+    animeStats: AnimeStats?,
+    mangaStats: MangaStats?
+): List<WrapUpNamedCount> = rankProviderRows(
+    animeStats?.releaseYears,
+    mangaStats?.releaseYears
+) { row -> row.releaseYear?.let { "$it" to (row.count ?: 0) } }
+
+internal fun buildTopStudios(
+    animeStats: AnimeStats?,
+    mangaStats: MangaStats?
+): List<WrapUpNamedCount> = rankProviderRows(animeStats?.studios, mangaStats?.studios) { row ->
+    row.studio?.name?.let { it to (row.count ?: 0) }
+}
+
+internal fun buildTopVoiceActors(
+    animeStats: AnimeStats?,
+    mangaStats: MangaStats?
+): List<WrapUpNamedCount> = rankProviderRows(
+    animeStats?.voiceActors,
+    mangaStats?.voiceActors
+) { row ->
+    row.voiceActor?.name?.displayName
+        ?.takeIf { it.isNotBlank() && it != "Unknown" }
+        ?.let { it to (row.count ?: 0) }
+}
+
+internal fun buildTopStaff(
+    animeStats: AnimeStats?,
+    mangaStats: MangaStats?
+): List<WrapUpNamedCount> = rankProviderRows(animeStats?.staff, mangaStats?.staff) { row ->
+    row.staff?.name?.displayName
+        ?.takeIf { it.isNotBlank() && it != "Unknown" }
+        ?.let { it to (row.count ?: 0) }
+}
+
+internal fun buildTopCountries(
+    animeStats: AnimeStats?,
+    mangaStats: MangaStats?
+): List<WrapUpNamedCount> = rankProviderRows(animeStats?.countries, mangaStats?.countries) { row ->
+    row.country?.takeIf { it.isNotBlank() }
+        ?.let { countryName(it) to (row.count ?: 0) }
+}
+
+internal fun buildTopStartYears(
+    animeStats: AnimeStats?,
+    mangaStats: MangaStats?
+): List<WrapUpNamedCount> = rankProviderRows(
+    animeStats?.startYears,
+    mangaStats?.startYears
+) { row -> row.startYear?.let { "$it" to (row.count ?: 0) } }
 
 /**
  * Scored entries grouped into five out-of-ten bands, already in rank order.

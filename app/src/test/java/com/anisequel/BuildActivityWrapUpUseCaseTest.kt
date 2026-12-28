@@ -8,13 +8,18 @@ import com.anisequel.data.model.MediaListCollection
 import com.anisequel.data.model.MediaListEntryItem
 import com.anisequel.data.model.MediaListGroup
 import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.MediaTag
 import com.anisequel.data.model.MediaTitle
 import com.anisequel.data.model.PersonName
 import com.anisequel.data.model.StudioNode
+import com.anisequel.data.model.UserCountryStatistic
 import com.anisequel.data.model.UserGenreStatistic
+import com.anisequel.data.model.UserReleaseYearStatistic
+import com.anisequel.data.model.UserStaffStatistic
 import com.anisequel.data.model.UserStartYearStatistic
 import com.anisequel.data.model.UserStatusStatistic
 import com.anisequel.data.model.UserStudioStatistic
+import com.anisequel.data.model.UserTagStatistic
 import com.anisequel.data.model.UserVoiceActorStatistic
 import com.anisequel.data.model.UserPersonNode
 import com.anisequel.domain.usecase.BuildActivityWrapUpUseCase
@@ -912,6 +917,95 @@ class BuildActivityWrapUpUseCaseTest {
         // Anime and manga start-year rows sum instead of anime hiding manga.
         assertEquals("2019", wrapUp.lifetime.topStartYear?.name)
         assertEquals(12, wrapUp.lifetime.topStartYear?.count)
+    }
+
+    @Test
+    fun `provider statistics distributions fold into ranked wrap-up cards`() {
+        val wrapUp = useCase(
+            history = emptyList(),
+            animeStats = AnimeStats(
+                tags = listOf(
+                    UserTagStatistic(tag = MediaTag(name = "Isekai"), count = 6),
+                    UserTagStatistic(tag = MediaTag(name = "isekai"), count = 4),
+                    UserTagStatistic(tag = MediaTag(name = "  "), count = 9),
+                    UserTagStatistic(tag = MediaTag(name = "Zero"), count = 0)
+                ),
+                releaseYears = listOf(UserReleaseYearStatistic(releaseYear = 2020, count = 4)),
+                studios = listOf(
+                    UserStudioStatistic(studio = StudioNode(name = "Bones"), count = 3),
+                    UserStudioStatistic(studio = StudioNode(name = "bones"), count = 2)
+                ),
+                voiceActors = listOf(
+                    UserVoiceActorStatistic(
+                        voiceActor = UserPersonNode(name = PersonName(full = "Aoi Yuuki")),
+                        count = 4
+                    ),
+                    UserVoiceActorStatistic(
+                        voiceActor = UserPersonNode(name = PersonName(full = "Unknown")),
+                        count = 99
+                    )
+                ),
+                staff = listOf(
+                    UserStaffStatistic(
+                        staff = UserPersonNode(name = PersonName(full = "Yuki Kajiura")),
+                        count = 5
+                    )
+                ),
+                countries = listOf(
+                    UserCountryStatistic(country = "JP", count = 8),
+                    UserCountryStatistic(country = "US", count = 2)
+                )
+            ),
+            mangaStats = MangaStats(
+                tags = listOf(
+                    UserTagStatistic(tag = MediaTag(name = "Fantasy"), count = 5),
+                    UserTagStatistic(tag = MediaTag(name = "Isekai"), count = 1)
+                ),
+                releaseYears = listOf(
+                    UserReleaseYearStatistic(releaseYear = 2020, count = 6),
+                    UserReleaseYearStatistic(releaseYear = 2021, count = 1)
+                ),
+                studios = listOf(UserStudioStatistic(studio = StudioNode(name = "Zeta"), count = 1)),
+                staff = listOf(
+                    UserStaffStatistic(
+                        staff = UserPersonNode(name = PersonName(full = "Yuki Kajiura")),
+                        count = 2
+                    )
+                ),
+                startYears = listOf(UserStartYearStatistic(startYear = 2026, count = 2))
+            ),
+            today = today
+        )
+        val lifetime = wrapUp.lifetime
+        assertEquals(listOf("Isekai" to 11, "Fantasy" to 5), lifetime.topTags.map { it.name to it.count })
+        assertEquals(listOf("2020" to 10, "2021" to 1), lifetime.topReleaseYears.map { it.name to it.count })
+        assertEquals(listOf("Bones" to 5, "Zeta" to 1), lifetime.topStudios.map { it.name to it.count })
+        assertEquals(listOf("Aoi Yuuki" to 4), lifetime.topVoiceActors.map { it.name to it.count })
+        assertEquals(listOf("Yuki Kajiura" to 7), lifetime.topStaff.map { it.name to it.count })
+        assertEquals(
+            listOf("Japan" to 8, "United States" to 2),
+            lifetime.topCountries.map { it.name to it.count }
+        )
+        assertEquals(listOf("2026" to 2), lifetime.topStartYears.map { it.name to it.count })
+        assertEquals("Bones", lifetime.topStudio?.name)
+        assertEquals("Aoi Yuuki", lifetime.topVoiceActor?.name)
+    }
+
+    @Test
+    fun `provider statistics rankings keep only the five strongest rows`() {
+        val wrapUp = useCase(
+            history = emptyList(),
+            animeStats = AnimeStats(
+                tags = (1..7).map { index ->
+                    UserTagStatistic(tag = MediaTag(name = "Tag $index"), count = index)
+                }
+            ),
+            today = today
+        )
+        assertEquals(
+            listOf("Tag 7", "Tag 6", "Tag 5", "Tag 4", "Tag 3"),
+            wrapUp.lifetime.topTags.map { it.name }
+        )
     }
 
     @Test

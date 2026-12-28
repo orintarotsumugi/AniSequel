@@ -708,6 +708,38 @@ class WrapUpMangaTest {
         assertTrue(builder.contains("coverUrl = media.coverImage?.bestUrl"))
     }
 
+    @Test
+    fun `wrap up uses expressive period popup and named provider sections`() {
+        val screen = source("app/src/main/java/com/anisequel/ui/screens/profile/ActivityWrapUpScreen.kt")
+        assertTrue(screen.contains("WrapUpPeriodPickerHost("))
+        assertTrue(screen.contains("wrapUpProviderItems(wrapUp)"))
+        assertTrue(screen.contains("wrapUpSection("))
+
+        val picker = source("app/src/main/java/com/anisequel/ui/screens/profile/ActivityWrapUpPeriodPicker.kt")
+        assertTrue(picker.contains("rememberFullHeightSheetState()"))
+        assertTrue(picker.contains("ModalBottomSheet("))
+        assertTrue(picker.contains("ExpressivePolygonSegmentedBar("))
+        assertTrue(picker.contains("FlowRow("))
+        assertTrue(picker.contains("testTag(\"wrapup_period_sheet\")"))
+        assertFalse(picker.contains("rememberModalBottomSheetState"))
+
+        val provider = source("app/src/main/java/com/anisequel/ui/screens/profile/ActivityWrapUpProviderComponents.kt")
+        listOf(
+            "topTags",
+            "topReleaseYears",
+            "topStudios",
+            "topVoiceActors",
+            "topStaff",
+            "topCountries",
+            "topStartYears"
+        ).forEach { field -> assertTrue(provider.contains("lifetime.$field")) }
+        assertTrue(provider.contains("description = description"))
+
+        val shell = source("app/src/main/java/com/anisequel/ui/screens/profile/ActivityWrapUpShell.kt")
+        assertTrue(shell.contains("description: String? = null"))
+        assertTrue(shell.contains("if (!description.isNullOrBlank())"))
+    }
+
     private fun source(path: String): String {
         var candidate = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (!File(candidate, "gradle.properties").isFile) {

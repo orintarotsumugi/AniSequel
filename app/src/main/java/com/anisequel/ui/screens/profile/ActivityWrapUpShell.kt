@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.expressiveShape
+import com.anisequel.ui.theme.asExpressiveEmphasis
 
 /**
  * Decorative expressive icon tile shape for the Wrap-Up cards.
@@ -57,6 +58,7 @@ internal fun WrapUpCard(
     modifier: Modifier = Modifier,
     trailing: String? = null,
     accentSlot: Int = 0,
+    description: String? = null,
     content: @Composable () -> Unit
 ) {
     val accent = chartSlotColor(accentSlot)
@@ -79,28 +81,27 @@ internal fun WrapUpCard(
                         colors = listOf(accent.copy(alpha = 0.10f), Color.Transparent)
                     )
                 )
-                .padding(18.dp)
+                .padding(20.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(44.dp)
                         .clip(wrapUpIconShape(accentSlot))
-                        .background(accent.copy(alpha = 0.18f)),
+                        .background(accent.copy(alpha = 0.20f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
                         tint = accent,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleLarge.asExpressiveEmphasis(),
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
@@ -116,13 +117,21 @@ internal fun WrapUpCard(
                         modifier = Modifier
                             .clip(ExpressiveShapes.pill)
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(14.dp))
+            if (!description.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
             content()
         }
     }

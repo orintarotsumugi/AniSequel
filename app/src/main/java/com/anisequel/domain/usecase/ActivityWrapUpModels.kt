@@ -245,6 +245,20 @@ data class WrapUpLifetimeStats(
     val topStudio: WrapUpNamedCount? = null,
     val topVoiceActor: WrapUpNamedCount? = null,
     val topStartYear: WrapUpNamedCount? = null,
+    /** Ranked AniList tag distribution, merged across anime and manga. */
+    val topTags: List<WrapUpNamedCount> = emptyList(),
+    /** Ranked release years of the titles on both lists. */
+    val topReleaseYears: List<WrapUpNamedCount> = emptyList(),
+    /** Ranked studios from AniList's profile statistics. */
+    val topStudios: List<WrapUpNamedCount> = emptyList(),
+    /** Ranked voice actors, excluding AniList's placeholder "Unknown". */
+    val topVoiceActors: List<WrapUpNamedCount> = emptyList(),
+    /** Ranked credited staff from AniList's profile statistics. */
+    val topStaff: List<WrapUpNamedCount> = emptyList(),
+    /** Ranked countries of origin shown by AniList as country names. */
+    val topCountries: List<WrapUpNamedCount> = emptyList(),
+    /** Ranked years in which entries were added to the lists. */
+    val topStartYears: List<WrapUpNamedCount> = emptyList(),
     val firstActiveDate: LocalDate? = null,
     val lastActiveDate: LocalDate? = null,
     val activeDays: Int = 0,

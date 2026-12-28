@@ -1,6 +1,23 @@
 {
   "versions": [
     {
+      "version": "3.6.3",
+      "entries": [
+        {
+          "title": "Wrap-Up gets a bigger expressive redesign",
+          "detail": "The Wrap-Up screen now opens with a large period card that pops up a Material 3 Expressive bottom sheet for choosing a month, a year or all time. Hero totals, fact tiles, icons, ranked bars, weekday rhythm and the activity timeline were enlarged, and every card gained a plain-language explanation of what it shows."
+        },
+        {
+          "title": "More real AniList statistics in Wrap-Up",
+          "detail": "New named cards show the real distributions your profile already loads from AniList: top tags, release eras, favourite studios, voice actors, creative staff, countries of origin and list start years. Anime and manga rows are merged with deterministic casing and tie handling, blank and zero rows are dropped, and AniList's Unknown voice-actor placeholder is excluded."
+        },
+        {
+          "title": "Clearer named sections through the recap",
+          "detail": "Period recap, profile story and highlights, provider rankings, and scores and lifetime totals now sit under their own section headings with short explanations, so each chart and list is separated by what it actually answers."
+        }
+      ]
+    },
+    {
       "version": "3.6.2",
       "entries": [
         {
