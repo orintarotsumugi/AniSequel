@@ -1,14 +1,12 @@
 package com.anisequel.ui.screens.nova
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,13 +16,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -32,8 +27,6 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.MediaListEntryItem
@@ -161,81 +154,30 @@ private fun PosterContinueCard(
     interactive: Boolean
 ) {
     val media = entry.media
-    Box(
+    // A hairline and a soft lift keep the cover from dissolving into the page
+    // on either palette, the same edge the Nova surfaces carry.
+    ContinueArtworkCard(
+        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
+        title = media.displayName,
+        posterUrl = posterUrl,
+        coverTint = coverTint,
+        interactive = interactive,
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(0.70f)
-            // A hairline and a soft lift keep the cover from dissolving into
-            // the page on either palette, the same edge the Nova surfaces
-            // carry. The shadow is drawn outside the clip so the rounded
-            // corners cast it rather than a square.
-            .shadow(2.dp, RoundedCornerShape(ExpressiveShapes.LargeCorner), clip = false)
-            .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                shape = RoundedCornerShape(ExpressiveShapes.LargeCorner)
-            )
-            .then(
-                continuePressOrigin(
-                    url = posterUrl,
-                    shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
-                    interactive = interactive
-                )
-            )
     ) {
-        ContinueArtwork(
-            title = media.displayName,
-            tint = coverTint,
-            posterUrl = posterUrl
-        )
-        // A short top scrim gives the episode capsule a quiet bed over bright
-        // artwork; the capsule itself stays the Library's primaryContainer tone.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.42f), Color.Transparent)
-                    )
-                )
-        )
-        if (progress.label != null) {
-            ContinueProgressPill(
-                label = progress.label,
-                isManga = media.isManga,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(8.dp)
-            )
-        }
+        ContinueTopScrim(label = progress.label, isManga = media.isManga)
     }
-    Spacer(modifier = Modifier.height(7.dp))
-    Text(
-        text = media.displayName,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurface,
-        // Two lines are reserved on every card so a one-line title does not
-        // sit shorter than the one beside it.
-        minLines = 2,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(horizontal = 2.dp)
-    )
-    Spacer(modifier = Modifier.height(6.dp))
-    ContinueCountRow(
+    ContinueCaptionBelow(
+        title = media.displayName,
         progress = progress,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 2.dp)
-    )
-    Spacer(modifier = Modifier.height(5.dp))
-    ContinueProgressBar(
-        fraction = progress.fraction,
-        modifier = Modifier.padding(horizontal = 2.dp)
-    )
+        countTopSpacing = 6.dp
+    ) { barModifier ->
+        ContinueProgressBar(
+            fraction = progress.fraction,
+            modifier = barModifier
+        )
+    }
 }
 
 /**
@@ -256,77 +198,24 @@ private fun InsideContinueCard(
     interactive: Boolean
 ) {
     val media = entry.media
-    Box(
+    ContinueArtworkCard(
+        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
+        title = media.displayName,
+        posterUrl = posterUrl,
+        coverTint = coverTint,
+        interactive = interactive,
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(0.70f)
-            .shadow(2.dp, RoundedCornerShape(ExpressiveShapes.LargeCorner), clip = false)
-            .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                shape = RoundedCornerShape(ExpressiveShapes.LargeCorner)
-            )
-            .then(
-                continuePressOrigin(
-                    url = posterUrl,
-                    shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
-                    interactive = interactive
-                )
-            )
     ) {
-        ContinueArtwork(
+        ContinueBottomScrim(wide = false)
+        ContinueOverlayDetails(
             title = media.displayName,
-            tint = coverTint,
-            posterUrl = posterUrl
-        )
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.30f to Color.Black.copy(alpha = 0.06f),
-                        0.52f to Color.Black.copy(alpha = 0.50f),
-                        0.76f to Color.Black.copy(alpha = 0.84f),
-                        1f to Color.Black.copy(alpha = 0.94f)
-                    )
-                )
-        )
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
+            progress = progress,
+            horizontalPadding = 10.dp,
+            countTopSpacing = 3.dp,
+            barTopSpacing = 8.dp
         ) {
-            progress.label?.let { label ->
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White.copy(alpha = 0.88f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-            }
-            Text(
-                text = media.displayName,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (progress.countLabel != null || progress.remainingLabel != null) {
-                Spacer(modifier = Modifier.height(3.dp))
-                ContinueCountRow(
-                    progress = progress,
-                    onDark = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
             ContinueProgressBar(fraction = progress.fraction, onDark = true)
         }
     }
@@ -350,76 +239,29 @@ private fun WaveContinueCard(
     interactive: Boolean
 ) {
     val media = entry.media
-    Box(
+    ContinueArtworkCard(
+        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
+        title = media.displayName,
+        posterUrl = posterUrl,
+        coverTint = coverTint,
+        interactive = interactive,
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
-            .shadow(2.dp, RoundedCornerShape(ExpressiveShapes.LargeCorner), clip = false)
-            .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                shape = RoundedCornerShape(ExpressiveShapes.LargeCorner)
-            )
-            .then(
-                continuePressOrigin(
-                    url = posterUrl,
-                    shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
-                    interactive = interactive
-                )
-            )
     ) {
-        ContinueArtwork(
-            title = media.displayName,
-            tint = coverTint,
-            posterUrl = posterUrl
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.42f), Color.Transparent)
-                    )
-                )
-        )
-        if (progress.label != null) {
-            ContinueProgressPill(
-                label = progress.label,
-                isManga = media.isManga,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(8.dp)
-            )
-        }
+        ContinueTopScrim(label = progress.label, isManga = media.isManga)
     }
-    Spacer(modifier = Modifier.height(7.dp))
-    Text(
-        text = media.displayName,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurface,
-        minLines = 2,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(horizontal = 2.dp)
-    )
-    Spacer(modifier = Modifier.height(5.dp))
-    ContinueCountRow(
+    ContinueCaptionBelow(
+        title = media.displayName,
         progress = progress,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 2.dp)
-    )
-    Spacer(modifier = Modifier.height(5.dp))
-    ContinueWavyBar(
-        fraction = progress.fraction,
-        onDark = false,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 2.dp)
-    )
+        countTopSpacing = 5.dp
+    ) { barModifier ->
+        ContinueWavyBar(
+            fraction = progress.fraction,
+            onDark = false,
+            modifier = barModifier
+        )
+    }
 }
 
 /**
@@ -438,77 +280,24 @@ private fun CinemaContinueCard(
     interactive: Boolean
 ) {
     val media = entry.media
-    Box(
+    ContinueArtworkCard(
+        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
+        title = media.displayName,
+        posterUrl = posterUrl,
+        coverTint = coverTint,
+        interactive = interactive,
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
-            .shadow(2.dp, RoundedCornerShape(ExpressiveShapes.LargeCorner), clip = false)
-            .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                shape = RoundedCornerShape(ExpressiveShapes.LargeCorner)
-            )
-            .then(
-                continuePressOrigin(
-                    url = posterUrl,
-                    shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
-                    interactive = interactive
-                )
-            )
     ) {
-        ContinueArtwork(
+        ContinueBottomScrim(wide = true)
+        ContinueOverlayDetails(
             title = media.displayName,
-            tint = coverTint,
-            posterUrl = posterUrl
-        )
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.20f to Color.Black.copy(alpha = 0.06f),
-                        0.46f to Color.Black.copy(alpha = 0.54f),
-                        0.72f to Color.Black.copy(alpha = 0.86f),
-                        1f to Color.Black.copy(alpha = 0.96f)
-                    )
-                )
-        )
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
+            progress = progress,
+            horizontalPadding = 12.dp,
+            countTopSpacing = 2.dp,
+            barTopSpacing = 6.dp
         ) {
-            progress.label?.let { label ->
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White.copy(alpha = 0.88f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-            }
-            Text(
-                text = media.displayName,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (progress.countLabel != null || progress.remainingLabel != null) {
-                Spacer(modifier = Modifier.height(2.dp))
-                ContinueCountRow(
-                    progress = progress,
-                    onDark = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
             ContinueWavyBar(
                 fraction = progress.fraction,
                 onDark = true,
@@ -541,20 +330,11 @@ private fun SplitContinueCard(
         modifier = Modifier
             .fillMaxWidth()
             .height(112.dp)
-            .shadow(2.dp, cardShape, clip = false)
-            .clip(cardShape)
-            .background(cardSurface)
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                shape = cardShape
-            )
-            .then(
-                continuePressOrigin(
-                    url = posterUrl,
-                    shape = cardShape,
-                    interactive = interactive
-                )
+            .continueCardFrame(
+                shape = cardShape,
+                posterUrl = posterUrl,
+                interactive = interactive,
+                background = cardSurface
             )
     ) {
         Box(
@@ -601,35 +381,10 @@ private fun SplitContinueCard(
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.Center
         ) {
-            progress.label?.let { label ->
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-            }
-            Text(
-                text = media.displayName,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                minLines = 1,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+            ContinueSplitDetails(
+                title = media.displayName,
+                progress = progress
             )
-            if (progress.countLabel != null || progress.remainingLabel != null) {
-                Spacer(modifier = Modifier.height(3.dp))
-                ContinueCountRow(
-                    progress = progress,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            ContinueProgressBar(fraction = progress.fraction)
         }
     }
 }
