@@ -116,6 +116,8 @@ data class ViewerProfile(
     val isFollowing: Boolean? = null,
     /** The scoring scale this account uses for its lists. */
     val mediaListOptions: MediaListOptions? = null,
+    /** Server-side account preferences; filled by the account settings query. */
+    val options: ViewerOptions? = null,
     val statistics: UserStatistics? = null
 ) {
     /** True when AniList will not answer this profile's list for the viewer. */
@@ -1274,7 +1276,8 @@ data class ViewerListOptions(
 
 @JsonClass(generateAdapter = true)
 data class MediaListOptions(
-    val scoreFormat: String? = null
+    val scoreFormat: String? = null,
+    val rowOrder: String? = null
 )
 
 /**

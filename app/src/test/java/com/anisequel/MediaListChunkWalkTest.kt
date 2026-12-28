@@ -385,6 +385,16 @@ override suspend fun getActivityReplyLikers(request: GraphQLRequest): GraphQLRes
         request: GraphQLRequest
     ): GraphQLResponse<RecommendationTagCollectionData> = notServed("recommendationTags")
 
+    override suspend fun getAccountOptions(
+        request: GraphQLRequest
+    ): GraphQLResponse<com.anisequel.data.model.AccountOptionsData> =
+        notServed("getAccountOptions")
+
+    override suspend fun updateAccountOptions(
+        request: GraphQLRequest
+    ): GraphQLResponse<com.anisequel.data.model.UpdateAccountOptionsData> =
+        notServed("updateAccountOptions")
+
     // The reachability probe, added with the status strip. Refusing rather than
     // answering keeps an accidental call from inventing a reachable AniList.
     override suspend fun ping(request: GraphQLRequest): GraphQLResponse<ApiStatusData> =

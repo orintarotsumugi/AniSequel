@@ -634,9 +634,9 @@ internal class DetailCoverFlightState(
      * question - is the copy the picture now? - and [onStage] is the answer.
      *
      * [painting] is part of the same answer. The copy is composed invisibly while
-     * its picture decodes, and `onCopyReady` is what releases the page's entrance,
-     * so without the flag the first frame after that release would hide the hero
-     * for a copy whose painter is still empty.
+     * its picture decodes, and `begin()` releases the page's entrance only after
+     * `copyReady`, so without the flag the first frame after that release would
+     * hide the hero for a copy whose painter is still empty.
      */
     val reveal: () -> Float = { if (onStage.value && painting.value && !abandoned.value) 0f else 1f }
 
@@ -655,6 +655,11 @@ internal class DetailCoverFlightState(
     }
 
     fun begin() {
+        // The page's entrance and the copy's progress are released together by
+        // the same effect. Releasing on the painter's Success instead started
+        // the page a frame before the flight, which read as a one-frame hold at
+        // the card before the poster moved.
+        releaseEntrance()
         stage()
     }
 
@@ -708,7 +713,6 @@ internal class DetailCoverFlightState(
         if (screenOrigin == null || abandoned.value) return
         painting.value = true
         copyReady.value = true
-        releaseEntrance()
         // A second Success is a replacement picture for the copy's reverse flight,
         // not another opening. Starting the opening again after [land] hides the
         // page's poster for an overlay that has nothing left to animate. A close
@@ -887,7 +891,10 @@ internal fun rememberDetailCoverFlight(
         // won that race, its reverse spring owns the progress now; starting the
         // opening here would cancel the exit and leave the page half-closed.
         if (state.isClosing) return@LaunchedEffect
-        progress.animateTo(1f, ExpressiveMotion.SettleSpatial)
+        // Release the entrance and start the travel in the same effect so both
+        // sides leave on the same frame.
+        state.begin()
+        progress.animateTo(1f, ExpressiveMotion.SettleSpatial, initialVelocity = 0f)
         state.land()
     }
     return state

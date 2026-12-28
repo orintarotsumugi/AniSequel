@@ -2846,4 +2846,106 @@ object GraphQLQueries {
           }
         }
     """.trimIndent()
+
+    /**
+     * The viewer's server-side AniList preferences.
+     *
+     * Deliberately separate from [GET_VIEWER]: the account page needs a fresh
+     * answer on every entry, while the viewer query is cached for 30 minutes so
+     * a cold start can draw before spending a request. It also leaves
+     * `GET_VIEWER`'s `mediaListOptions { scoreFormat }` shape alone, which
+     * `LibraryRatingDisplayTest` pins.
+     */
+    val GET_ACCOUNT_OPTIONS = """
+        query GetAccountOptions {
+          Viewer {
+            id
+            name
+            options {
+              titleLanguage
+              displayAdultContent
+              includeAdultContentInSearch
+              includeAdultContentInQuickSearch
+              displayAdultActivities
+              airingNotifications
+              profileColor
+              activityMergeTime
+              staffNameLanguage
+              restrictMessagesToFollowing
+              disabledListActivity {
+                disabled
+                type
+              }
+            }
+            mediaListOptions {
+              scoreFormat
+              rowOrder
+            }
+          }
+        }
+    """.trimIndent()
+
+    /**
+     * A partial `UpdateUser` mutation for the account settings screen.
+     *
+     * Every argument is nullable so the repository can send only the fields the
+     * user changed; the returned selection mirrors [GET_ACCOUNT_OPTIONS] so the
+     * screen can update its controls from AniList's own answer.
+     */
+    val UPDATE_ACCOUNT_OPTIONS = """
+        mutation UpdateAccountOptions(
+          ${'$'}displayAdultContent: Boolean,
+          ${'$'}includeAdultContentInSearch: Boolean,
+          ${'$'}includeAdultContentInQuickSearch: Boolean,
+          ${'$'}displayAdultActivities: Boolean,
+          ${'$'}titleLanguage: UserTitleLanguage,
+          ${'$'}staffNameLanguage: UserStaffNameLanguage,
+          ${'$'}scoreFormat: ScoreFormat,
+          ${'$'}rowOrder: String,
+          ${'$'}airingNotifications: Boolean,
+          ${'$'}restrictMessagesToFollowing: Boolean,
+          ${'$'}activityMergeTime: Int,
+          ${'$'}profileColor: String,
+          ${'$'}disabledListActivity: [ListActivityOptionInput]
+        ) {
+          UpdateUser(
+            displayAdultContent: ${'$'}displayAdultContent,
+            includeAdultContentInSearch: ${'$'}includeAdultContentInSearch,
+            includeAdultContentInQuickSearch: ${'$'}includeAdultContentInQuickSearch,
+            displayAdultActivities: ${'$'}displayAdultActivities,
+            titleLanguage: ${'$'}titleLanguage,
+            staffNameLanguage: ${'$'}staffNameLanguage,
+            scoreFormat: ${'$'}scoreFormat,
+            rowOrder: ${'$'}rowOrder,
+            airingNotifications: ${'$'}airingNotifications,
+            restrictMessagesToFollowing: ${'$'}restrictMessagesToFollowing,
+            activityMergeTime: ${'$'}activityMergeTime,
+            profileColor: ${'$'}profileColor,
+            disabledListActivity: ${'$'}disabledListActivity
+          ) {
+            id
+            name
+            options {
+              titleLanguage
+              displayAdultContent
+              includeAdultContentInSearch
+              includeAdultContentInQuickSearch
+              displayAdultActivities
+              airingNotifications
+              profileColor
+              activityMergeTime
+              staffNameLanguage
+              restrictMessagesToFollowing
+              disabledListActivity {
+                disabled
+                type
+              }
+            }
+            mediaListOptions {
+              scoreFormat
+              rowOrder
+            }
+          }
+        }
+    """.trimIndent()
 }

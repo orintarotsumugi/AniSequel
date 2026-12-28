@@ -23,6 +23,7 @@ import coil.request.ImageRequest
 import com.anisequel.ui.components.cards.unseamedCover
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -184,7 +185,7 @@ internal fun CoverRevealEffects(
         // The backdrop comes up first and on its own: it is the stage the artwork
         // travels over, and fading it at the same speed as everything else made the
         // entrance read as three unrelated fades.
-        launch { presence.animateTo(1f, ExpressiveMotion.FastEffects) }
+        launch { presence.animateTo(1f, ExpressiveMotion.FastEffects, initialVelocity = 0f) }
     }
     LaunchedEffect(origin, hasArtwork) {
         if (origin != null && hasArtwork) return@LaunchedEffect
@@ -223,9 +224,9 @@ private suspend fun CoroutineScope.fadeCoverIn(
     onOverlayVisible: (Boolean) -> Unit,
     isClosing: () -> Boolean
 ) {
-    launch { reveal.animateTo(1f, ExpressiveMotion.FastEffects) }
+    launch { reveal.animateTo(1f, ExpressiveMotion.FastEffects, initialVelocity = 0f) }
     if (isClosing()) return
-    chrome.animateTo(1f, ExpressiveMotion.FastEffects)
+    chrome.animateTo(1f, ExpressiveMotion.FastEffects, initialVelocity = 0f)
     // A late artwork URL must not leave an overlay hanging over a pager that
     // has already faded in.
     if (!isClosing() && origin != null) onOverlayVisible(false)
@@ -255,29 +256,44 @@ private suspend fun travelCoverIn(
         // The pager never measured a frame (a source with no image, or a layout
         // that never settled). Leaving reveal at zero and the chrome absent
         // would show an empty viewer, so fall back to the plain entrance.
-        reveal.animateTo(1f, ExpressiveMotion.FastEffects)
+        coroutineScope {
+            launch {
+                reveal.animateTo(1f, ExpressiveMotion.FastEffects, initialVelocity = 0f)
+            }
+            chrome.animateTo(1f, ExpressiveMotion.FastEffects, initialVelocity = 0f)
+        }
         if (isClosing()) return
         onOverlayVisible(false)
-        chrome.animateTo(1f, ExpressiveMotion.FastEffects)
         return
     }
     if (reveal.value < 1f) {
-        // `SettleSpatial`, not the bouncier default: this travel ends on the
-        // frame the picture will occupy for the rest of the session, and a
-        // spring that carried it past that frame drew the artwork larger than
-        // the display and then shrank it back.
-        reveal.animateTo(1f, ExpressiveMotion.SettleSpatial)
+        // The chrome and the artwork travel together rather than the chrome
+        // waiting for the landing. Sequential springs read as the page opening,
+        // pausing, and only then assembling itself.
+        coroutineScope {
+            launch {
+                chrome.animateTo(1f, ExpressiveMotion.FastEffects, initialVelocity = 0f)
+            }
+            // `SettleSpatial`, not the bouncier default: this travel ends on the
+            // frame the picture will occupy for the rest of the session, and a
+            // spring that carried it past that frame drew the artwork larger than
+            // the display and then shrank it back.
+            reveal.animateTo(1f, ExpressiveMotion.SettleSpatial, initialVelocity = 0f)
+        }
+        // A close that started mid-travel owns the values now; do not retire the
+        // overlay the reverse flight needs.
         if (isClosing()) return
         // Landed. The pager has been drawing underneath the whole time; it is
         // now exactly where the overlay is, so removing the overlay is a no-op
         // on screen and stops a second full-size image being kept around.
         onOverlayVisible(false)
+    } else {
+        // The chrome arrives with the artwork, not before it - and only if nobody
+        // has asked to leave in the meantime. This await is where the old code went
+        // wrong: the close had already taken `chrome` to zero, and animating it back
+        // to one here faded the header and the sheet *in* over a dialog that was
+        // leaving. The flag is re-read after the suspension for that reason.
+        if (isClosing()) return
+        chrome.animateTo(1f, ExpressiveMotion.FastEffects, initialVelocity = 0f)
     }
-    // The chrome arrives with the artwork, not before it - and only if nobody
-    // has asked to leave in the meantime. This await is where the old code went
-    // wrong: the close had already taken `chrome` to zero, and animating it back
-    // to one here faded the header and the sheet *in* over a dialog that was
-    // leaving. The flag is re-read after the suspension for that reason.
-    if (isClosing()) return
-    chrome.animateTo(1f, ExpressiveMotion.FastEffects)
 }

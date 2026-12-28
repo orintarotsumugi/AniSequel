@@ -3,6 +3,8 @@
 package com.anisequel.ui.screens.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,29 +12,39 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import coil.compose.AsyncImage
 import com.anisequel.data.model.ViewerProfile
 import com.anisequel.ui.components.AppVectorIcons
@@ -42,6 +54,8 @@ import com.anisequel.ui.components.expressive.bouncyPress
 fun ProfileCard(
     viewer: ViewerProfile,
     onOpenProfile: () -> Unit,
+    onOpenAnimeList: () -> Unit,
+    onOpenMangaList: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -119,18 +133,14 @@ fun ProfileCard(
                         )
                     }
                 }
-
-                IconButton(
-                    onClick = onOpenProfile,
-                    shapes = settingsIconButtonShapes(),
-                    modifier = Modifier.bouncyPress(pressedScale = 0.9f)
-                ) {
-                    Icon(
-                        imageVector = AppVectorIcons.OpenInBrowser,
-                        contentDescription = "Open AniList profile"
-                    )
-                }
             }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            ProfileShortcutStrip(
+                onOpenProfile = onOpenProfile,
+                onOpenAnimeList = onOpenAnimeList,
+                onOpenMangaList = onOpenMangaList
+            )
 
             viewer.statistics?.anime?.count?.let { count ->
                 Spacer(modifier = Modifier.height(14.dp))
@@ -155,5 +165,127 @@ fun ProfileCard(
                 }
             }
         }
+    }
+}
+
+/**
+ * The account's three one-tap hand-offs to AniList: the profile itself, the
+ * anime list and the manga list.
+ *
+ * These used to be a single icon button in the header row. Three 48dp buttons
+ * there would squeeze a long username into a column narrower than the status
+ * chip, so the group got its own line and labels. The connected outline (pill on
+ * the outer ends, small corners inside) is what makes it read as one shortcut
+ * group rather than three unrelated actions, and the profile segment keeps the
+ * primary container so the identity shortcut still leads.
+ */
+@Composable
+private fun ProfileShortcutStrip(
+    onOpenProfile: () -> Unit,
+    onOpenAnimeList: () -> Unit,
+    onOpenMangaList: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ProfileShortcutSegment(
+            label = "Profile",
+            onClickLabel = "Open AniList profile",
+            icon = AppVectorIcons.OpenInBrowser,
+            onClick = onOpenProfile,
+            containerColor = scheme.primaryContainer,
+            contentColor = scheme.onPrimaryContainer,
+            shape = RoundedCornerShape(
+                topStart = 24.dp,
+                bottomStart = 24.dp,
+                topEnd = 10.dp,
+                bottomEnd = 10.dp
+            ),
+            modifier = Modifier.weight(1f),
+            testTag = "profile_shortcut_profile"
+        )
+        ProfileShortcutSegment(
+            label = "Anime",
+            onClickLabel = "Open AniList anime list",
+            icon = AppVectorIcons.Tv,
+            onClick = onOpenAnimeList,
+            containerColor = scheme.surfaceContainerHigh,
+            contentColor = scheme.onSurface,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.weight(1f),
+            testTag = "profile_shortcut_anime_list"
+        )
+        ProfileShortcutSegment(
+            label = "Manga",
+            onClickLabel = "Open AniList manga list",
+            icon = AppVectorIcons.FavouriteManga,
+            onClick = onOpenMangaList,
+            containerColor = scheme.surfaceContainerHigh,
+            contentColor = scheme.onSurface,
+            shape = RoundedCornerShape(
+                topStart = 10.dp,
+                bottomStart = 10.dp,
+                topEnd = 24.dp,
+                bottomEnd = 24.dp
+            ),
+            modifier = Modifier.weight(1f),
+            testTag = "profile_shortcut_manga_list"
+        )
+    }
+}
+
+@Composable
+private fun ProfileShortcutSegment(
+    label: String,
+    onClickLabel: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    containerColor: Color,
+    contentColor: Color,
+    shape: Shape,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val haptics = LocalHapticFeedback.current
+    Row(
+        modifier = modifier
+            .bouncyPress(pressedScale = 0.94f, interactionSource = interactionSource)
+            .clip(shape)
+            .background(containerColor)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = onClickLabel
+            ) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+            .testTag(testTag)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

@@ -78,7 +78,7 @@ internal fun rememberSheetEntrance(
     // `coroutineScope` (and with it `onDismissed`) was effect launch order.
     LaunchedEffect(entrance, released, closing) {
         if (!released || closing) return@LaunchedEffect
-        entrance.animateTo(1f, ExpressiveMotion.SettleSpatial)
+        entrance.animateTo(1f, ExpressiveMotion.SettleSpatial, initialVelocity = 0f)
     }
     return entrance
 }
@@ -129,9 +129,19 @@ internal fun rememberSheetClose(
         val exit =
             if (travel != null) ExpressiveMotion.FastSpatial else ExpressiveMotion.SettleSpatial
         coroutineScope {
-            launch { entrance.animateTo(0f, exit) }
+            // Zero initial velocity: a Back during the opening otherwise carried
+            // the opening's speed into the reverse spring, pushing progress past
+            // the endpoint where coverTravelRect clamps it. The poster appeared to
+            // hang on the page for a frame before it started home.
+            launch { entrance.animateTo(0f, exit, initialVelocity = 0f) }
             if (travel != null) {
-                launch { travel.animateTo(0f, ExpressiveMotion.SettleSpatial) }
+                launch {
+                    travel.animateTo(
+                        0f,
+                        ExpressiveMotion.SettleSpatial,
+                        initialVelocity = 0f
+                    )
+                }
             }
         }
         onDismissed()

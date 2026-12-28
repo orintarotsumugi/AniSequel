@@ -568,6 +568,16 @@ override suspend fun getActivityReplyLikers(request: GraphQLRequest): GraphQLRes
         request: GraphQLRequest
     ): GraphQLResponse<RecommendationTagCollectionData> = notServed("recommendationTags")
 
+    override suspend fun getAccountOptions(
+        request: GraphQLRequest
+    ): GraphQLResponse<com.anisequel.data.model.AccountOptionsData> =
+        notServed("getAccountOptions")
+
+    override suspend fun updateAccountOptions(
+        request: GraphQLRequest
+    ): GraphQLResponse<com.anisequel.data.model.UpdateAccountOptionsData> =
+        notServed("updateAccountOptions")
+
     // The reachability probe, added with the status strip. These tests do not
     // check reachability; refusing keeps an accidental call from inventing one.
     override suspend fun ping(request: GraphQLRequest): GraphQLResponse<ApiStatusData> =
