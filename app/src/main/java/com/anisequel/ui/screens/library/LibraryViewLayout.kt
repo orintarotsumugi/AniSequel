@@ -103,20 +103,39 @@ internal fun posterProgress(entry: MediaListEntryItem, total: Int?): Int? {
     return entry.progress ?: if (completed) total else null
 }
 
-/** The cover proportion each Library mode asks for, including Mosaic's hero cell. */
-internal fun posterAspectRatio(
+/** The base width-over-height of a standard Library grid cell. */
+internal const val POSTER_COVER_ASPECT = 0.68f
+
+/** The base width-over-height of a Big cards cell, before the reader's size bias. */
+internal const val LARGE_CARD_ASPECT = 0.74f
+
+/**
+ * The base aspect a poster cell hands to `MediaPosterCell`.
+ *
+ * `MediaPosterCell` multiplies this by the card design's cover bias, so the
+ * landscape modes divide that bias back out to keep their own proportions - the
+ * mode owns its arrangement, and a Mosaic banner is not stretched by the card size.
+ * The same number is used by the grid, the skeleton and both previews so a wait or a
+ * preview cannot reflow into a differently shaped card.
+ */
+internal fun posterBaseAspect(
     hero: Boolean,
     wide: Boolean,
     large: Boolean,
     design: CardDesign
 ): Float = when {
-    hero -> MOSAIC_HERO_ASPECT
-    wide -> SPOTLIGHT_ASPECT
-    else -> cardCoverAspect(if (large) 0.74f else 0.68f, design)
+    hero -> MOSAIC_HERO_ASPECT / design.size.coverBias
+    wide -> SPOTLIGHT_ASPECT / design.size.coverBias
+    else -> if (large) LARGE_CARD_ASPECT else POSTER_COVER_ASPECT
 }
 
-internal fun posterCornerShape(compact: Boolean): RoundedCornerShape =
-    RoundedCornerShape(if (compact) ExpressiveShapes.MediumCorner else ExpressiveShapes.LargeCorner)
+/** The cover proportion each Library mode draws, including Mosaic's hero cell. */
+internal fun posterAspectRatio(
+    hero: Boolean,
+    wide: Boolean,
+    large: Boolean,
+    design: CardDesign
+): Float = cardCoverAspect(posterBaseAspect(hero, wide, large, design), design)
 
 /**
  * One title as a dense row: the List mode.

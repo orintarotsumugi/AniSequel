@@ -40,7 +40,6 @@ import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.cards.ListOwner
 import com.anisequel.ui.components.cards.LocalCardDesign
 import com.anisequel.ui.components.cards.MediaPosterCell
-import com.anisequel.ui.components.cards.POSTER_ASPECT
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.libraryRating
 import com.anisequel.ui.components.cards.toAlignment
@@ -55,6 +54,7 @@ import com.anisequel.ui.screens.library.LibraryTableHeader
 import com.anisequel.ui.screens.library.MOSAIC_HERO_ASPECT
 import com.anisequel.ui.screens.library.NovaLibraryRow
 import com.anisequel.ui.screens.library.SPOTLIGHT_ASPECT
+import com.anisequel.ui.screens.library.posterBaseAspect
 import com.anisequel.ui.screens.profile.LibraryFilter
 import com.anisequel.ui.screens.profile.libraryProgressLabel
 import com.anisequel.ui.theme.AniSequelTheme
@@ -277,6 +277,14 @@ private fun PreviewGridShape(
                         // wall", so Shelf - which never prints a name - drew one
                         // here, under the covers it was supposed to show without.
                         showTitle = mode.showsCaption,
+                        // The cell applies the card design's cover bias, so it is
+                        // handed the same base aspect the Library grid uses.
+                        aspect = posterBaseAspect(
+                            hero = false,
+                            wide = false,
+                            large = mode == LibraryViewMode.CARDS,
+                            design = LocalCardDesign.current
+                        ),
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -348,6 +356,13 @@ private fun PreviewMosaicShape(
                     entry = entries.getOrNull(index + 1),
                     style = style,
                     showTitle = mode.showsCaption,
+                    // Mosaic's row cells are ordinary poster cells, not the hero.
+                    aspect = posterBaseAspect(
+                        hero = false,
+                        wide = false,
+                        large = false,
+                        design = LocalCardDesign.current
+                    ),
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -382,6 +397,12 @@ private fun PreviewGroupedCoversShape(
                     entry = entries.getOrNull(index),
                     style = style,
                     showTitle = mode.showsCaption,
+                    aspect = posterBaseAspect(
+                        hero = false,
+                        wide = false,
+                        large = false,
+                        design = LocalCardDesign.current
+                    ),
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -406,8 +427,8 @@ private fun PreviewPosterCell(
     entry: MediaListEntryItem?,
     style: MediaCardStyle,
     showTitle: Boolean,
-    modifier: Modifier = Modifier,
-    aspect: Float = POSTER_ASPECT
+    aspect: Float,
+    modifier: Modifier = Modifier
 ) {
     // A null entry is a slot the reader's covers did not reach: the cell
     // still draws (same aspect, same caption height) with no cover, score

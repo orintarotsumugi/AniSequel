@@ -755,13 +755,6 @@ object AppExtraVectors {
     }
 
     /**
-     * The notification bell.
-     *
-     * Drawn here rather than borrowed from `Icons.Default`: the pinned icon set is
-     * the core subset, and a notification centre whose entry point is an envelope
-     * reads as mail rather than as the app activity inbox it opens.
-     */
-    /**
      * A person, for the profile header's following state.
      *
      * Hand-drawn because the bundled icon set has no person glyph at all (`Person`
@@ -832,6 +825,13 @@ object AppExtraVectors {
         }.build()
     }
 
+    /**
+     * The notification bell.
+     *
+     * Drawn here rather than borrowed from `Icons.Default`: the pinned icon set is
+     * the core subset, and a notification centre whose entry point is an envelope
+     * reads as mail rather than as the app activity inbox it opens.
+     */
     val NotificationBell: ImageVector by lazy {
         ImageVector.Builder(
             name = "NotificationBell",

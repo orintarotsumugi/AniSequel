@@ -76,8 +76,8 @@ import com.anisequel.ui.screens.library.unclassifiedLibraryEntries
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.cards.LocalMediaCardStyle
 import com.anisequel.ui.components.cards.ListOwner
+import com.anisequel.ui.components.cards.LocalCardDesign
 import com.anisequel.ui.components.cards.MediaPosterCell
-import com.anisequel.ui.components.cards.POSTER_ASPECT
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.libraryRating
 import com.anisequel.ui.components.cards.PosterSkeletonMosaic
@@ -94,11 +94,10 @@ import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.screens.library.LibraryGroupHeading
 import com.anisequel.ui.screens.library.LibraryListRow
-import com.anisequel.ui.screens.library.MOSAIC_HERO_ASPECT
 import com.anisequel.ui.screens.library.MOSAIC_HERO_EVERY
-import com.anisequel.ui.screens.library.SPOTLIGHT_ASPECT
 import com.anisequel.ui.screens.library.LibraryTableHeader
 import com.anisequel.ui.screens.library.libraryColumns
+import com.anisequel.ui.screens.library.posterBaseAspect
 import com.anisequel.ui.theme.AniSequelTheme
 import com.anisequel.ui.theme.LocalLibraryViewMode
 import kotlinx.coroutines.launch
@@ -1164,13 +1163,13 @@ private fun LazyGridScope.libraryContentItems(
                         entry = entry,
                         owner = listOwner,
                         isFavourite = entry.media.namespaceKey in favouriteIds,
-                        // Shelf and Cover wall are caption-free browsing modes; Shelf
-                        // packs five columns, so a title under each cover is cramped and
-                        // inconsistent with the Nova library view.
-                        showTitle = viewMode != LibraryViewMode.COVERS &&
-                            viewMode != LibraryViewMode.SHELF,
+                        // The mode answers whether a caption is printed, the same
+                        // property the Nova library grid and both Settings previews
+                        // read - Shelf and Cover wall are the caption-free modes.
+                        showTitle = viewMode.showsCaption,
                         hero = entry.media.namespaceKey in heroKeys,
                         wide = viewMode.usesWideStill,
+                        large = viewMode == LibraryViewMode.CARDS,
                         modifier = Modifier
                             .widthIn(max = ProfileMaxContentWidth)
                             .fillMaxWidth()
@@ -1446,9 +1445,9 @@ private fun LibrarySearchField(
 /**
  * One poster, placed by the reader's chosen card style.
  *
- * The layout lives in [MediaPosterCell], shared with the dashboard's sequel rows and
- * with the picker's own preview, so the three cannot each draw a different idea of
- * the same style. What stays here is what only the Library has: the progress count,
+ * The layout lives in [MediaPosterCell], shared with the Library grid and with the
+ * picker's own preview, so the three cannot each draw a different idea of the same
+ * style. What stays here is what only the Library has: the progress count,
  * the favourite mark, and the format line a card falls back to when there is no
  * rating to show.
  *
@@ -1497,10 +1496,16 @@ private fun LibraryPoster(
      * row - a column of posters twice the height of the screen, which is the shape
      * the mode is defined against.
      */
-    wide: Boolean = false
+    wide: Boolean = false,
+    /**
+     * Big cards' roomier proportion. Hero and wide cells keep the mode's own
+     * landscape shape regardless, through [posterBaseAspect].
+     */
+    large: Boolean = false
 ) {
     val media = entry.media
     val interactionSource = remember { MutableInteractionSource() }
+    val design = LocalCardDesign.current
     val style = LocalMediaCardStyle.current
     val title = media.displayName
     // A list entry carries the *owner's* score when AniList returns one, which is the
@@ -1526,11 +1531,9 @@ private fun LibraryPoster(
             score = score,
             style = style,
             titleVisible = showTitle,
-            aspect = when {
-                hero -> MOSAIC_HERO_ASPECT
-                wide -> SPOTLIGHT_ASPECT
-                else -> POSTER_ASPECT
-            },
+            // The same base aspect the Library grid passes: MediaPosterCell
+            // applies the card design's cover bias once, in one place.
+            aspect = posterBaseAspect(hero, wide, large, design),
             modifier = Modifier.fillMaxWidth(),
             overlay = {
                 val progress: String? = libraryProgressLabel(entry)
@@ -1587,7 +1590,9 @@ private fun LibraryPoster(
         // no "under" for it to belong to, and Cover only promised no repeated label;
         // it was still drawing "TV" beneath a captionless poster, which read as a
         // stray fragment rather than as a card style.
-        if (showTitle && score == null && style.titlePlacement != CardTitlePlacement.HIDDEN) {
+        if (showTitle && design.showTitles && score == null &&
+            style.titlePlacement != CardTitlePlacement.HIDDEN
+        ) {
             val format = media.formatLabel.takeIf { it.isNotBlank() }
             if (format != null && !title.contains(format, ignoreCase = true)) {
                 Spacer(modifier = Modifier.height(1.dp))

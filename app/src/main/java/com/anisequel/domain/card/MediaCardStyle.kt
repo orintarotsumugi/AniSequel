@@ -86,13 +86,13 @@ fun metaCornerFor(style: MediaCardStyle): PosterCorner =
     }
 
 /**
- * The card layouts the Library grid and the dashboard's sequel rows can draw.
+ * The card layouts the Library grid and a profile's poster list can draw.
  *
  * ## Why a style is a table of placements rather than a composable per style
  *
  * The alternative is a `when` over a hand-drawn layout per style on each surface, and this
- * app draws media cards in more than one place: the Library grid, the dashboard's
- * rows, and the picker's own preview. Seven layouts times three surfaces is
+ * app draws media cards in more than one place: the Library grid, a profile's poster
+ * list, and the picker's own preview. Seven layouts times three surfaces is
  * twenty-one layouts, and the one that goes stale is always the preview - it is the only copy
  * nobody taps, so a reader is shown a card the app does not build.
  *
@@ -263,8 +263,8 @@ enum class MediaCardStyle(
  * Who draws a card's rating.
  *
  * This used to be answered separately at each surface with a different rule: the
- * dashboard handed the poster rating only when the score was at least 75, while its
- * chip row stepped aside for every style with a poster rating. A sequel rated 74 was
+ * poster handed its rating only when the score was at least 75, while the caption
+ * row stepped aside for every style with a poster rating. A title rated 74 was
  * therefore drawn by neither - the one place the number could have been was the one
  * place that had been told not to draw it. One question, one answer.
  */

@@ -339,7 +339,16 @@ fun ExpressiveSegmentedBar(
     options: List<String>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /**
+     * Optional tags for call sites with an established segment tag.
+     *
+     * The segment's own tag is applied after the caller's modifier, so a
+     * `Modifier.testTag` on the bar cannot rename one segment without also
+     * naming the whole strip. Missing or shorter lists fall back to the
+     * default `expressive_segment_<label>` tag.
+     */
+    testTags: List<String>? = null
 ) {
     val haptics = LocalHapticFeedback.current
     Row(
@@ -445,7 +454,7 @@ fun ExpressiveSegmentedBar(
                         // bar's own segments already answer RadioButton.
                         role = Role.RadioButton
                     }
-                    .testTag("${EXPRESSIVE_TAG}segment_$label"),
+                    .testTag(testTags?.getOrNull(index) ?: "${EXPRESSIVE_TAG}segment_$label"),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -514,7 +523,17 @@ fun ExpressiveStateChip(
      */
     animateSelection: Boolean = true,
     /** What the tap will do, for a chip whose label is only a name. */
-    onClickLabel: String? = null
+    onClickLabel: String? = null,
+    /** An optional leading glyph, kept inline with the label. */
+    icon: ImageVector? = null,
+    /**
+     * The node's test tag, replacing the default.
+     *
+     * The chip's own tag is applied after the caller's modifier, so a
+     * `Modifier.testTag` passed by the caller was overwritten; a screen that
+     * already had a tag for this control passes it here instead.
+     */
+    testTag: String = "${EXPRESSIVE_TAG}chip_$label"
 ) {
     val background = chipBackgroundColor(
         animateSelection = animateSelection,
@@ -573,15 +592,26 @@ fun ExpressiveStateChip(
                 this.role = role
             }
             .padding(horizontal = 14.dp, vertical = 7.dp)
-            .testTag("${EXPRESSIVE_TAG}chip_$label"),
+            .testTag(testTag),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = foreground,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = foreground,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = foreground,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            )
+        }
     }
 }
 

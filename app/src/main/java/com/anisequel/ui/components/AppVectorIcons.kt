@@ -40,7 +40,6 @@ import com.anisequel.ui.components.icons.filled.ExpandLess
 import com.anisequel.ui.components.icons.filled.ExpandMore
 import com.anisequel.ui.components.icons.filled.Favorite
 import com.anisequel.ui.components.icons.filled.FilterList
-import com.anisequel.ui.components.icons.filled.FormatQuote
 import com.anisequel.ui.components.icons.filled.GridView
 import com.anisequel.ui.components.icons.filled.Group
 import com.anisequel.ui.components.icons.filled.Home
@@ -83,6 +82,7 @@ import com.anisequel.ui.components.icons.outlined.LightMode
 import com.anisequel.ui.components.icons.outlined.NewReleases
 import com.anisequel.ui.components.icons.outlined.RestartAlt
 import com.anisequel.ui.components.icons.outlined.Tune
+import com.anisequel.ui.components.icons.AppActionVectors
 import com.anisequel.ui.components.icons.AppCustomVectors
 import com.anisequel.ui.components.icons.AppExtraVectors
 import com.anisequel.ui.components.icons.MotionVectors
@@ -252,7 +252,11 @@ object AppVectorIcons {
     val StepDown = Icons.Default.Remove
     val Privacy = Icons.Default.Lock
     val LockOpen = Icons.Default.LockOpen
-    val Export = Icons.Default.Image
+
+    // Backup, tier, Wrap-Up and poster exports all use this one action. It was
+    // Material's Image glyph, which said "photo" on controls that hand over JSON
+    // and spreadsheets; the tray-and-arrow drawing says export on every one.
+    val Export = AppActionVectors.ExportAction
     val EditEntry = Icons.Default.Edit
 
     // The profile screen's four destinations. Every one is named for what the
@@ -314,7 +318,11 @@ object AppVectorIcons {
     val FavouriteCharacters = Icons.Default.EmojiPeople
     val FavouriteStaff = Icons.Default.Badge
     val FavouriteStudios = AppCustomVectors.StudioBuilding
-    val ProfileAbout = Icons.Default.FormatQuote
+    // The biography headings and the text-post chip used to share a quotation
+    // mark, which means "a quote" on both. They are two different things now:
+    // a person card for About and a lined page for a post.
+    val ProfileAbout = AppActionVectors.ProfileBio
+    val ProfilePost = AppActionVectors.TextPost
     val ProfileJoined = Icons.Default.CalendarMonth
     val ProfileUpdated = Icons.Default.Schedule
 
@@ -398,7 +406,10 @@ object AppVectorIcons {
     // Diagnostics moved from Info to Warning so the two rows do not share a mark.
     val SectionAbout = Icons.Default.Info
     val SectionUpdates = Icons.Default.SystemUpdate
-    val SectionHelp = Icons.AutoMirrored.Filled.MenuBook
+    // Not the manga book: Help & links and both credits cards wore the same
+    // MenuBook as Source, Chapter progress and Favourite manga, so the row read
+    // as a link into the manga section. A question mark has no second meaning.
+    val SectionHelp = AppActionVectors.HelpMark
     val SectionBackground = AppCustomVectors.SurfaceTones
     val SectionMotion = MotionVectors.MotionTrail
     val ThemeLight = Icons.Outlined.LightMode

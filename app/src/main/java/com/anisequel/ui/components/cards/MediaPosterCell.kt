@@ -47,8 +47,8 @@ import com.anisequel.ui.theme.AniSequelTheme
  * The card style the app is drawing right now.
  *
  * A composition local rather than a parameter on every card because the style is one
- * app-wide fact read by three unrelated surfaces - the Library grid, the dashboard's
- * sequel rows and the picker's preview - and threading it through each of their
+ * app-wide fact read by the shared card surfaces - the Library grid, a profile's
+ * poster list and the picker's preview - and threading it through each of their
  * signatures would let exactly one of them be handed the stale value. The precedent
  * is `LocalTitleMotion`: a presentation setting resolved once at the root.
  *
@@ -102,23 +102,20 @@ private val TITLE_SCRIM = Brush.verticalGradient(
  * idea of "Modern" while the grid drew another, the preview would be an advert for a
  * card the app does not build - and nothing would notice, because the preview is the
  * one copy nobody taps. So the preview calls this with a made-up title and a made-up
- * score, and the grid and the dashboard call it with real ones. There is then exactly
- * one place a style can be wrong.
+ * score, and the Library grid and profile poster list call it with real ones. There
+ * is then exactly one place a style can be wrong.
  *
  * [overlay] is where each surface adds what only it has: the Library's progress pill
- * and favourite star, the dashboard's format pill. It is drawn last, so a surface's
+ * and favourite star, or the profile list's badges. It is drawn last, so a surface's
  * own mark is never hidden behind the cell's - and it is a [BoxScope] receiver
  * because the corners belong to the artwork's box, not to the card's column.
  *
- * The caller owns the width. The Library grid passes `fillMaxWidth()` and the
- * dashboard's row passes a fixed poster width, because one card is a grid cell and
- * the other is the leading artwork of a horizontal card; forcing either here is how
- * a fixed-size poster ends up filling a row.
+ * The caller owns the width. The grid passes `fillMaxWidth()` because a card is a
+ * grid cell; forcing a width here is how a fixed-size poster ends up filling a row.
  *
  * [posterModifier] is for a gesture that belongs to the *artwork* rather than to the
- * card. The dashboard's poster opens the full-screen cover viewer on a tap and a
- * hold, and the text beside it does nothing - so that gesture cannot go on the
- * cell's own modifier, which also covers the title and the rating line.
+ * card, so it cannot go on the cell's own modifier, which also covers the title and
+ * the rating line.
  *
  * A null [score] draws no rating anywhere, in any style: a card with an empty badge
  * is a control that has forgotten what it was for.
@@ -132,6 +129,15 @@ fun MediaPosterCell(
     modifier: Modifier = Modifier,
     style: MediaCardStyle = LocalMediaCardStyle.current,
     aspect: Float = POSTER_ASPECT,
+    /**
+     * The cover URL the detail page's shared-element flight starts from.
+     *
+     * Defaults to [coverUrl] so a normal poster opens from its own artwork. The
+     * Library grid passes null for a landscape crop (Mosaic hero, Spotlight still)
+     * because the cover the detail page opens on is portrait, and flying from a
+     * picture the reader never saw at that size is a jump rather than a transition.
+     */
+    pressOriginUrl: String? = coverUrl,
     contentDescription: String? = null,
     posterModifier: Modifier = Modifier,
     /**
@@ -183,6 +189,7 @@ fun MediaPosterCell(
             posterModifier = posterModifier,
             titleStyle = titleStyle,
             ratingStyle = ratingStyle,
+            pressOriginUrl = pressOriginUrl,
             // Stretched with the chosen size so a two-across card is a bigger
             // picture rather than the same cover with a wider gap beside it.
             aspect = cardCoverAspect(aspect, design),
@@ -343,6 +350,7 @@ private fun PosterArtwork(
     posterModifier: Modifier,
     titleStyle: TextStyle,
     ratingStyle: TextStyle,
+    pressOriginUrl: String?,
     aspect: Float,
     overlay: @Composable BoxScope.() -> Unit
 ) {
@@ -357,7 +365,7 @@ private fun PosterArtwork(
             // pressed, so the page's flight asks here for the rectangle rather
             // than guessing one from the grid. Inert if the card is not one that
             // opens a title.
-            .detailCoverPressOrigin(imageUrl)
+            .detailCoverPressOrigin(pressOriginUrl?.takeIf { it.isNotBlank() })
             .fillMaxWidth()
             .aspectRatio(aspect)
             .then(
