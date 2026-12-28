@@ -45,6 +45,24 @@ class ContinueRailStyleTest {
         assertEquals(ContinueRailStyle.POSTER, ContinueRailStyle.DEFAULT)
     }
 
+    /**
+     * Glass shipped in 3.6.0 and was removed in 3.6.1. An install that had it
+     * selected still has "glass" in its preferences, so the fallback has to land
+     * on the shipped poster card rather than an empty choice or a crash.
+     */
+    @Test
+    fun `the retired glass style falls back to the poster card`() {
+        assertTrue(
+            "GLASS was removed from ContinueRailStyle; its storage value must be gone",
+            ContinueRailStyle.entries.none { it.storageValue == "glass" }
+        )
+        assertEquals(
+            "a stored glass preference must fall back to the default poster card",
+            ContinueRailStyle.POSTER,
+            ContinueRailStyle.fromStorage("glass")
+        )
+    }
+
     @Test
     fun `the style local is dynamic, not static`() {
         val locals = code("app/src/main/java/com/anisequel/ui/theme/LayoutLocals.kt")

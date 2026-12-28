@@ -8,9 +8,8 @@ package com.anisequel.domain.ui
  * [POSTER] is the shipped layout and stays the default so an upgrade changes
  * nothing. [INSIDE] moves every line onto the cover itself, [WAVE] goes wide
  * with the Material 3 wavy progress line under the details, [CINEMA] lays the
- * text and the wavy line over the bottom of wide artwork, [GLASS] floats a
- * frosted info panel over its lower edge, and [SPLIT] puts the cover and the
- * details side by side.
+ * text and the wavy line over the bottom of wide artwork, and [SPLIT] puts the
+ * cover and the details side by side.
  *
  * Stored by [storageValue] rather than ordinal, like every other interface
  * enum: reordering the entries must not silently repaint an install's rail, and
@@ -40,11 +39,6 @@ enum class ContinueRailStyle(
         storageValue = "cinema",
         displayName = "Cinema",
         blurb = "Wide artwork with the title and a wavy progress line over the bottom edge."
-    ),
-    GLASS(
-        storageValue = "glass",
-        displayName = "Glass",
-        blurb = "A portrait cover with a frosted info panel floating over its lower edge."
     ),
     SPLIT(
         storageValue = "split",

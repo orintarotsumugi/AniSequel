@@ -314,7 +314,7 @@ internal fun ActivityTextCard(
                 modifier = Modifier.padding(top = 10.dp)
             ) {
                 SequelInfoChip(
-                    icon = AppVectorIcons.ProfileAbout,
+                    icon = AppVectorIcons.ProfilePost,
                     label = "Post"
                 )
                 EngagementAction(

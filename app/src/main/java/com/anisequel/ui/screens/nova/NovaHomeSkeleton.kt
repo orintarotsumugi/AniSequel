@@ -326,7 +326,6 @@ private fun ContinueCardSkeleton(phase: State<Float>, style: ContinueRailStyle) 
         ContinueRailStyle.INSIDE -> InsideContinueCardSkeleton(phase)
         ContinueRailStyle.WAVE -> WaveContinueCardSkeleton(phase)
         ContinueRailStyle.CINEMA -> CinemaContinueCardSkeleton(phase)
-        ContinueRailStyle.GLASS -> GlassContinueCardSkeleton(phase)
         ContinueRailStyle.SPLIT -> SplitContinueCardSkeleton(phase)
     }
 }
@@ -360,8 +359,6 @@ private fun PosterContinueCardSkeleton(phase: State<Float>) {
         SkeletonBar(phase, Modifier.fillMaxWidth(0.92f), 14.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
         Spacer(Modifier.height(8.dp))
         SkeletonBar(phase, Modifier.fillMaxWidth(0.72f), 14.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
-        Spacer(Modifier.height(12.dp))
-        SkeletonBar(phase, Modifier.fillMaxWidth(), 4.dp, ExpressiveShapes.full)
         Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -371,6 +368,8 @@ private fun PosterContinueCardSkeleton(phase: State<Float>) {
             Spacer(Modifier.width(4.dp))
             SkeletonBar(phase, Modifier.width(30.dp), 10.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
         }
+        Spacer(Modifier.height(5.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(), 4.dp, ExpressiveShapes.full)
     }
 }
 
@@ -474,47 +473,6 @@ private fun CinemaContinueCardSkeleton(phase: State<Float>) {
             SkeletonBar(phase, Modifier.fillMaxWidth(0.52f), 13.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
             Spacer(Modifier.height(8.dp))
             SkeletonBar(phase, Modifier.fillMaxWidth(), 10.dp, ExpressiveShapes.pill)
-        }
-    }
-}
-
-@Composable
-private fun GlassContinueCardSkeleton(phase: State<Float>) {
-    // Mirrors the glass card: the frosted panel sits over the lower edge of a
-    // portrait cover rather than hanging below it.
-    Box(
-        modifier = Modifier
-            .width(132.dp)
-            .aspectRatio(0.70f)
-            .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
-    ) {
-        ShimmerBox(
-            modifier = Modifier.fillMaxSize(),
-            shape = RectangleShape,
-            phase = phase
-        )
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(10.dp)
-        ) {
-            SkeletonBar(phase, Modifier.fillMaxWidth(0.32f), 8.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
-            Spacer(Modifier.height(5.dp))
-            SkeletonBar(phase, Modifier.fillMaxWidth(0.88f), 13.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
-            Spacer(Modifier.height(4.dp))
-            SkeletonBar(phase, Modifier.fillMaxWidth(0.64f), 13.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SkeletonBar(phase, Modifier.weight(1f), 9.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
-                Spacer(Modifier.width(4.dp))
-                SkeletonBar(phase, Modifier.width(28.dp), 9.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
-            }
-            Spacer(Modifier.height(7.dp))
-            SkeletonBar(phase, Modifier.fillMaxWidth(), 4.dp, ExpressiveShapes.full)
         }
     }
 }
