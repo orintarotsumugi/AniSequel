@@ -1,7 +1,9 @@
 package com.anisequel.data.repository
 
+import com.anisequel.data.model.AccountOptionsPatch
 import com.anisequel.data.model.ActivityDetail
 import com.anisequel.data.model.ActivityLikeState
+import com.anisequel.data.model.AniListAccountOptions
 import com.anisequel.data.model.ActivityReply
 import com.anisequel.data.model.ActivityReplyWindow
 import com.anisequel.data.model.CharacterProfile
@@ -798,6 +800,27 @@ interface AniListRepository {
      */
     suspend fun recommendationTagOptions(): Result<List<String>> =
         unsupported("recommendationTagOptions")
+
+    /**
+     * The viewer's server-side AniList preferences, read fresh.
+     *
+     * Defaulted to refuse for the same reason the other optional calls are: demo
+     * mode has no account settings, and pretending it had read them would show a
+     * form of invented values.
+     */
+    suspend fun getAccountOptions(): Result<AniListAccountOptions> =
+        unsupported("getAccountOptions")
+
+    /**
+     * Writes a partial update to the viewer's AniList preferences.
+     *
+     * Defaulted to refuse so test doubles that only exercise local preferences
+     * keep compiling without pretending a server write landed.
+     */
+    suspend fun updateAccountOptions(
+        patch: AccountOptionsPatch
+    ): Result<AniListAccountOptions> =
+        unsupported("updateAccountOptions")
 }
 
 /**

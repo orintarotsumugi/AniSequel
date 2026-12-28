@@ -2,7 +2,9 @@ package com.anisequel.data.repository
 
 import android.util.Log
 import com.anisequel.data.diagnostics.DiagnosticsSession
+import com.anisequel.data.model.AccountOptionsPatch
 import com.anisequel.data.model.ActivityLikeState
+import com.anisequel.data.model.AniListAccountOptions
 import com.anisequel.data.model.ActivityDetail
 import com.anisequel.data.model.ActivityFeedData
 import com.anisequel.data.model.PersonKind
@@ -26,6 +28,7 @@ import com.anisequel.data.model.MediaCoverKey
 import com.anisequel.data.model.MediaEntryEdit
 import com.anisequel.data.model.MediaFriend
 import com.anisequel.data.model.MediaListCollection
+import com.anisequel.data.model.MediaListOptions
 import com.anisequel.data.model.MediaName
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.MediaRecommendationPage
@@ -44,6 +47,7 @@ import com.anisequel.data.model.ThreadNode
 import com.anisequel.data.model.UserActivityPage
 import com.anisequel.data.model.UserMessagesPage
 import com.anisequel.data.model.UserOverview
+import com.anisequel.data.model.ViewerOptions
 import com.anisequel.data.model.ViewerProfile
 import com.anisequel.data.model.sortedForDisplay
 import com.anisequel.data.model.toMediaFriend
@@ -1438,6 +1442,104 @@ class AniListRepositoryImpl(
             apiService::getUserByName
         ).mapRequire { it.user.require("No AniList user called \"$name\".") }
     }
+
+    /**
+     * Reads the account settings fresh.
+     *
+     * Deliberately not answered from [viewerCache]: the cached viewer is 30 minutes
+     * old and carries only the fields the dashboard needs, while this screen is
+     * where the server's current choices are edited. Entering Settings after
+     * changing a preference on the AniList website must show the website's value.
+     */
+    override suspend fun getAccountOptions(): Result<AniListAccountOptions> =
+        execute(
+            GraphQLRequest(query = GraphQLQueries.GET_ACCOUNT_OPTIONS),
+            apiService::getAccountOptions
+        ).mapRequire { data ->
+            val payload = data.viewer.require("No AniList account settings were returned.")
+            AniListAccountOptions.from(payload.options, payload.mediaListOptions)
+        }
+
+    /**
+     * Writes a partial `UpdateUser` and folds the returned options into the cached
+     * viewer.
+     *
+     * The mutation answers with the full options selection rather than echoing the
+     * request, so the screen can treat that answer as truth. Display-affecting
+     * fields also drop the cached lists/details/overview because their contents
+     * reflect the old scoring format, title language or adult-visibility choice.
+     */
+    override suspend fun updateAccountOptions(
+        patch: AccountOptionsPatch
+    ): Result<AniListAccountOptions> {
+        val epoch = sessionEpoch.get()
+        val result = execute(
+            GraphQLRequest(
+                query = GraphQLQueries.UPDATE_ACCOUNT_OPTIONS,
+                variables = accountOptionsVariables(patch)
+            ),
+            apiService::updateAccountOptions
+        ).mapRequire { data ->
+            data.user.require("No response from the account settings update.")
+        }
+        result.getOrNull()?.let { payload ->
+            if (sessionEpoch.get() == epoch) {
+                knownViewer()?.let { existing ->
+                    storeViewer(
+                        existing.withAccountOptions(payload.options, payload.mediaListOptions),
+                        epoch
+                    )
+                }
+            }
+            if (patch.affectsDisplayedData()) {
+                invalidateLists()
+            }
+        }
+        return result.map { payload ->
+            AniListAccountOptions.from(payload.options, payload.mediaListOptions)
+        }
+    }
+
+    private fun accountOptionsVariables(patch: AccountOptionsPatch): Map<String, Any?> {
+        val variables = LinkedHashMap<String, Any?>()
+        patch.displayAdultContent?.let { variables["displayAdultContent"] = it }
+        patch.includeAdultContentInSearch?.let { variables["includeAdultContentInSearch"] = it }
+        patch.includeAdultContentInQuickSearch?.let {
+            variables["includeAdultContentInQuickSearch"] = it
+        }
+        patch.displayAdultActivities?.let { variables["displayAdultActivities"] = it }
+        patch.airingNotifications?.let { variables["airingNotifications"] = it }
+        patch.restrictMessagesToFollowing?.let {
+            variables["restrictMessagesToFollowing"] = it
+        }
+        patch.titleLanguage?.let { variables["titleLanguage"] = it }
+        patch.staffNameLanguage?.let { variables["staffNameLanguage"] = it }
+        patch.scoreFormat?.let { variables["scoreFormat"] = it }
+        patch.rowOrder?.let { variables["rowOrder"] = it }
+        patch.profileColor?.let { variables["profileColor"] = it }
+        patch.activityMergeTime?.let { variables["activityMergeTime"] = it }
+        patch.disabledListActivity?.let { statuses ->
+            variables["disabledListActivity"] = statuses.map { (status, disabled) ->
+                mapOf("disabled" to disabled, "type" to status.apiValue)
+            }
+        }
+        return variables
+    }
+
+    private fun ViewerProfile.withAccountOptions(
+        options: ViewerOptions?,
+        mediaListOptions: MediaListOptions?
+    ): ViewerProfile = copy(
+        options = options ?: this.options,
+        mediaListOptions = if (mediaListOptions != null) {
+            (this.mediaListOptions ?: MediaListOptions()).copy(
+                scoreFormat = mediaListOptions.scoreFormat ?: this.mediaListOptions?.scoreFormat,
+                rowOrder = mediaListOptions.rowOrder ?: this.mediaListOptions?.rowOrder
+            )
+        } else {
+            this.mediaListOptions
+        }
+    )
 
     override suspend fun getUserAnimeList(
         userId: Int,

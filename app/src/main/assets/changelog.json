@@ -1,6 +1,23 @@
 {
   "versions": [
     {
+      "version": "3.6.2",
+      "entries": [
+        {
+          "title": "Cover flights arrive and return in one motion",
+          "detail": "Opening and closing a title's cover no longer holds for a frame: reverse flights start from rest instead of inheriting the opening's speed, the page entrance and poster travel leave together, and the full-screen viewer's chrome and artwork now animate simultaneously on both entry and exit. The flight path is kept inside a controlled corridor so its bow and sway never wander across the page's controls, and the trailing wake is fuller."
+        },
+        {
+          "title": "Profile card gains one-tap AniList shortcuts",
+          "detail": "The account card in Settings now has a connected strip of three shortcuts for your AniList profile, anime list and manga list. Each segment carries its own icon and label, the profile action keeps the primary tone, and every tap springs with haptic feedback. The profile details and anime entry count stay where they were."
+        },
+        {
+          "title": "AniList account settings sync from Settings",
+          "detail": "The AniList account page now edits your server-side AniList preferences: adult content and search visibility, title and staff-name languages, scoring format, list row order, airing notifications, message restrictions, activity merge timing, which list statuses create activity, and profile colour. Values load fresh from AniList on entry, every change is written through UpdateUser, controls disable while saving, and failures surface inline with a retry."
+        }
+      ]
+    },
+    {
       "version": "3.6.1",
       "entries": [
         {

@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.model.ViewerProfile
+import com.anisequel.data.repository.AniListRepository
 import com.anisequel.data.repository.AuthRepositoryImpl
 import com.anisequel.data.repository.CommentMediaSettings
 import com.anisequel.data.repository.MediaPreferences
@@ -69,6 +70,7 @@ fun EditSettingsTab(
     viewer: ViewerProfile? = null,
     totalWatchedCount: Int? = null,
     totalMissedCount: Int? = null,
+    aniListRepository: AniListRepository? = null,
     modifier: Modifier = Modifier
 ) {
     val authState by authViewModel.uiState.collectAsStateWithLifecycle()
@@ -78,10 +80,17 @@ fun EditSettingsTab(
         if (viewer != null) {
             ProfileCard(
                 viewer = viewer,
-                // AniList's own profile page, not a Settings route: this is the one
-                // place the app can show the account as AniList sees it.
+                // AniList's own pages, not Settings routes: this is the one place
+                // the app can show the account as AniList sees it, alongside the
+                // two lists the profile card points at.
                 onOpenProfile = {
                     openExternalUrl(context, "https://anilist.co/user/${viewer.name}")
+                },
+                onOpenAnimeList = {
+                    openExternalUrl(context, "https://anilist.co/user/${viewer.name}/animelist")
+                },
+                onOpenMangaList = {
+                    openExternalUrl(context, "https://anilist.co/user/${viewer.name}/mangalist")
                 }
             )
         } else {
@@ -98,6 +107,12 @@ fun EditSettingsTab(
                 totalMissedCount = totalMissedCount,
                 isSignedIn = viewer != null
             )
+        }
+
+        // Account options are server-side AniList settings, so they are only
+        // meaningful for a signed-in viewer with a repository to read them from.
+        if (viewer != null && aniListRepository != null) {
+            AniListAccountOptionsCard(repository = aniListRepository)
         }
 
         SectionCard(

@@ -94,6 +94,7 @@ fun NavGraphBuilder.settingsDestinations(
             notificationAlertStore = notificationAlertStore,
             startOnNotifications = startOnNotifications,
             checkApiReachability = aniListRepository::checkApiReachability,
+            aniListRepository = aniListRepository,
             viewer = signedInViewer,
             totalWatchedCount = totalWatchedCount,
             totalMissedCount = totalMissedCount,
