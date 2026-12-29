@@ -1,6 +1,7 @@
 package com.anisequel.ui.screens.settings
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -34,6 +35,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +46,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -52,6 +55,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -97,8 +101,29 @@ fun SectionCard(
     iconContainer: Color? = null,
     iconContent: Color? = null,
     iconShape: Shape? = null,
+    /**
+     * Optional collapse state. Null keeps the card always open, which is what
+     * every Settings card did before Motion studio; when both this and
+     * [onToggleExpanded] are supplied the header becomes the toggle and the
+     * body is left out of composition while collapsed.
+     *
+     * Leaving the body out (rather than hiding it) matters for Motion studio:
+     * a folded page-preview or cover-flight preview must stop running its
+     * animations instead of ticking below an invisible card.
+     */
+    expanded: Boolean? = null,
+    onToggleExpanded: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
+    val collapsible = expanded != null && onToggleExpanded != null
+    val isExpanded = expanded == true
+    // Kept as the state object and read inside graphicsLayer so the chevron
+    // rotates in the draw phase instead of recomposing the whole card each frame.
+    val chevronRotation = animateFloatAsState(
+        targetValue = if (isExpanded) 180f else 0f,
+        animationSpec = ExpressiveMotion.FastSpatial,
+        label = "section_chevron"
+    )
     val scheme = MaterialTheme.colorScheme
     val palette = settingsTilePalette()
     val resolvedContainer = iconContainer ?: palette.first
@@ -148,35 +173,120 @@ fun SectionCard(
                 .padding(18.dp)
                 .animateContentSize(animationSpec = ExpressiveMotion.FastSpatialSize)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (icon != null) {
-                    Box(
-                        modifier = Modifier.size(40.dp).clip(resolvedShape).background(resolvedContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(imageVector = icon, contentDescription = null, tint = resolvedContent, modifier = Modifier.size(20.dp))
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(text = title, style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold, color = scheme.onSurface,
-                        modifier = Modifier.semantics { heading() })
-                    if (subtitle != null) {
-                        Spacer(modifier = Modifier.height(3.dp))
-                        CollapsibleText(text = subtitle, style = MaterialTheme.typography.bodySmall,
-                            color = scheme.onSurfaceVariant)
-                    }
-                }
-                if (badge != null) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    badge()
-                }
+            SectionCardHeader(
+                title = title,
+                icon = icon,
+                subtitle = subtitle,
+                badge = badge,
+                iconContainer = resolvedContainer,
+                iconContent = resolvedContent,
+                iconShape = resolvedShape,
+                collapsible = collapsible,
+                isExpanded = isExpanded,
+                chevronRotation = chevronRotation,
+                onToggleExpanded = onToggleExpanded
+            )
+            if (expanded != false) {
+                Spacer(modifier = Modifier.height(16.dp))
+                content()
             }
-            Spacer(modifier = Modifier.height(16.dp))
-            content()
         }
     }
+}
+
+/**
+ * The header row of a [SectionCard]: icon tile, title, subtitle, optional badge
+ * and the collapse chevron.
+ *
+ * Split out of [SectionCard] because the icon/subtitle/badge/collapse branches
+ * pushed the card body past CodeFactor's complexity ceiling (16 against 15) once
+ * the optional collapse state arrived. Keeping the header here also puts the
+ * toggle semantics next to the chevron they describe, and [chevronRotation] stays
+ * a State so the rotation is still read in the draw phase.
+ */
+@Composable
+private fun SectionCardHeader(
+    title: String,
+    icon: ImageVector?,
+    subtitle: String?,
+    badge: (@Composable () -> Unit)?,
+    iconContainer: Color,
+    iconContent: Color,
+    iconShape: Shape,
+    collapsible: Boolean,
+    isExpanded: Boolean,
+    chevronRotation: State<Float>,
+    onToggleExpanded: (() -> Unit)?
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .sectionCardToggle(
+                collapsible = collapsible,
+                isExpanded = isExpanded,
+                title = title,
+                onToggleExpanded = onToggleExpanded
+            ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            Box(
+                modifier = Modifier.size(40.dp).clip(iconShape).background(iconContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(imageVector = icon, contentDescription = null, tint = iconContent, modifier = Modifier.size(20.dp))
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold, color = scheme.onSurface,
+                modifier = Modifier.semantics { heading() })
+            if (subtitle != null) {
+                Spacer(modifier = Modifier.height(3.dp))
+                CollapsibleText(text = subtitle, style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant)
+            }
+        }
+        if (badge != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            badge()
+        }
+        if (collapsible) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = AppVectorIcons.ExpandMore,
+                contentDescription = null,
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(24.dp)
+                    .graphicsLayer { rotationZ = chevronRotation.value }
+            )
+        }
+    }
+}
+
+/**
+ * The header's collapse interaction, extracted so its branches do not count
+ * against [SectionCard]. Null [onToggleExpanded] keeps the header inert.
+ */
+private fun Modifier.sectionCardToggle(
+    collapsible: Boolean,
+    isExpanded: Boolean,
+    title: String,
+    onToggleExpanded: (() -> Unit)?
+): Modifier = if (collapsible && onToggleExpanded != null) {
+    clip(ExpressiveShapes.extraLarge)
+        .clickable(
+            role = Role.Button,
+            onClickLabel = if (isExpanded) "Collapse $title" else "Expand $title"
+        ) { onToggleExpanded() }
+        .semantics {
+            stateDescription = if (isExpanded) "Expanded" else "Collapsed"
+        }
+} else {
+    this
 }
 
 /**

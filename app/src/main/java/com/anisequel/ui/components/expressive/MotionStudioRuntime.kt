@@ -19,8 +19,8 @@ object MotionStudioRuntime {
     var settings: MotionStudioSettings by mutableStateOf(MotionStudioSettings.DEFAULT)
 
     /** Shared spring stiffness scaled by the studio's multiplier. */
-    fun stiffness(base: Float): Float =
-        (base * settings.springStiffness).coerceAtLeast(1f)
+    fun stiffness(base: Float, source: MotionStudioSettings? = null): Float =
+        (base * (source ?: settings).springStiffness).coerceAtLeast(1f)
 
     /**
      * Shared spring damping mapped from the 0..1 bounce slider.
@@ -28,11 +28,16 @@ object MotionStudioRuntime {
      * 0.5 leaves the shipped damping untouched; 1 lowers it to a fifth (a
      * visible overshoot), 0 raises it to overdamped. `noOvershoot` always wins:
      * the press-down half and every alpha/colour spring must stay non-bouncy
-     * regardless of what the studio asks for.
+     * regardless of what the studio asks for. `source` lets a live preview use
+     * its draft value without writing the app-wide runtime first.
      */
-    fun damping(base: Float, noOvershoot: Boolean = false): Float {
+    fun damping(
+        base: Float,
+        noOvershoot: Boolean = false,
+        source: MotionStudioSettings? = null
+    ): Float {
         if (noOvershoot) return Spring.DampingRatioNoBouncy
-        val factor = 1f - (settings.springBounce - 0.5f) * 1.6f
+        val factor = 1f - ((source ?: settings).springBounce - 0.5f) * 1.6f
         return (base * factor).coerceIn(0.15f, 1f)
     }
 }

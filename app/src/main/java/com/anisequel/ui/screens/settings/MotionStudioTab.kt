@@ -3,14 +3,11 @@
 package com.anisequel.ui.screens.settings
 
 import android.animation.ValueAnimator
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -25,10 +22,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.repository.CoverFlightPreset
@@ -38,7 +33,6 @@ import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.data.repository.UiPageTransition
 import com.anisequel.ui.components.AppVectorIcons
-import com.anisequel.ui.components.GuardedAnimatedContent
 import com.anisequel.ui.components.detail.applyTo
 import com.anisequel.ui.components.rememberIsResumed
 import kotlinx.coroutines.launch
@@ -98,6 +92,14 @@ internal fun MotionStudioTab(
     // replay: any committed answer replays the flight once, and a tap on the stage
     // or the named Replay button goes through the same counter.
     var previewRun by remember { mutableIntStateOf(0) }
+    // Accordion: the editing cards fold so one set of controls is open at a time,
+    // while Live preview above them stays permanently expanded. Cover flight is
+    // the default because it is the flight with the most knobs and the one the
+    // preview above is named for.
+    var expandedCard by remember { mutableStateOf<String?>("Cover flight") }
+    val toggleCard: (String) -> Unit = { title ->
+        expandedCard = if (expandedCard == title) null else title
+    }
 
     val commit: (MotionStudioSettings) -> Unit = { updated ->
         val normalized = updated.normalized()
@@ -117,22 +119,29 @@ internal fun MotionStudioTab(
 
         PageTransitionsCard(
             draft = draft,
+            run = previewRun,
             onDraft = { draft = it.normalized() },
             onCommit = commit,
-            onReplay = replay
+            onReplay = replay,
+            expanded = expandedCard == "Page transitions",
+            onToggleExpanded = { toggleCard("Page transitions") }
         )
 
         CoverFlightCard(
             draft = draft,
             onDraft = { draft = it.normalized() },
             onCommit = commit,
-            onReplay = replay
+            onReplay = replay,
+            expanded = expandedCard == "Cover flight",
+            onToggleExpanded = { toggleCard("Cover flight") }
         )
 
         SmoothnessCard(
             draft = draft,
             onDraft = { draft = it.normalized() },
-            onCommit = commit
+            onCommit = commit,
+            expanded = expandedCard == "Smoothness",
+            onToggleExpanded = { toggleCard("Smoothness") }
         )
 
         // The pre-existing motion-style picker and sample, unchanged: its card's
@@ -140,7 +149,9 @@ internal fun MotionStudioTab(
         MotionSection(
             themePreferences = themePreferences,
             settings = settings,
-            scope = scope
+            scope = scope,
+            expanded = expandedCard == "Style and sample",
+            onToggleExpanded = { toggleCard("Style and sample") }
         )
     }
 }
@@ -156,7 +167,7 @@ private fun LivePreviewCard(
     SectionCard(
         title = "Live preview",
         icon = AppVectorIcons.SectionMotion,
-        subtitle = "The real cover flight, drawn with the values being edited"
+        subtitle = "Opening the Info page, drawn with the values being edited"
     ) {
         CoverFlightPreview(
             settings = draft,
@@ -224,16 +235,21 @@ private fun SystemMotionNotice() {
 @Composable
 private fun PageTransitionsCard(
     draft: MotionStudioSettings,
+    run: Int,
     onDraft: (MotionStudioSettings) -> Unit,
     onCommit: (MotionStudioSettings) -> Unit,
-    onReplay: () -> Unit
+    onReplay: () -> Unit,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit
 ) {
     SectionCard(
         title = "Page transitions",
         icon = AppVectorIcons.Tune,
-        subtitle = "How Settings pages open and close, and the springs behind them"
+        subtitle = "How Settings pages open and close, and the springs behind them",
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded
     ) {
-        PageTransitionDemo()
+        PageTransitionPreview(settings = draft, run = run)
         Spacer(modifier = Modifier.height(12.dp))
 
         SettingsFieldLabel(text = "Transition style")
@@ -327,79 +343,22 @@ private fun PageTransitionsCard(
     }
 }
 
-/**
- * A tiny page stack that uses [settingsLevelTransition] itself.
- *
- * The demo has the same nullable-state shape as the real screen: opening is a
- * non-null target (OPEN), Back is null (CLOSE), so both halves of the studio's
- * speed sliders are exercised rather than a generic crossfade that would look the
- * same for every option.
- */
-@Composable
-private fun PageTransitionDemo() {
-    var page by remember { mutableStateOf<Int?>(null) }
-    val shape = MaterialTheme.shapes.medium
-    val scheme = MaterialTheme.colorScheme
-    GuardedAnimatedContent(
-        targetState = page,
-        transitionSpec = { settingsLevelTransition() },
-        label = "motion_studio_page_transition_demo",
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(150.dp)
-            .clip(shape)
-            .background(scheme.surfaceContainerHighest)
-            .testTag("motion_studio_page_transition_demo")
-    ) { target ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    if (target == null) scheme.surfaceContainerHigh else scheme.primaryContainer
-                )
-                .padding(16.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = if (target == null) "Settings page" else "Opened page",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (target == null) {
-                        scheme.onSurface
-                    } else {
-                        scheme.onPrimaryContainer
-                    },
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                SettingsButton(
-                    text = if (target == null) "Open a page" else "Back",
-                    variant = SettingsButtonVariant.Text,
-                    onClick = { page = if (target == null) 0 else null },
-                    testTag = if (target == null) {
-                        "motion_studio_demo_open"
-                    } else {
-                        "motion_studio_demo_close"
-                    }
-                )
-            }
-        }
-    }
-}
-
 /** Presets and every curve number for the cover's path. */
 @Composable
 private fun CoverFlightCard(
     draft: MotionStudioSettings,
     onDraft: (MotionStudioSettings) -> Unit,
     onCommit: (MotionStudioSettings) -> Unit,
-    onReplay: () -> Unit
+    onReplay: () -> Unit,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit
 ) {
     SectionCard(
         title = "Cover flight",
         icon = AppVectorIcons.ViewGrid,
-        subtitle = "The path one cover takes between a card and the page or viewer"
+        subtitle = "The path one cover takes between a card and the page or viewer",
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded
     ) {
         SettingsFieldLabel(text = "Preset")
         Spacer(modifier = Modifier.height(8.dp))
@@ -602,12 +561,16 @@ private fun CurveSlider(
 private fun SmoothnessCard(
     draft: MotionStudioSettings,
     onDraft: (MotionStudioSettings) -> Unit,
-    onCommit: (MotionStudioSettings) -> Unit
+    onCommit: (MotionStudioSettings) -> Unit,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit
 ) {
     SectionCard(
         title = "Smoothness",
         icon = AppVectorIcons.SectionAppearance,
-        subtitle = "How the moving copy is lit and blended"
+        subtitle = "How the moving copy is lit and blended",
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded
     ) {
         CardDesignSlider(
             label = "Shadow strength",
