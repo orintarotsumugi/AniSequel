@@ -1,6 +1,27 @@
 {
   "versions": [
     {
+      "version": "3.6.9",
+      "entries": [
+        {
+          "title": "Motion style sample becomes a comet flight lab",
+          "detail": "The Style and sample card now plays a curved comet flight with a style-tinted glow, tapered trail and arrival burst before the shared press spring, and the stage wears a style badge and a haloed press pill. Every style still runs its real ExpressiveMotion tokens, Instant stays completely still, and the sample replays from the stage, the chips or Replay sample."
+        },
+        {
+          "title": "Motion studio cards fold with live previews",
+          "detail": "Motion studio's editing cards now collapse into an accordion while the Live preview stays open. The cover-flight preview is a clear Library card opening the Info page, with a dashed path guide and locally drawn cover artwork, and both previews redraw from the draft while a slider is still moving."
+        },
+        {
+          "title": "Cover flight preview reacts to every setting",
+          "detail": "Changing any cover-flight or smoothness value now visibly updates the preview: curve and spring edits change the path and replay, and shadow, trail, edge blur, corner glow and fold depth are drawn on the flying copy as they are in the app. Releasing a slider replays the flight with the draft spring stiffness and bounce."
+        },
+        {
+          "title": "Page transition preview shows the Settings push and back",
+          "detail": "The Page transitions card now plays a miniature Settings shelf pushing into the Motion studio page and dropping back on Back, using the real Settings-level transition with the draft style, open speed and close speed. Tap the shelf row to open it and the back arrow to pop it; every edit replays the move."
+        }
+      ]
+    },
+    {
       "version": "3.6.8",
       "entries": [
         {
