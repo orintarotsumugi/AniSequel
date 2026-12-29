@@ -152,6 +152,7 @@ object AppVectorIcons {
     // these two are the single-glyph versions for buttons and section headers.
     val BrokenHeart = AppCustomVectors.BrokenHeart
     val HeartMended = AppCustomVectors.HeartMended
+    val MusicNote = AppCustomVectors.MusicNote
     val Grass = AppExtraVectors.GrassTuft
     // The Seasonal settings page's own glyph. It used to be [Grass], which is the
     // "go touch grass" recovery action on a failed API call; the two pages need

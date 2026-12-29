@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.alternativeTitleRows
 import com.anisequel.data.model.isManga
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.studioCredits
 import com.anisequel.data.model.synonymList
 import com.anisequel.ui.components.AppVectorIcons
@@ -104,7 +106,10 @@ fun InfoMetaRowsSection(
 
     if (titleRows.isEmpty() && synonyms.isEmpty() && producers.isEmpty()) return
 
-    var open by remember { mutableStateOf<MetaRow?>(null) }
+    // The section is a constant-keyed list item, so a relation hop keeps this
+    // composition alive. Keying the open sheet on the namespace closes the
+    // previous title's list instead of leaving it over the new title.
+    var open by remember(media.namespaceKey) { mutableStateOf<MetaRow?>(null) }
     val sheetState = rememberFullHeightSheetState()
     val border = BorderStroke(
         1.dp,
@@ -284,7 +289,12 @@ private fun MetaRowButton(
 private fun TitleRows(rows: List<Pair<String, String>>, border: BorderStroke) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         rows.forEach { (label, value) ->
-            TitleRow(label = label, value = value, border = border)
+            // Keyed by the name rather than list position: a refreshed title can
+            // drop or reorder a row, and the copy tick belongs to the name it
+            // acknowledged rather than to whichever name slides into that index.
+            key(label, value) {
+                TitleRow(label = label, value = value, border = border)
+            }
         }
     }
 }
