@@ -35,6 +35,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -172,71 +173,120 @@ fun SectionCard(
                 .padding(18.dp)
                 .animateContentSize(animationSpec = ExpressiveMotion.FastSpatialSize)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (collapsible) {
-                            Modifier
-                                .clip(ExpressiveShapes.extraLarge)
-                                .clickable(
-                                    role = Role.Button,
-                                    onClickLabel = if (isExpanded) {
-                                        "Collapse $title"
-                                    } else {
-                                        "Expand $title"
-                                    }
-                                ) { onToggleExpanded() }
-                                .semantics {
-                                    stateDescription = if (isExpanded) "Expanded" else "Collapsed"
-                                }
-                        } else {
-                            Modifier
-                        }
-                    ),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (icon != null) {
-                    Box(
-                        modifier = Modifier.size(40.dp).clip(resolvedShape).background(resolvedContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(imageVector = icon, contentDescription = null, tint = resolvedContent, modifier = Modifier.size(20.dp))
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(text = title, style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold, color = scheme.onSurface,
-                        modifier = Modifier.semantics { heading() })
-                    if (subtitle != null) {
-                        Spacer(modifier = Modifier.height(3.dp))
-                        CollapsibleText(text = subtitle, style = MaterialTheme.typography.bodySmall,
-                            color = scheme.onSurfaceVariant)
-                    }
-                }
-                if (badge != null) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    badge()
-                }
-                if (collapsible) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Icon(
-                        imageVector = AppVectorIcons.ExpandMore,
-                        contentDescription = null,
-                        tint = scheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .size(24.dp)
-                            .graphicsLayer { rotationZ = chevronRotation.value }
-                    )
-                }
-            }
+            SectionCardHeader(
+                title = title,
+                icon = icon,
+                subtitle = subtitle,
+                badge = badge,
+                iconContainer = resolvedContainer,
+                iconContent = resolvedContent,
+                iconShape = resolvedShape,
+                collapsible = collapsible,
+                isExpanded = isExpanded,
+                chevronRotation = chevronRotation,
+                onToggleExpanded = onToggleExpanded
+            )
             if (expanded != false) {
                 Spacer(modifier = Modifier.height(16.dp))
                 content()
             }
         }
     }
+}
+
+/**
+ * The header row of a [SectionCard]: icon tile, title, subtitle, optional badge
+ * and the collapse chevron.
+ *
+ * Split out of [SectionCard] because the icon/subtitle/badge/collapse branches
+ * pushed the card body past CodeFactor's complexity ceiling (16 against 15) once
+ * the optional collapse state arrived. Keeping the header here also puts the
+ * toggle semantics next to the chevron they describe, and [chevronRotation] stays
+ * a State so the rotation is still read in the draw phase.
+ */
+@Composable
+private fun SectionCardHeader(
+    title: String,
+    icon: ImageVector?,
+    subtitle: String?,
+    badge: (@Composable () -> Unit)?,
+    iconContainer: Color,
+    iconContent: Color,
+    iconShape: Shape,
+    collapsible: Boolean,
+    isExpanded: Boolean,
+    chevronRotation: State<Float>,
+    onToggleExpanded: (() -> Unit)?
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .sectionCardToggle(
+                collapsible = collapsible,
+                isExpanded = isExpanded,
+                title = title,
+                onToggleExpanded = onToggleExpanded
+            ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            Box(
+                modifier = Modifier.size(40.dp).clip(iconShape).background(iconContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(imageVector = icon, contentDescription = null, tint = iconContent, modifier = Modifier.size(20.dp))
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold, color = scheme.onSurface,
+                modifier = Modifier.semantics { heading() })
+            if (subtitle != null) {
+                Spacer(modifier = Modifier.height(3.dp))
+                CollapsibleText(text = subtitle, style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant)
+            }
+        }
+        if (badge != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            badge()
+        }
+        if (collapsible) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = AppVectorIcons.ExpandMore,
+                contentDescription = null,
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(24.dp)
+                    .graphicsLayer { rotationZ = chevronRotation.value }
+            )
+        }
+    }
+}
+
+/**
+ * The header's collapse interaction, extracted so its branches do not count
+ * against [SectionCard]. Null [onToggleExpanded] keeps the header inert.
+ */
+private fun Modifier.sectionCardToggle(
+    collapsible: Boolean,
+    isExpanded: Boolean,
+    title: String,
+    onToggleExpanded: (() -> Unit)?
+): Modifier = if (collapsible && onToggleExpanded != null) {
+    clip(ExpressiveShapes.extraLarge)
+        .clickable(
+            role = Role.Button,
+            onClickLabel = if (isExpanded) "Collapse $title" else "Expand $title"
+        ) { onToggleExpanded() }
+        .semantics {
+            stateDescription = if (isExpanded) "Expanded" else "Collapsed"
+        }
+} else {
+    this
 }
 
 /**
