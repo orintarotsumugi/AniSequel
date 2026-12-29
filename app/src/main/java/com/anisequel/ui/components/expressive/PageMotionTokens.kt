@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.snap
 import androidx.compose.ui.unit.IntOffset
+import com.anisequel.data.repository.MotionStudioSettings
 import com.anisequel.data.repository.MotionStyle
 
 /**
@@ -22,8 +23,55 @@ import com.anisequel.data.repository.MotionStyle
  */
 internal object PageMotionTokens {
 
+    /**
+     * The app's spatial settle spring rebuilt with an explicit [settings] value.
+     *
+     * Motion studio's cover-flight preview runs the same one-shot settle as the
+     * real flight, but must read the draft's stiffness/bounce rather than the
+     * stored runtime values until the finger lifts. The style table matches
+     * ExpressiveMotion.SettleSpatial: Smooth/Snappy stay non-bouncing, while
+     * Chill/Floaty/Dreamy take the expressive damping.
+     */
+    fun settleSpatial(settings: MotionStudioSettings): FiniteAnimationSpec<Float> =
+        when (ExpressiveMotion.speed) {
+            MotionStyle.INSTANT -> snap()
+            MotionStyle.SMOOTH -> spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessMedium, settings)
+            )
+            MotionStyle.SNAPPY -> spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessHigh, settings)
+            )
+            MotionStyle.CHILL -> spring(
+                dampingRatio = MotionStudioRuntime.damping(
+                    base = Spring.DampingRatioNoBouncy,
+                    source = settings
+                ),
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessMedium, settings)
+            )
+            MotionStyle.FLOATY -> spring(
+                dampingRatio = MotionStudioRuntime.damping(
+                    base = Spring.DampingRatioLowBouncy,
+                    source = settings
+                ),
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessLow, settings)
+            )
+            MotionStyle.DREAMY -> spring(
+                dampingRatio = MotionStudioRuntime.damping(
+                    base = Spring.DampingRatioLowBouncy,
+                    source = settings
+                ),
+                stiffness = MotionStudioRuntime.stiffness(Spring.StiffnessVeryLow, settings)
+            )
+        }
+
     /** Horizontal/vertical slide spring for a page move. */
-    fun slide(fast: Boolean, speedScale: Float): FiniteAnimationSpec<IntOffset> {
+    fun slide(
+        fast: Boolean,
+        speedScale: Float,
+        settings: MotionStudioSettings? = null
+    ): FiniteAnimationSpec<IntOffset> {
         if (ExpressiveMotion.speed == MotionStyle.INSTANT) return snap()
         val baseDamping = when (ExpressiveMotion.speed) {
             MotionStyle.SMOOTH -> Spring.DampingRatioNoBouncy
@@ -47,14 +95,19 @@ internal object PageMotionTokens {
         return spring(
             dampingRatio = MotionStudioRuntime.damping(
                 base = baseDamping,
-                noOvershoot = baseDamping == Spring.DampingRatioNoBouncy
+                noOvershoot = baseDamping == Spring.DampingRatioNoBouncy,
+                source = settings
             ),
-            stiffness = MotionStudioRuntime.stiffness(baseStiffness * scale * scale)
+            stiffness = MotionStudioRuntime.stiffness(baseStiffness * scale * scale, settings)
         )
     }
 
     /** Fade for a page move; never overshoots, only its speed follows the slider. */
-    fun fade(fast: Boolean, speedScale: Float): FiniteAnimationSpec<Float> {
+    fun fade(
+        fast: Boolean,
+        speedScale: Float,
+        settings: MotionStudioSettings? = null
+    ): FiniteAnimationSpec<Float> {
         if (ExpressiveMotion.speed == MotionStyle.INSTANT) return snap()
         val baseStiffness = when (ExpressiveMotion.speed) {
             MotionStyle.SMOOTH -> Spring.StiffnessMedium
@@ -68,12 +121,15 @@ internal object PageMotionTokens {
         val scale = speedScale.coerceIn(0.5f, 1.5f)
         return spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = MotionStudioRuntime.stiffness(baseStiffness * scale * scale)
+            stiffness = MotionStudioRuntime.stiffness(baseStiffness * scale * scale, settings)
         )
     }
 
     /** Scale for a page move; settles onto the display and follows the speed slider. */
-    fun scale(speedScale: Float): FiniteAnimationSpec<Float> {
+    fun scale(
+        speedScale: Float,
+        settings: MotionStudioSettings? = null
+    ): FiniteAnimationSpec<Float> {
         if (ExpressiveMotion.speed == MotionStyle.INSTANT) return snap()
         val baseStiffness = when (ExpressiveMotion.speed) {
             MotionStyle.SMOOTH -> Spring.StiffnessMedium
@@ -86,7 +142,7 @@ internal object PageMotionTokens {
         val scale = speedScale.coerceIn(0.5f, 1.5f)
         return spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = MotionStudioRuntime.stiffness(baseStiffness * scale * scale)
+            stiffness = MotionStudioRuntime.stiffness(baseStiffness * scale * scale, settings)
         )
     }
 }

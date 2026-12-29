@@ -225,4 +225,190 @@ class MotionStudioTest {
         assertTrue("the storage read does not clamp through normalized()", storage.contains(").normalized()"))
         assertTrue("the storage write does not clamp through normalized()", storage.contains("value.normalized()"))
     }
+
+    @Test
+    fun `motion studio cards collapse while the live preview stays open`() {
+        val components = code(settingsDir + "SettingsComponents.kt")
+        assertTrue(
+            "SectionCard has no optional collapse state",
+            components.contains("expanded: Boolean? = null") &&
+                components.contains("onToggleExpanded: (() -> Unit)? = null")
+        )
+        assertTrue(
+            "a collapsed SectionCard must omit its body from composition",
+            components.contains("if (expanded != false)")
+        )
+
+        val tab = code(settingsDir + "MotionStudioTab.kt")
+        listOf(
+            "Page transitions",
+            "Cover flight",
+            "Smoothness",
+            "Style and sample"
+        ).forEach { title ->
+            assertTrue(
+                "\"$title\" is not wired to the accordion state",
+                tab.contains("expanded = expandedCard == \"$title\"")
+            )
+        }
+        val livePreview = tab
+            .substringAfter("private fun LivePreviewCard(")
+            .substringBefore("private fun SystemMotionNotice(")
+        assertFalse(
+            "Live preview must stay permanently expanded, not collapse with the editor",
+            livePreview.contains("onToggleExpanded")
+        )
+        val section = code(settingsDir + "MotionSection.kt")
+        assertTrue(
+            "Style and sample cannot be toggled from the studio accordion",
+            section.contains("expanded = expanded") &&
+                section.contains("onToggleExpanded = onToggleExpanded")
+        )
+    }
+
+    @Test
+    fun `page transition preview uses the real settings transition with draft values`() {
+        val preview = code(settingsDir + "PageTransitionPreview.kt")
+        listOf(
+            "settingsLevelTransition(settings)",
+            "SettingsHubPreview(",
+            "MotionStudioPagePreview(",
+            "SettingsSubHeader(",
+            "\"Settings\"",
+            "\"Motion studio\"",
+            "settings.uiTransition",
+            "settings.uiOpenSpeed",
+            "settings.uiCloseSpeed"
+        ).forEach { symbol ->
+            assertTrue(
+                "the page preview no longer uses \"$symbol\"",
+                preview.contains(symbol)
+            )
+        }
+        assertFalse(
+            "the page preview still calls the stored-runtime transition with no draft",
+            preview.contains("settingsLevelTransition()")
+        )
+
+        val tab = code(settingsDir + "MotionStudioTab.kt")
+        assertTrue(
+            "the Page transitions card does not pass the draft and run into the preview",
+            tab.contains("PageTransitionPreview(settings = draft, run = run)")
+        )
+        assertFalse(
+            "the old rectangle PageTransitionDemo came back",
+            tab.contains("PageTransitionDemo(") ||
+                tab.contains("\"Settings page\"") ||
+                tab.contains("\"Opened page\"")
+        )
+    }
+
+    @Test
+    fun `cover flight preview opens the Info page and reacts to draft edits`() {
+        val preview = code(settingsDir + "CoverFlightPreview.kt")
+        listOf(
+            "Opening the Info page",
+            "\"Info\"",
+            "\"Library\"",
+            "InfoPageMini(",
+            "LibraryCardMini(",
+            "coverTravelRect(",
+            "PageMotionTokens.settleSpatial(",
+            "snapshotFlow",
+            "collectLatest",
+            "snapTo(0.55f)"
+        ).forEach { symbol ->
+            assertTrue(
+                "the cover preview lost \"$symbol\"",
+                preview.contains(symbol)
+            )
+        }
+        assertFalse(
+            "the preview must replay on the draft spring, not the stored runtime spring",
+            preview.contains("ExpressiveMotion.SettleSpatial")
+        )
+        assertTrue(
+            "the live preview card does not describe the Info-page scene",
+            source(settingsDir + "MotionStudioTab.kt").contains("Opening the Info page")
+        )
+    }
+
+    @Test
+    fun `draft settings reach the transition and spring helpers explicitly`() {
+        val transitions = code(settingsDir + "SettingsTransitions.kt")
+        assertTrue(
+            "settingsLevelTransition has no draft override",
+            transitions.contains("settings: MotionStudioSettings? = null")
+        )
+        listOf("settings?.uiTransition", "settings?.uiOpenSpeed", "settings?.uiCloseSpeed")
+            .forEach { token ->
+                assertTrue(
+                    "settingsLevelTransition ignores \"$token\"",
+                    transitions.contains(token)
+                )
+            }
+        val tokens = code(
+            "app/src/main/java/com/anisequel/ui/components/expressive/PageMotionTokens.kt"
+        )
+        assertTrue(
+            "PageMotionTokens has no draft-driven settle spring",
+            tokens.contains("fun settleSpatial(settings: MotionStudioSettings)")
+        )
+        val runtime = code(
+            "app/src/main/java/com/anisequel/ui/components/expressive/MotionStudioRuntime.kt"
+        )
+        assertTrue(
+            "MotionStudioRuntime cannot take an explicit draft source",
+            runtime.contains("source: MotionStudioSettings? = null")
+        )
+    }
+
+    @Test
+    fun `the motion sample draws a style-aware comet flight in the draw phase`() {
+        val section = code(settingsDir + "MotionSection.kt")
+        val sample = section.substringAfter("internal fun MotionSample")
+        listOf(
+            "drawWithCache",
+            "onDrawBehind",
+            "travel.value",
+            "impact.value",
+            "ExpressiveMotion.DefaultSpatial",
+            "ExpressiveMotion.FastSpatial",
+            "ExpressiveMotion.PressSpatialIn",
+            "ExpressiveMotion.PressSpatialOut",
+            "PathEffect.dashPathEffect",
+            "motionSampleLook(style)",
+            "look.trailReach",
+            "look.sparks",
+            "motionGlyph(style)"
+        ).forEach { symbol ->
+            assertTrue(
+                "the motion sample lost \"$symbol\" from its comet-flight stage",
+                sample.contains(symbol)
+            )
+        }
+        assertFalse(
+            "the motion sample went back to recomposing on animated colours",
+            sample.contains("animateColorAsState(")
+        )
+        listOf(
+            "INSTANT",
+            "SMOOTH",
+            "SNAPPY",
+            "CHILL",
+            "FLOATY",
+            "DREAMY"
+        ).forEach { style ->
+            assertTrue(
+                "motionSampleLook has no visual entry for $style",
+                section.contains("MotionStyle.$style -> MotionSampleLook(")
+            )
+        }
+        assertTrue(
+            "Instant must draw no trail, glow or sparks so the still style stays still",
+            section.contains(
+                "MotionStyle.INSTANT -> MotionSampleLook(trailReach = 0f, trailAlpha = 0f, glow = 0f, sparks = 0)"
+            )
+        )
+    }
 }

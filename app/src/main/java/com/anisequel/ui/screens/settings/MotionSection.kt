@@ -7,19 +7,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,16 +30,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.repository.MotionStyle
@@ -121,7 +119,9 @@ internal fun DisplaySection(
 internal fun MotionSection(
     themePreferences: ThemePreferences,
     settings: ThemeSettings,
-    scope: CoroutineScope
+    scope: CoroutineScope,
+    expanded: Boolean? = null,
+    onToggleExpanded: (() -> Unit)? = null
 ) {
     // Every chip tap replays the stage, including the already-selected style:
     // the refresh stage learned this the hard way, when a first tap on a style
@@ -134,10 +134,12 @@ internal fun MotionSection(
         // The screen's header already says "Motion"; this card is about which feel.
         title = "Style and sample",
         icon = AppVectorIcons.SectionMotion,
-        subtitle = "How much the app animates",
+        subtitle = "Pick a feel, watch it fly",
         iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
         iconContent = MaterialTheme.colorScheme.onTertiaryContainer,
-        iconShape = expressiveShape(ExpressiveShapes.flower)
+        iconShape = expressiveShape(ExpressiveShapes.flower),
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded
     ) {
         MotionSample(style = settings.motionStyle, run = previewRun)
         Spacer(modifier = Modifier.height(10.dp))
@@ -233,30 +235,38 @@ internal fun MotionSection(
 /**
  * One stage that plays the chosen style's own physics.
  *
- * Two pieces, because the app's motion is two interactions: a piece travels to a
- * marked point with a ghost trail behind it, then the style's own glyph on a
- * capsule takes a press. Both drivers are the style's real tokens -
- * [ExpressiveMotion.DefaultSpatial] for the travel and
- * [ExpressiveMotion.PressSpatialIn] / [ExpressiveMotion.PressSpatialOut] for the
- * press - so the sample cannot flatter a style the app does not use.
+ * The app's motion is two interactions, so the stage shows both: a piece flies
+ * a curved track to a marked pad with a comet trail and an arrival burst, then
+ * a capsule takes a press. Every driver is the style's real token -
+ * [ExpressiveMotion.DefaultSpatial] for the flight,
+ * [ExpressiveMotion.FastSpatial] for the arrival burst and
+ * [ExpressiveMotion.PressSpatialIn] / [ExpressiveMotion.PressSpatialOut] for
+ * the press - so the sample cannot flatter a style the app does not use. Only
+ * the styling around the motion (trail reach, glow, burst sparks) is keyed to
+ * the style; the physics is untouched.
  *
- * The travel is **not** clamped to the marker. Chill and Floaty are defined by the
+ * The flight is **not** clamped to the pad. Chill and Floaty are defined by the
  * way they pass it and come back, and the old sample clamped the dot so an
- * overshoot could not leave the card - which hid the one frame this preview exists
- * to show. The marker stops short of the stage's end instead, so the overshoot has
- * somewhere to go. Tapping replays it: one-shot, never infinite, because a sample
- * that never stops is a screen that never settles.
+ * overshoot could not leave the card - which hid the one frame this preview
+ * exists to show. The pad stops short of the stage's end instead, so the
+ * overshoot has somewhere to go. Tapping replays it: one-shot, never infinite,
+ * because a sample that never stops is a screen that never settles.
  */
 @Composable
 internal fun MotionSample(style: MotionStyle, run: Int = 0) {
     var replay by remember(style) { mutableIntStateOf(0) }
     val resumed = rememberIsResumed()
 
-    // Two drivers rather than one: the travel and the press are two springs with
-    // different jobs, and a single progress value could only ever approximate one of
-    // them. Both live inside the sample, so leaving the page stops the animation.
+    // Three drivers rather than one: the flight, the arrival burst and the press
+    // are different springs with different jobs, and a single progress value could
+    // only ever approximate one of them. All live inside the sample, so leaving
+    // the page stops the animation.
     val travel = remember(style) { Animatable(0f) }
     val press = remember(style) { Animatable(1f) }
+    // Starts at rest (1f = burst finished and invisible): the pad must be quiet
+    // while the piece is still in the air, and the burst must not replay merely
+    // because the stage recomposed.
+    val impact = remember(style) { Animatable(1f) }
 
     // Gated on resumed like the refresh stage: a sample that plays out while
     // the app is backgrounded (or before the reader has scrolled it into view
@@ -266,30 +276,50 @@ internal fun MotionSample(style: MotionStyle, run: Int = 0) {
         if (!resumed) return@LaunchedEffect
         press.snapTo(1f)
         travel.snapTo(0f)
+        impact.snapTo(1f)
         // The token is the preview: INSTANT snaps, SMOOTH arrives clean, SNAPPY is
         // quicker than SMOOTH, CHILL overshoots, FLOATY drifts. No bespoke spec
         // here, or the sample could flatter a style the app does not actually use.
         travel.animateTo(1f, ExpressiveMotion.DefaultSpatial)
+        // The burst fires as the piece reaches the pad, in parallel with the press
+        // rather than between the flight and the press: waiting for it would add a
+        // third beat to a sample that is meant to show two interactions.
+        if (style == MotionStyle.INSTANT) {
+            impact.snapTo(1f)
+        } else {
+            impact.snapTo(0f)
+            launch { impact.animateTo(1f, ExpressiveMotion.FastSpatial) }
+        }
         // Sequenced after the travel rather than with it: two springs overlapping in
         // a card this small read as one shaky shape, not as two behaviours.
         press.animateTo(0.9f, ExpressiveMotion.PressSpatialIn)
         press.animateTo(1f, ExpressiveMotion.PressSpatialOut)
     }
 
-    val stageBase = MaterialTheme.colorScheme.surfaceContainerHigh
-    val stageLit = MaterialTheme.colorScheme.secondaryContainer
+    val scheme = MaterialTheme.colorScheme
+    val stageBase = scheme.surfaceContainerHigh
+    val stageLit = scheme.secondaryContainer
     // The rail and its markers are the *measurement* in this demo: 0.26 and 0.58 of
     // `onSurfaceVariant` measured 1.4:1 and 2.3:1 on a light card, so the two things
     // a reader is meant to compare against each other were both nearly invisible.
     // The derived rungs are 2:1 and 3.5:1 - still quiet, and ordered.
     val railColor = AniSequelTheme.emphasis.divider
     val markerColor = AniSequelTheme.emphasis.muted
-    val dotColor = MaterialTheme.colorScheme.primary
-    val nearGhost = MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
-    val farGhost = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-    val hintColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val capsuleColor = MaterialTheme.colorScheme.primary
-    val onCapsule = MaterialTheme.colorScheme.onPrimary
+    val dotColor = scheme.primary
+    val haloColor = scheme.primary
+    val sparkColor = scheme.tertiary
+    val hrColor = scheme.secondary
+    val hintColor = scheme.onSurfaceVariant
+    val capsuleColor = scheme.primary
+    val capsuleHalo = scheme.primary.copy(alpha = 0.22f)
+    val onCapsule = scheme.onPrimary
+    val badgeContainer = scheme.primaryContainer
+    val badgeContent = scheme.onPrimaryContainer
+    val trailColor = dotColor
+    val look = remember(style) { motionSampleLook(style) }
+    val stageGradient = remember(stageBase, stageLit) {
+        Brush.verticalGradient(listOf(stageLit, stageBase))
+    }
 
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -305,150 +335,300 @@ internal fun MotionSample(style: MotionStyle, run: Int = 0) {
             ) { replay++ }
             .testTag("motion_preview")
     ) {
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(150.dp)
-                // The stage's colour used to be lerped in composition, so this
-                // whole sample recomposed on every frame of the animation it was
-                // previewing - a preview of motion that made the screen do more
-                // work than the motion. The driver is read in the draw phase now.
-                .drawBehind {
-                    drawRect(
-                        color = lerp(
-                            stageBase,
-                            stageLit,
-                            travel.value.coerceIn(0f, 1f)
+                .height(178.dp)
+                // The whole stage is drawn in one pass: background, curved rail,
+                // pad rings, comet tail, orb, arrival burst and sparks. The
+                // geometry and the dashed rail path are cached per size; only the
+                // animatable values are read in onDrawBehind, so the sample
+                // animates in the draw phase instead of recomposing every frame.
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    val orbRadius = 8.dp.toPx()
+                    val pad = 20.dp.toPx()
+                    val baseY = h * 0.47f
+                    val start = Offset(pad + orbRadius, baseY)
+                    // The pad stops short of the right edge so the spring's
+                    // overshoot has somewhere to go.
+                    val span = ((w - pad * 2f - orbRadius * 2f) * 0.76f).coerceAtLeast(1f)
+                    val settle = Offset(start.x + span, baseY)
+                    val lift = 34.dp.toPx()
+                    val control = Offset((start.x + settle.x) / 2f, baseY - lift * 2f)
+                    fun pointAt(t: Float): Offset {
+                        val u = 1f - t
+                        return Offset(
+                            x = u * u * start.x + 2f * u * t * control.x + t * t * settle.x,
+                            y = u * u * start.y + 2f * u * t * control.y + t * t * settle.y
                         )
-                    )
-                }
-                .padding(horizontal = 16.dp)
-        ) {
-            val dotSize = 30.dp
-            // 78% of the inner width, not 100%: the marker is the settle point and
-            // the fifth left over is the spring's room to overshoot into.
-            val travelPx = with(LocalDensity.current) {
-                ((maxWidth - dotSize) * 0.78f).toPx().coerceAtLeast(0f)
-            }
+                    }
 
-            Column(modifier = Modifier.fillMaxSize()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(62.dp)
-                        // The rail and the marker never move, so they are drawn rather
-                        // than laid out - one shape each, no boxes to measure.
-                        .drawBehind {
-                            val centreY = size.height / 2f
-                            val startX = dotSize.toPx() / 2f
-                            drawLine(
-                                color = railColor,
-                                start = Offset(startX, centreY),
-                                end = Offset(startX + travelPx, centreY),
-                                strokeWidth = 3.dp.toPx(),
-                                cap = StrokeCap.Round
-                            )
-                            drawLine(
-                                color = markerColor,
-                                start = Offset(startX + travelPx, centreY - 9.dp.toPx()),
-                                end = Offset(startX + travelPx, centreY + 9.dp.toPx()),
-                                strokeWidth = 2.5.dp.toPx(),
-                                cap = StrokeCap.Round
+                    // Dashed guide rail, sampled as a quadratic arc.
+                    val rail = Path().apply {
+                        moveTo(start.x, start.y)
+                        for (i in 1..32) {
+                            val p = pointAt(i / 32f)
+                            lineTo(p.x, p.y)
+                        }
+                    }
+
+                    onDrawBehind {
+                        val raw = travel.value
+                        val lit = raw.coerceIn(0f, 1f)
+                        val t = raw.coerceIn(0f, 1.32f)
+                        val orbPos = pointAt(t)
+
+                        // Stage wash: the cached secondary gradient at an opacity that
+                        // warms as the piece crosses the stage. Instant draws no wash,
+                        // leaving the plain container colour.
+                        drawRect(
+                            brush = stageGradient,
+                            alpha = if (look.glow <= 0f) 0f else 0.55f * lit
+                        )
+
+                        // Ambient glow that travels with the orb. Zero under Instant so
+                        // the still style stays still.
+                        if (look.glow > 0f) {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        haloColor.copy(alpha = 0.30f * look.glow),
+                                        Color.Transparent
+                                    ),
+                                    center = orbPos,
+                                    radius = orbRadius * 5.2f
+                                ),
+                                radius = orbRadius * 5.2f,
+                                center = orbPos
                             )
                         }
-                ) {
-                    // The trail, behind the piece and shrinking with distance. A
-                    // stationary dot on a line reads as a slider; the ghosts are what
-                    // make the track read as movement at every speed, including the
-                    // slow one, where the piece itself barely appears to move.
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .size(dotSize)
-                            .graphicsLayer {
-                                translationX = travelPx * (travel.value - 0.10f).coerceAtLeast(0f)
-                                scaleX = 0.64f
-                                scaleY = 0.64f
-                            }
-                            .clip(CircleShape)
-                            .background(farGhost)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .size(dotSize)
-                            .graphicsLayer {
-                                translationX = travelPx * (travel.value - 0.05f).coerceAtLeast(0f)
-                                scaleX = 0.8f
-                                scaleY = 0.8f
-                            }
-                            .clip(CircleShape)
-                            .background(nearGhost)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .size(dotSize)
-                            .graphicsLayer {
-                                // Raw, unclamped progress: the overshoot is the point.
-                                translationX = travelPx * travel.value
-                                val dotScale = 1f + 0.07f * travel.value
-                                scaleX = dotScale
-                                scaleY = dotScale
-                            }
-                            .clip(CircleShape)
-                            .background(dotColor)
-                    )
-                }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .graphicsLayer {
-                                // The press tokens, not a scale chosen for the
-                                // drawing: this is the same squash every button in
-                                // the app gives under a finger.
-                                scaleX = press.value
-                                scaleY = press.value
-                            }
-                            .clip(ExpressiveShapes.pill)
-                            .background(capsuleColor)
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = motionGlyph(style),
-                            contentDescription = null,
-                            tint = onCapsule,
-                            modifier = Modifier.size(17.dp)
+                        drawPath(
+                            path = rail,
+                            color = railColor,
+                            style = Stroke(
+                                width = 2.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                pathEffect = PathEffect.dashPathEffect(
+                                    intervals = floatArrayOf(4.dp.toPx(), 7.dp.toPx())
+                                )
+                            )
                         )
-                        Spacer(modifier = Modifier.width(7.dp))
-                        Text(
-                            text = "Press",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = onCapsule
+
+                        // Start and destination pads: concentric rings at the target
+                        // give the eye a fixed landing point to compare overshoot against.
+                        drawCircle(
+                            color = railColor,
+                            radius = orbRadius * 1.35f,
+                            center = start,
+                            style = Stroke(width = 1.5.dp.toPx())
+                        )
+                        drawCircle(
+                            color = markerColor,
+                            radius = orbRadius * 2.1f,
+                            center = settle,
+                            style = Stroke(width = 1.5.dp.toPx())
+                        )
+                        drawCircle(
+                            color = markerColor.copy(alpha = 0.55f),
+                            radius = orbRadius * 3.1f,
+                            center = settle,
+                            style = Stroke(width = 1.dp.toPx())
+                        )
+
+                        // Arrival burst: one ring and a handful of sparks expanding from
+                        // the pad. `impact` starts and ends at 1f (invisible), so a
+                        // recomposition never flashes a stale burst.
+                        val burst = impact.value
+                        if (burst < 1f) {
+                            val e = burst.coerceIn(0f, 1f)
+                            val fade = 1f - e
+                            drawCircle(
+                                color = hrColor.copy(alpha = fade * fade * 0.8f),
+                                radius = orbRadius * 1.8f + orbRadius * 5.4f * e,
+                                center = settle,
+                                style = Stroke(width = (1f + 2f * fade).dp.toPx())
+                            )
+                            for (i in 0 until look.sparks) {
+                                val angle = (i * 2f * Math.PI.toFloat() / look.sparks) + 0.35f
+                                val dist = orbRadius * 2.2f + orbRadius * 6.6f * e
+                                drawCircle(
+                                    color = sparkColor.copy(alpha = fade * 0.9f),
+                                    radius = orbRadius * 0.72f * (0.35f + 0.65f * fade),
+                                    center = Offset(
+                                        x = settle.x + kotlin.math.cos(angle) * dist,
+                                        y = settle.y + kotlin.math.sin(angle) * dist
+                                    )
+                                )
+                            }
+                        }
+
+                        // Comet tail: short thick segments sampled back along the same
+                        // quadratic, fading and narrowing toward the tail. Its reach is
+                        // the only part that differs by style; the springs still decide
+                        // how fast the head moves and how far it overshoots.
+                        if (look.trailReach > 0f && t > 0.002f) {
+                            val tailStart = (t - look.trailReach).coerceAtLeast(0f)
+                            if (t > tailStart) {
+                                val steps = 14
+                                var previous = pointAt(tailStart)
+                                for (i in 1..steps) {
+                                    val f = i / steps.toFloat()
+                                    val sampleT = tailStart + (t - tailStart) * f
+                                    val next = pointAt(sampleT)
+                                    drawLine(
+                                        color = trailColor.copy(alpha = look.trailAlpha * f * f),
+                                        start = previous,
+                                        end = next,
+                                        strokeWidth = orbRadius * 1.3f * (0.35f + 0.65f * f),
+                                        cap = StrokeCap.Round
+                                    )
+                                    previous = next
+                                }
+                            }
+                        }
+
+                        // The piece itself: halo, core, rim and a small highlight.
+                        // The halo is part of the glow seasoning, so Instant leaves it out.
+                        val orbScale = 1f + 0.07f * t
+                        if (look.glow > 0f) {
+                            drawCircle(
+                                color = haloColor.copy(alpha = 0.34f * look.glow),
+                                radius = orbRadius * 1.7f * orbScale,
+                                center = orbPos
+                            )
+                        }
+                        drawCircle(
+                            color = dotColor,
+                            radius = orbRadius * orbScale,
+                            center = orbPos
+                        )
+                        drawCircle(
+                            color = dotColor.copy(alpha = 0.42f),
+                            radius = orbRadius * orbScale + 2.dp.toPx(),
+                            center = orbPos,
+                            style = Stroke(width = 1.dp.toPx())
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.55f),
+                            radius = orbRadius * 0.32f,
+                            center = Offset(
+                                orbPos.x - orbRadius * 0.28f,
+                                orbPos.y - orbRadius * 0.30f
+                            )
+                        )
+
+                        // One faint highlight line across the stage, brightening slightly
+                        // with the flight. It is static, not an infinite loop.
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.05f + 0.04f * lit),
+                            start = Offset(0f, h * 0.16f),
+                            end = Offset(w, h * 0.16f),
+                            strokeWidth = 1.dp.toPx()
                         )
                     }
                 }
-
-                Text(
-                    text = "Tap to replay · ${style.displayName}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = hintColor,
-                    textAlign = TextAlign.End,
+        ) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 2.dp)
+                        .clip(ExpressiveShapes.pill)
+                        .background(badgeContainer)
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = motionGlyph(style),
+                        contentDescription = null,
+                        tint = badgeContent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = style.displayName,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = badgeContent
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = "Tap to replay",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = hintColor
                 )
+            }
+
+            // The press capsule: the style's own glyph on the app's pill, inside a
+            // translucent halo so the press read has depth. Its squash is the
+            // shared press tokens, not a scale chosen for the drawing.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 14.dp)
+                    .graphicsLayer {
+                        scaleX = press.value
+                        scaleY = press.value
+                    }
+                    .clip(ExpressiveShapes.pill)
+                    .background(capsuleHalo)
+                    .padding(4.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(ExpressiveShapes.pill)
+                        .background(capsuleColor)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = motionGlyph(style),
+                        contentDescription = null,
+                        tint = onCapsule,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(modifier = Modifier.width(7.dp))
+                    Text(
+                        text = "Press",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = onCapsule
+                    )
+                }
             }
         }
     }
+}
+
+/**
+ * Purely visual seasoning for [MotionSample], keyed to the chosen style.
+ *
+ * The springs themselves are the real tokens; this only changes how much light
+ * and tail the stage draws so a glance at a resting sample still hints at its
+ * character. Instant draws none of it so the still style stays still.
+ */
+private data class MotionSampleLook(
+    val trailReach: Float,
+    val trailAlpha: Float,
+    val glow: Float,
+    val sparks: Int
+)
+
+private fun motionSampleLook(style: MotionStyle): MotionSampleLook = when (style) {
+    MotionStyle.INSTANT -> MotionSampleLook(trailReach = 0f, trailAlpha = 0f, glow = 0f, sparks = 0)
+    MotionStyle.SMOOTH -> MotionSampleLook(trailReach = 0.10f, trailAlpha = 0.36f, glow = 0.5f, sparks = 6)
+    MotionStyle.SNAPPY -> MotionSampleLook(trailReach = 0.07f, trailAlpha = 0.30f, glow = 0.4f, sparks = 5)
+    MotionStyle.CHILL -> MotionSampleLook(trailReach = 0.18f, trailAlpha = 0.52f, glow = 0.85f, sparks = 8)
+    MotionStyle.FLOATY -> MotionSampleLook(trailReach = 0.24f, trailAlpha = 0.58f, glow = 0.95f, sparks = 8)
+    MotionStyle.DREAMY -> MotionSampleLook(trailReach = 0.30f, trailAlpha = 0.62f, glow = 1f, sparks = 9)
 }
 
 internal fun motionDescription(style: MotionStyle): String = when (style) {
@@ -456,15 +636,17 @@ internal fun motionDescription(style: MotionStyle): String = when (style) {
         "No movement at all: screen changes, sheets and presses land where they end. " +
             "Long titles stay still and ellipsize."
     MotionStyle.SMOOTH ->
-        "Movement without overshoot: everything eases to its place and stops."
+        "Clean and controlled: the flight lands on its pad and the press settles " +
+            "with no overshoot."
     MotionStyle.SNAPPY ->
         "Quicker than Smooth with the same clean landing - for readers who want the " +
             "app to feel immediate but not abrupt."
     MotionStyle.CHILL ->
-        "The full expressive physics: springs with a visible overshoot on presses, " +
-            "sheets and pages."
+        "The full expressive physics: the piece springs past the pad and the press " +
+            "bounces back with it."
     MotionStyle.FLOATY ->
-        "Slow and soft, with a low bounce: every move drifts into place."
+        "Slow and buoyant: a low spring makes the flight drift past the pad and " +
+            "settle softly."
     MotionStyle.DREAMY ->
-        "The softest setting: very slow, very gentle, with barely any bounce."
+        "The softest setting: very slow, very gentle travel with barely any bounce."
 }
