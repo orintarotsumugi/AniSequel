@@ -11,7 +11,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,11 +25,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -44,18 +42,20 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 
 /**
  * The two engines the theme player drives, and the one transport it draws over both.
@@ -364,11 +364,7 @@ private fun BoxScope.ThemeSongVideoTransportOverlay(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.86f))
-                    )
-                )
+                .background(ThemeSongPictureBottomScrim)
                 .windowInsetsPadding(
                     WindowInsets.safeDrawing.only(
                         WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
@@ -386,6 +382,7 @@ private fun BoxScope.ThemeSongVideoTransportOverlay(
             onToggle = toggle,
             onSeek = seek,
             onInteraction = onChromeInteraction,
+            tonal = !fullscreen,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 4.dp, vertical = 6.dp)
@@ -594,179 +591,208 @@ internal fun ThemeSongAudioStage(
     onFailure: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val playback = remember(url) { ThemeSongPlaybackState() }
     val player = remember(url) { mutableStateOf<MediaPlayer?>(null) }
+    val lease = remember(url) { ThemeSongAudioLease() }
+    var preparing by remember(url) { mutableStateOf(true) }
     val pausedNow by rememberUpdatedState(paused)
-
-    fun syncFrom(mediaPlayer: MediaPlayer) {
-        playback.sync(
-            positionMillis = runCatching { mediaPlayer.currentPosition }.getOrDefault(0),
-            durationMillis = runCatching { mediaPlayer.duration }.getOrDefault(0),
-            playing = runCatching { mediaPlayer.isPlaying }.getOrDefault(false)
-        )
-    }
+    val failureNow by rememberUpdatedState(onFailure)
 
     DisposableEffect(url) {
-        // A prepare can outlive a rapid close. The callback then runs against a
-        // released player, so the helper checks this flag before every delivery.
-        // Dantotsu's prepared listener does the same with its `isAdded` check.
-        var disposed = false
-        val mediaPlayer = openThemeSongAudio(
-            url = url,
-            isDisposed = { disposed },
-            onPrepared = { prepared ->
-                playback.onPrepared(prepared.duration)
-                if (!pausedNow) {
-                    runCatching { prepared.start() }
-                        .onSuccess { syncFrom(prepared) }
-                        .onFailure { onFailure() }
-                }
-            },
-            onCompleted = { finished ->
-                playback.onCompleted()
-                syncFrom(finished)
-            },
-            onFailed = onFailure
-        )
-        player.value = mediaPlayer
-        if (mediaPlayer != null) {
-            runCatching { mediaPlayer.prepareAsync() }.onFailure { onFailure() }
-        }
         onDispose {
-            disposed = true
+            // Take whatever the download coroutine installed, then stop-then-release.
+            // The lease flag is what tells a prepare that outlives this disposal to
+            // release itself instead of delivering to a player nobody owns any more.
+            val mediaPlayer = lease.take()
             player.value = null
             releaseThemeSongAudio(mediaPlayer)
         }
     }
 
+    // The source is fetched through OkHttp with a browser User-Agent first: the
+    // CDN answers 403 to the framework player's own HTTP stack, which is the
+    // silent failure this replaced. `fileFor` is suspending and cancels its call
+    // when the dialog closes or the URL changes, so closing mid-download does not
+    // leave an OkHttp thread writing into the cache after dispose.
+    LaunchedEffect(url) {
+        startThemeSongAudio(
+            context = context,
+            url = url,
+            playback = playback,
+            player = player,
+            lease = lease,
+            paused = { pausedNow },
+            onFailure = { failureNow() },
+            onPreparingChange = { preparing = it }
+        )
+    }
+
     // Stops at the end of the track for the video stage's reason: `hasEnded` in
     // the key, an early return while it holds, and a replay restarts the poll.
     LaunchedEffect(url, playback.hasEnded) {
-        if (playback.hasEnded) return@LaunchedEffect
-        while (true) {
-            player.value?.let(::syncFrom)
-            delay(THEME_SONG_PLAYBACK_TICK_MILLIS)
-        }
+        pollThemeSongAudio(playback, player)
     }
 
     LaunchedEffect(paused) {
-        if (!paused) return@LaunchedEffect
-        player.value?.let { mediaPlayer ->
-            runCatching { mediaPlayer.pause() }
-            syncFrom(mediaPlayer)
-        }
+        pauseThemeSongAudioIfNeeded(paused, playback, player)
     }
 
     val toggle: () -> Unit = {
-        player.value?.let { mediaPlayer ->
-            runCatching {
-                if (runCatching { mediaPlayer.isPlaying }.getOrDefault(false)) {
-                    mediaPlayer.pause()
-                } else {
-                    if (playback.hasEnded) mediaPlayer.seekTo(0)
-                    mediaPlayer.start()
-                }
-            }.onFailure { onFailure() }
-            syncFrom(mediaPlayer)
-        }
+        toggleThemeSongAudio(player.value, playback, failureNow)
     }
 
     val seek: (Float) -> Unit = { seconds ->
-        player.value?.let { mediaPlayer ->
-            val target = themeSongSeekTarget(seconds, playback.durationSeconds)
-            runCatching { mediaPlayer.seekTo((target * 1000f).toInt()) }
-            syncFrom(mediaPlayer)
-        }
+        seekThemeSongAudio(player.value, seconds, playback)
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black),
-        contentAlignment = Alignment.Center
-    ) {
-        artworkUrl?.let { art ->
-            AsyncImage(
-                model = art,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.72f))
-            )
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+    val palette = rememberThemeSongPalette()
+    val onDark = fullscreen
+    val loading = !playback.isReady
+    val loadingLabel = themeSongAudioLoadingLabel(loading, preparing)
+    val transportTonal = !fullscreen
+    val transport: @Composable (Modifier) -> Unit = { transportModifier ->
+        ThemeSongAudioTransportSurface(
+            tonal = transportTonal,
+            palette = palette,
+            modifier = transportModifier
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(vertical = 10.dp)
-            ) {
-                kind?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White.copy(alpha = 0.62f)
-                    )
-                }
-                title?.let {
-                    Text(
-                        text = it,
-                        style = if (fullscreen) {
-                            MaterialTheme.typography.headlineSmall
-                        } else {
-                            MaterialTheme.typography.titleLarge
-                        },
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                artist?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.74f),
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                // `prepareAsync` is a network open too, and the transport is disabled
-                // until it answers; without this the first second of an audio theme
-                // looks like a player whose buttons do nothing.
-                if (!playback.isReady) {
-                    ExpressiveLoadingIndicator(
-                        modifier = Modifier
-                            .padding(bottom = 6.dp)
-                            .size(26.dp),
-                        color = Color.White.copy(alpha = 0.78f)
-                    )
-                }
-            }
             ThemeSongTransportBar(
                 playback = playback,
                 onToggle = toggle,
                 onSeek = seek,
-                modifier = Modifier.fillMaxWidth()
+                tonal = transportTonal,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
             )
         }
     }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .themeSongStageBackground(palette, onDark)
+    ) {
+        ThemeSongAudioBackdrop(artworkUrl = artworkUrl, onDark = onDark)
+        val sideBySide = maxWidth > maxHeight && maxWidth >= 560.dp
+        val artSize = themeSongAudioArtSize(sideBySide, maxWidth, maxHeight)
+        ThemeSongAudioLayout(
+            sideBySide = sideBySide,
+            artworkUrl = artworkUrl,
+            title = title,
+            artist = artist,
+            kind = kind,
+            loading = loading,
+            loadingLabel = loadingLabel,
+            onDark = onDark,
+            fullscreen = fullscreen,
+            artSize = artSize,
+            transport = transport
+        )
+    }
+}
+
+/** The stage surface: black under the theatre picture, anime glass on the sheet. */
+private fun Modifier.themeSongStageBackground(
+    palette: ThemeSongPalette,
+    onDark: Boolean
+): Modifier = if (onDark) background(Color.Black) else background(palette.stageGlass)
+
+private fun themeSongAudioLoadingLabel(loading: Boolean, preparing: Boolean): String? = when {
+    !loading -> null
+    preparing -> "Fetching the audio track…"
+    else -> "Preparing the audio track…"
+}
+
+private fun themeSongAudioArtSize(sideBySide: Boolean, maxWidth: Dp, maxHeight: Dp): Dp {
+    val size = if (sideBySide) {
+        minOf(maxWidth * 0.32f, maxHeight * 0.64f, 212.dp)
+    } else {
+        minOf(maxWidth * 0.56f, 208.dp, maxHeight * 0.42f)
+    }
+    return size.coerceAtLeast(96.dp)
 }
 
 /**
- * Dantotsu's player for one URL, or null when construction itself refused.
+ * Downloads the cached file, builds the platform player, and installs it under the
+ * lease. The helper keeps the stage's effect body to one call while preserving the
+ * cache-before-player order the silent-audio fix depends on.
+ */
+internal suspend fun startThemeSongAudio(
+    context: Context,
+    url: String,
+    playback: ThemeSongPlaybackState,
+    player: MutableState<MediaPlayer?>,
+    lease: ThemeSongAudioLease,
+    paused: () -> Boolean,
+    onFailure: () -> Unit,
+    onPreparingChange: (Boolean) -> Unit
+) {
+    val file = try {
+        ThemeSongAudioCache.fileFor(context, url)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        onPreparingChange(false)
+        if (!lease.isDisposed) onFailure()
+        return
+    }
+    currentCoroutineContext().ensureActive()
+    val mediaPlayer = openThemeSongAudio(
+        file = file,
+        isDisposed = { lease.isDisposed },
+        onPrepared = themeSongAudioPreparedCallback(playback, paused, onFailure),
+        onCompleted = themeSongAudioCompletedCallback(playback),
+        onFailed = onFailure
+    )
+    onPreparingChange(false)
+    if (mediaPlayer == null) return
+    if (!lease.install(mediaPlayer)) {
+        releaseThemeSongAudio(mediaPlayer)
+        return
+    }
+    player.value = mediaPlayer
+    runCatching { mediaPlayer.prepareAsync() }.onFailure {
+        player.value = null
+        releaseThemeSongAudio(lease.take())
+        onFailure()
+    }
+}
+
+/** The picture behind the audio stage: dark in the theatre, tinted wash on the sheet. */
+@Composable
+private fun ThemeSongAudioBackdrop(artworkUrl: String?, onDark: Boolean) {
+    if (!onDark) {
+        ThemeSongPlayerBackdrop(artworkUrl = artworkUrl)
+        return
+    }
+    artworkUrl?.let { art ->
+        AsyncImage(
+            model = art,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = 0.38f }
+        )
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.Black.copy(alpha = 0.52f),
+                        Color.Black.copy(alpha = 0.90f)
+                    )
+                )
+            )
+    )
+}
+
+/**
+ * Dantotsu's player for one cached file, or null when construction itself refused.
  *
  * Split out of the stage because construction is where the port's trap lives:
  * `createThemeSongMediaPlayer` starts a prepare that can finish after the screen is
@@ -775,14 +801,14 @@ internal fun ThemeSongAudioStage(
  * because nothing else will ever call release on it.
  */
 private fun openThemeSongAudio(
-    url: String,
+    file: File,
     isDisposed: () -> Boolean,
     onPrepared: (MediaPlayer) -> Unit,
     onCompleted: (MediaPlayer) -> Unit,
     onFailed: () -> Unit
 ): MediaPlayer? = try {
     createThemeSongMediaPlayer(
-        url = url,
+        file = file,
         onPrepared = { prepared ->
             if (isDisposed()) {
                 runCatching { prepared.release() }

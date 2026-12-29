@@ -326,6 +326,7 @@ internal fun NovaInfoHero(
 
         HeroTopControls(
             immersive = immersive,
+            menuKey = media.namespaceKey,
             isFavourite = isFavourite,
             isFavouriteBusy = isFavouriteBusy,
             isFavouriteEnabled = isFavouriteEnabled,
@@ -418,6 +419,7 @@ internal fun NovaInfoHero(
 @Composable
 private fun BoxScope.HeroTopControls(
     immersive: Boolean,
+    menuKey: Any?,
     isFavourite: Boolean,
     isFavouriteBusy: Boolean,
     isFavouriteEnabled: Boolean,
@@ -464,6 +466,7 @@ private fun BoxScope.HeroTopControls(
         val needed = actions * 48 + (actions - 1).coerceAtLeast(0) + HERO_CLOSE_RESERVE
         if (maxWidth < needed.dp) {
             HeroCompactActions(
+                menuKey = menuKey,
                 isFavourite = isFavourite,
                 isFavouriteBusy = isFavouriteBusy,
                 isFavouriteEnabled = isFavouriteEnabled,
@@ -530,6 +533,7 @@ private fun BoxScope.HeroTopControls(
  */
 @Composable
 private fun HeroCompactActions(
+    menuKey: Any?,
     isFavourite: Boolean,
     isFavouriteBusy: Boolean,
     isFavouriteEnabled: Boolean,
@@ -539,7 +543,10 @@ private fun HeroCompactActions(
     onOpenAppearance: (() -> Unit)?,
     onOpenPoster: (() -> Unit)?
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
+    // The hero is the same list item across a relation hop, so the menu is keyed
+    // on the title: one left open on the previous title must not appear over the
+    // new title's actions.
+    var menuOpen by remember(menuKey) { mutableStateOf(false) }
     HeroChrome(
         shape = ExpressiveShapes.pill,
         modifier = Modifier.testTag("nova_detail_hero_actions")

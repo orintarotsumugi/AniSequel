@@ -943,6 +943,45 @@ object AppCustomVectors {
             }
         }.build()
     }
+
+    /**
+     * A musical note for the audio-only theme player's fallback artwork.
+     *
+     * This is the two-note beamed shape rather than a single quaver: at the
+     * 64dp+ tile size it holds its silhouette on its own, and the fallback is
+     * shown exactly when there is no page picture to fill the tile.
+     */
+    val MusicNote: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "MusicNote",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                fill = SolidColor(Color.White),
+                pathFillType = PathFillType.NonZero
+            ) {
+                // Left note head.
+                moveTo(9.4f, 17.2f)
+                curveTo(9.4f, 18.9f, 8.1f, 20.2f, 6.5f, 20.2f)
+                curveTo(4.9f, 20.2f, 3.6f, 18.9f, 3.6f, 17.2f)
+                curveTo(3.6f, 15.6f, 4.9f, 14.3f, 6.5f, 14.3f)
+                curveTo(7.1f, 14.3f, 7.6f, 14.5f, 8.0f, 14.8f)
+                verticalLineTo(5.6f)
+                lineTo(19.4f, 3.2f)
+                verticalLineTo(15.4f)
+                curveTo(19.4f, 17.0f, 18.1f, 18.4f, 16.5f, 18.4f)
+                curveTo(14.9f, 18.4f, 13.6f, 17.1f, 13.6f, 15.4f)
+                curveTo(13.6f, 13.8f, 14.9f, 12.5f, 16.5f, 12.5f)
+                curveTo(17.1f, 12.5f, 17.6f, 12.7f, 18.0f, 13.0f)
+                verticalLineTo(7.1f)
+                lineTo(9.4f, 8.9f)
+                close()
+            }
+        }.build()
+    }
 }
 
 /**

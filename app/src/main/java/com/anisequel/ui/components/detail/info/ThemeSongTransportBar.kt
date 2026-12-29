@@ -1,6 +1,9 @@
 package com.anisequel.ui.components.detail.info
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,9 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -30,6 +31,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.WavyTrackSlider
+import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.rememberBoundSliderState
 import java.util.Locale
 import kotlin.math.abs
@@ -62,6 +65,14 @@ import kotlinx.coroutines.delay
  * The two skips and the play glyph are drawn at sizes a thumb can hit, and the
  * labels say "theme", not "video", so a screen reader is not told the wrong thing
  * is playing.
+ *
+ * ## Tonal on the sheet, white on the picture
+ *
+ * The portrait sheet draws this bar on a tonal surface, so it takes its colours
+ * from the Material scheme and its timeline is the app's wave. The theatre draws
+ * it over a video scrim where the scheme's dark roles would vanish, so `tonal =
+ * false` keeps the white-on-picture palette. The two layouts share one bar; only
+ * the palette is chosen here.
  */
 @Composable
 internal fun ThemeSongTransportBar(
@@ -69,6 +80,7 @@ internal fun ThemeSongTransportBar(
     onToggle: () -> Unit,
     onSeek: (Float) -> Unit,
     onInteraction: () -> Unit = {},
+    tonal: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var scrubSeconds by remember { mutableStateOf<Float?>(null) }
@@ -92,26 +104,35 @@ internal fun ThemeSongTransportBar(
     }
     val shown = (scrubSeconds ?: heldSeek ?: playback.positionSeconds).coerceIn(0f, limit)
     val enabled = playback.isReady
+    val palette = rememberThemeSongPalette()
+    val scheme = palette.scheme
+    val timeColor = if (tonal) scheme.onSurfaceVariant else Color.White.copy(alpha = 0.82f)
+    val inactiveWave = if (tonal) scheme.outlineVariant else Color.White.copy(alpha = 0.24f)
+    val activeWave = when {
+        !playback.seekEnabled -> if (tonal) scheme.outlineVariant else Color.White.copy(alpha = 0.38f)
+        tonal -> scheme.primary
+        else -> Color.White
+    }
 
     Column(
         modifier = modifier.testTag("theme_player_transport"),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
                 text = formatThemeSongTime(shown),
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.82f),
+                color = timeColor,
                 // A fixed lane on both clocks: a digit arriving would otherwise
                 // shift the track under the reader's thumb.
                 modifier = Modifier.width(THEME_SONG_TIME_LANE)
             )
-            Slider(
+            WavyTrackSlider(
                 state = rememberBoundSliderState(value = shown, trackRange = 0f..limit),
                 onValueChange = {
                     onInteraction()
@@ -125,25 +146,18 @@ internal fun ThemeSongTransportBar(
                     }
                     scrubSeconds = null
                 },
-                enabled = playback.seekEnabled,
-                colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = Color.White,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.24f),
-                    activeTickColor = Color.Transparent,
-                    inactiveTickColor = Color.Transparent,
-                    disabledThumbColor = Color.White.copy(alpha = 0.38f),
-                    disabledActiveTrackColor = Color.White.copy(alpha = 0.38f),
-                    disabledInactiveTrackColor = Color.White.copy(alpha = 0.16f)
-                ),
                 modifier = Modifier
                     .weight(1f)
-                    .testTag("theme_player_timeline")
+                    .testTag("theme_player_timeline"),
+                enabled = playback.seekEnabled,
+                activeColor = activeWave,
+                inactiveColor = inactiveWave,
+                trackHeight = 36.dp
             )
             Text(
                 text = if (end > 0f) formatThemeSongTime(end) else "--:--",
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.82f),
+                color = timeColor,
                 textAlign = TextAlign.End,
                 modifier = Modifier.width(THEME_SONG_TIME_LANE)
             )
@@ -158,6 +172,7 @@ internal fun ThemeSongTransportBar(
                 description = "Rewind 10 seconds",
                 testTag = "theme_player_rewind",
                 enabled = enabled,
+                tonal = tonal,
                 onClick = {
                     onInteraction()
                     onSeek(playback.positionSeconds - THEME_SONG_SKIP_SECONDS)
@@ -167,6 +182,7 @@ internal fun ThemeSongTransportBar(
                 enabled = enabled,
                 isPlaying = playback.isPlaying,
                 hasEnded = playback.hasEnded,
+                tonal = tonal,
                 onClick = {
                     onInteraction()
                     onToggle()
@@ -177,6 +193,7 @@ internal fun ThemeSongTransportBar(
                 description = "Forward 10 seconds",
                 testTag = "theme_player_forward",
                 enabled = enabled,
+                tonal = tonal,
                 onClick = {
                     onInteraction()
                     onSeek(playback.positionSeconds + THEME_SONG_SKIP_SECONDS)
@@ -192,29 +209,53 @@ private fun ThemeTransportSkip(
     description: String,
     testTag: String,
     enabled: Boolean,
+    tonal: Boolean,
     onClick: () -> Unit
 ) {
-    Surface(
-        shape = CircleShape,
-        color = Color.White.copy(alpha = if (enabled) 0.14f else 0.06f),
+    val palette = rememberThemeSongPalette()
+    val scheme = palette.scheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val container = when {
+        tonal -> palette.glass
+        enabled -> Color.White.copy(alpha = 0.14f)
+        else -> Color.White.copy(alpha = 0.06f)
+    }
+    val content = when {
+        tonal && enabled -> scheme.onSurface
+        tonal -> scheme.onSurface.copy(alpha = 0.38f)
+        enabled -> Color.White
+        else -> Color.White.copy(alpha = 0.38f)
+    }
+    Box(
         modifier = Modifier
             .size(44.dp)
+            .bouncyPress(pressedScale = 0.86f, interactionSource = interactionSource)
+            .clip(CircleShape)
+            .background(container)
+            .then(
+                if (tonal) {
+                    Modifier.border(1.dp, palette.glassBorder, CircleShape)
+                } else {
+                    Modifier
+                }
+            )
             .clickable(
+                interactionSource = interactionSource,
+                indication = null,
                 enabled = enabled,
                 role = Role.Button,
                 onClickLabel = description,
                 onClick = onClick
             )
-            .testTag(testTag)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White.copy(alpha = if (enabled) 1f else 0.38f)
-            )
-        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = content
+        )
     }
 }
 
@@ -223,37 +264,59 @@ private fun ThemeTransportPlayPause(
     enabled: Boolean,
     isPlaying: Boolean,
     hasEnded: Boolean,
+    tonal: Boolean,
     onClick: () -> Unit
 ) {
+    val palette = rememberThemeSongPalette()
+    val scheme = palette.scheme
+    val interactionSource = remember { MutableInteractionSource() }
     val label = when {
         hasEnded -> "Replay the theme"
         isPlaying -> "Pause the theme"
         else -> "Play the theme"
     }
-    Surface(
-        shape = CircleShape,
-        color = Color.White.copy(alpha = if (enabled) 0.20f else 0.08f),
+    val content = when {
+        tonal && enabled -> scheme.onPrimary
+        tonal -> scheme.onSurface.copy(alpha = 0.38f)
+        enabled -> Color.White
+        else -> Color.White.copy(alpha = 0.38f)
+    }
+    Box(
         modifier = Modifier
-            .size(52.dp)
+            .size(56.dp)
+            .bouncyPress(pressedScale = 0.88f, interactionSource = interactionSource)
+            .clip(CircleShape)
+            .then(
+                when {
+                    // Enabled play/pause rides the cover seed into its second hue;
+                    // every stop sits on the same tone rung as primary, so the
+                    // onPrimary glyph keeps the contrast pair Material guarantees.
+                    tonal && enabled -> Modifier.background(palette.playBrush, CircleShape)
+                    tonal -> Modifier.background(scheme.surfaceContainerHighest, CircleShape)
+                    enabled -> Modifier.background(Color.White.copy(alpha = 0.20f), CircleShape)
+                    else -> Modifier.background(Color.White.copy(alpha = 0.08f), CircleShape)
+                }
+            )
             .clickable(
+                interactionSource = interactionSource,
+                indication = null,
                 enabled = enabled,
                 role = Role.Button,
                 onClickLabel = label,
                 onClick = onClick
             )
-            .testTag("theme_player_toggle")
+            .testTag("theme_player_toggle"),
+        contentAlignment = Alignment.Center
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                // Not [AppVectorIcons.Pause]: that glyph is `PauseCircle`, a filled
-                // disc, and this button is already a disc - the two circles inside
-                // one another read as a ring around a ring instead of a pause mark.
-                imageVector = if (isPlaying) AppVectorIcons.PlaybackPause else AppVectorIcons.Play,
-                contentDescription = label,
-                tint = Color.White.copy(alpha = if (enabled) 1f else 0.38f),
-                modifier = Modifier.size(26.dp)
-            )
-        }
+        Icon(
+            // Not [AppVectorIcons.Pause]: that glyph is `PauseCircle`, a filled
+            // disc, and this button is already a disc - the two circles inside
+            // one another read as a ring around a ring instead of a pause mark.
+            imageVector = if (isPlaying) AppVectorIcons.PlaybackPause else AppVectorIcons.Play,
+            contentDescription = label,
+            tint = content,
+            modifier = Modifier.size(28.dp)
+        )
     }
 }
 

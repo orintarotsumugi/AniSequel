@@ -2,6 +2,7 @@ package com.anisequel.ui.components.detail.info
 
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import java.io.File
 
 /*
  * Ported from Dantotsu `ani.dantotsu.media.MediaInfoFragment.createThemeMediaPlayer`
@@ -18,7 +19,11 @@ import android.media.MediaPlayer
  * The audio path is Dantotsu's, and it is the same problem in both apps: an `.ogg`
  * from AnimeThemes with no picture, a mini transport, and a stream that can be dead
  * or unsupported. Their player is the framework's `MediaPlayer` with music attributes
- * and three listeners, and that is what this is.
+ * and three listeners, and that is what this is. The one change is the source:
+ * AnimeThemes' media host rejects a request with no browser `User-Agent`, and the
+ * framework player cannot supply one, so `ThemeSongAudioCache` fetches the file
+ * through OkHttp first (the same identity decision AniSync's media client makes)
+ * and this player opens the cached local file instead of the URL.
  */
 
 /**
@@ -36,11 +41,13 @@ import android.media.MediaPlayer
  *   also puts up its own error dialog over the player, so one dead CDN link produced
  *   two messages in two places.
  *
- * `setDataSource` is called here, not by the caller: a URL that cannot even be opened
- * should fail at construction, where the caller's `try` already is.
+ * `setDataSource` is called here, not by the caller: a file that cannot even be
+ * opened should fail at construction, where the caller's `try` already is. The
+ * local path is deliberate - handing this player the CDN URL is what produced the
+ * silent 403, because its HTTP stack sends no browser User-Agent.
  */
 internal fun createThemeSongMediaPlayer(
-    url: String,
+    file: File,
     onPrepared: (MediaPlayer) -> Unit,
     onCompleted: (MediaPlayer) -> Unit,
     onFailed: () -> Unit
@@ -57,5 +64,35 @@ internal fun createThemeSongMediaPlayer(
         onFailed()
         true
     }
-    setDataSource(url)
+    setDataSource(file.absolutePath)
+}
+
+/**
+ * The one MediaPlayer an audio download session may construct, plus the flag the
+ * prepared/error listeners check after the stage is gone.
+ *
+ * The player is created after a suspending cache fetch instead of inside the
+ * `DisposableEffect`, so construction and disposal live in different effects. The
+ * lease makes the hand-off atomic on the main thread: `install` refuses a player
+ * whose stage was already disposed (the caller releases it immediately), and
+ * `take` hands the installed player to the single stop-then-release path.
+ */
+internal class ThemeSongAudioLease {
+    private var player: MediaPlayer? = null
+    private var disposed = false
+
+    val isDisposed: Boolean get() = disposed
+
+    fun install(mediaPlayer: MediaPlayer): Boolean {
+        if (disposed) return false
+        player = mediaPlayer
+        return true
+    }
+
+    fun take(): MediaPlayer? {
+        disposed = true
+        val current = player
+        player = null
+        return current
+    }
 }
