@@ -259,7 +259,12 @@ internal fun TypeTextSectionBody(
                 SettingsButton(
                     text = "Choose a font file",
                     variant = SettingsButtonVariant.Tonal,
-                    onClick = { picker.launch(arrayOf("*/*")) },
+                    onClick = {
+                        runCatching { picker.launch(arrayOf("*/*")) }
+                            .onFailure {
+                                importError = "No file picker is available on this device."
+                            }
+                    },
                     enabled = !importing,
                     modifier = Modifier.testTag("import_font_button")
                 )

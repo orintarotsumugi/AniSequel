@@ -151,6 +151,7 @@ internal fun SettingsSearchResults(
     modifier: Modifier = Modifier
 ) {
     val results = remember(query) { SettingsSearch.search(query) }
+    val queryTokens = remember(query) { tokens(query) }
     val focusManager = LocalFocusManager.current
     val highlight = highlightStyle()
 
@@ -208,7 +209,7 @@ internal fun SettingsSearchResults(
         }
         SettingsHubGroup(
             entries = best.map { result ->
-                searchEntry(result, query, highlight) {
+                searchEntry(result, queryTokens, highlight) {
                     focusManager.clearFocus()
                     onOpen(result)
                 }
@@ -220,7 +221,7 @@ internal fun SettingsSearchResults(
             SettingsSectionLabel(text = "More settings", compact = true)
             SettingsHubGroup(
                 entries = more.map { result ->
-                    searchEntry(result, query, highlight) {
+                    searchEntry(result, queryTokens, highlight) {
                         focusManager.clearFocus()
                         onOpen(result)
                     }
@@ -252,7 +253,7 @@ private fun highlightStyle(): SpanStyle {
 
 private fun searchEntry(
     result: SettingsSearchResult,
-    query: String,
+    queryTokens: List<String>,
     highlight: SpanStyle,
     onClick: () -> Unit
 ): SettingsHubEntry = SettingsHubEntry(
@@ -262,16 +263,16 @@ private fun searchEntry(
     testTag = "settings_search_result_${result.id}",
     onClick = onClick,
     eyebrow = result.eyebrow,
-    titleHighlight = highlighted(result.title, query, highlight),
-    subtitleHighlight = highlighted(result.subtitle, query, highlight)
+    titleHighlight = highlighted(result.title, queryTokens, highlight),
+    subtitleHighlight = highlighted(result.subtitle, queryTokens, highlight)
 )
 
 private fun highlighted(
     text: String,
-    query: String,
+    queryTokens: List<String>,
     style: SpanStyle
 ): AnnotatedString {
-    val ranges = SettingsSearch.highlightRanges(text, query)
+    val ranges = highlightSearchRanges(text, queryTokens)
     if (ranges.isEmpty()) return AnnotatedString(text)
     return buildAnnotatedString {
         append(text)

@@ -20,21 +20,49 @@ import java.util.Locale
  * `SettingsSearchTest` pin their answers without a harness.
  */
 
-internal fun score(
-    result: SettingsSearchResult,
-    tokens: List<String>,
-    normalizedQuery: String
-): Int {
+/**
+ * One index entry with its normalized search text computed once.
+ *
+ * A query used to normalize every title, subtitle and keyword again on each
+ * keystroke - three NFD + regex passes per entry, twice when the strict pass
+ * fell back to fuzzy - on the main thread while the field was being typed in.
+ */
+internal class PreparedSearchResult(val result: SettingsSearchResult) {
     val title = normalize(result.title)
     val subtitle = normalize(result.subtitle)
     val keywords = normalize(result.keywords)
     val haystack = "$title $subtitle $keywords"
     val compactHaystack = haystack.filter { it.isLetterOrDigit() }
-    if (tokens.any { !matchesToken(it, haystack, compactHaystack) }) return 0
-
-    var score = result.priority
     val titleWords = title.split(' ').filter { it.isNotEmpty() }
     val compactTitle = title.filter { it.isLetterOrDigit() }
+    val words = haystack.split(' ').filter { it.isNotEmpty() }
+}
+
+internal fun prepareSearchResult(result: SettingsSearchResult): PreparedSearchResult =
+    PreparedSearchResult(result)
+
+internal fun score(
+    result: SettingsSearchResult,
+    tokens: List<String>,
+    normalizedQuery: String
+): Int = score(prepareSearchResult(result), tokens, normalizedQuery)
+
+internal fun score(
+    prepared: PreparedSearchResult,
+    tokens: List<String>,
+    normalizedQuery: String
+): Int {
+    val result = prepared.result
+    val title = prepared.title
+    val subtitle = prepared.subtitle
+    val keywords = prepared.keywords
+    val haystack = prepared.haystack
+    val compactHaystack = prepared.compactHaystack
+    if (tokens.any { !matchesToken(it, prepared.words, compactHaystack) }) return 0
+
+    var score = result.priority
+    val titleWords = prepared.titleWords
+    val compactTitle = prepared.compactTitle
     val compactQuery = normalizedQuery.filter { it.isLetterOrDigit() }
     if (title == normalizedQuery || compactTitle == compactQuery) {
         score += 1600
@@ -57,16 +85,17 @@ internal fun score(
     return score
 }
 
-internal fun fuzzyScore(result: SettingsSearchResult, tokens: List<String>): Int {
-    val title = normalize(result.title)
-    val subtitle = normalize(result.subtitle)
-    val keywords = normalize(result.keywords)
-    val haystack = "$title $subtitle $keywords"
-    val compactHaystack = haystack.filter { it.isLetterOrDigit() }
-    val words = haystack.split(' ').filter { it.isNotEmpty() }
+internal fun fuzzyScore(result: SettingsSearchResult, tokens: List<String>): Int =
+    fuzzyScore(prepareSearchResult(result), tokens)
+
+internal fun fuzzyScore(prepared: PreparedSearchResult, tokens: List<String>): Int {
+    val result = prepared.result
+    val haystack = prepared.haystack
+    val compactHaystack = prepared.compactHaystack
+    val words = prepared.words
     var mistakes = 0
     tokens.forEach { token ->
-        if (matchesToken(token, haystack, compactHaystack)) return@forEach
+        if (matchesToken(token, words, compactHaystack)) return@forEach
         if (token.length < 4) return 0
         val closest = words.minOfOrNull { word -> distance(token, word) } ?: return 0
         val allowance = if (token.length >= 7) 2 else 1
@@ -80,8 +109,20 @@ internal fun matchesToken(
     token: String,
     haystack: String,
     compactHaystack: String
+): Boolean = matchesToken(token, haystack.split(' '), compactHaystack)
+
+/**
+ * The same test when the caller already has the haystack's words split (the
+ * prepared result does). Splitting per token per entry was the remaining
+ * per-keystroke allocation after the normalized text moved into
+ * [PreparedSearchResult].
+ */
+internal fun matchesToken(
+    token: String,
+    words: List<String>,
+    compactHaystack: String
 ): Boolean {
-    if (haystack.split(' ').any { word -> word.startsWith(token) }) return true
+    if (words.any { word -> word.startsWith(token) }) return true
     // The compact pass is what lets "fullscreen" find "Full-screen"; it is
     // restricted to tokens of four or more characters so short strings do not
     // match across the inside of unrelated words.

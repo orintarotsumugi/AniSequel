@@ -13,9 +13,15 @@ import java.util.Locale
  * an `AnnotatedString` with two overlapping styles renders the later one over
  * the earlier; a single merged range is the honest visual answer.
  */
-internal fun highlightSearchRanges(text: String, query: String): List<IntRange> {
-    val tokens = tokens(query)
-    if (tokens.isEmpty()) return emptyList()
+internal fun highlightSearchRanges(text: String, query: String): List<IntRange> =
+    highlightSearchRanges(text, tokens(query))
+
+/**
+ * The same ranges when the caller already normalized the query once for a whole
+ * results page, rather than re-normalizing it for every title and subtitle.
+ */
+internal fun highlightSearchRanges(text: String, queryTokens: List<String>): List<IntRange> {
+    if (queryTokens.isEmpty()) return emptyList()
     val lower = text.lowercase(Locale.ROOT)
     val compact = StringBuilder(lower.length)
     val compactToOriginal = ArrayList<Int>(lower.length)
@@ -27,7 +33,7 @@ internal fun highlightSearchRanges(text: String, query: String): List<IntRange> 
     }
 
     val ranges = mutableListOf<IntRange>()
-    tokens.forEach { token ->
+    queryTokens.forEach { token ->
         var found = lower.indexOf(token)
         while (found >= 0) {
             ranges += found until found + token.length
