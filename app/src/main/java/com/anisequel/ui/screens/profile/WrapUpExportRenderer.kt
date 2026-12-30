@@ -228,71 +228,6 @@ private fun DrawScope.drawShareContent(
     drawShareMetaAndFooter(card, options, layout, palette)
 }
 
-private fun DrawScope.drawShareSection(
-    section: WrapUpExportSection,
-    card: WrapUpShareCard,
-    options: WrapUpExportOptions,
-    top: Float,
-    palette: WrapUpExportPalette,
-    covers: Map<String, Bitmap>
-) {
-    when (section) {
-        WrapUpExportSection.STATS -> {
-            if (options.showStats && card.stats.isNotEmpty()) drawShareStats(card, top, palette)
-        }
-
-        WrapUpExportSection.SPOTLIGHTS -> {
-            if (options.showSpotlights && card.spotlights.isNotEmpty()) {
-                drawShareSpotlights(card, top, palette)
-            }
-        }
-
-        WrapUpExportSection.COVERS -> {
-            if (options.showCovers && card.covers.isNotEmpty()) {
-                drawShareCovers(card, top, palette, covers)
-            }
-        }
-
-        WrapUpExportSection.RHYTHM -> {
-            if (options.showRhythm && card.rhythm.isNotEmpty()) {
-                drawShareRhythm(card, top, palette)
-            }
-        }
-
-        WrapUpExportSection.TITLES -> {
-            if (options.showTitles &&
-                !card.topTitlesHeading.isNullOrBlank() &&
-                card.topTitles.isNotEmpty()
-            ) {
-                drawShareTitles(card, options, top, palette, covers)
-            }
-        }
-
-        WrapUpExportSection.TOP_RATED -> {
-            if (options.showTopRated && card.topRated.isNotEmpty()) {
-                drawShareTopRated(card, options, top, palette, covers)
-            }
-        }
-
-        WrapUpExportSection.STUDIOS -> {
-            if (options.showStudios && (card.studios.isNotEmpty() || card.tags.isNotEmpty())) {
-                drawShareStudios(card, top, palette)
-            }
-        }
-
-        WrapUpExportSection.BREAKDOWNS -> {
-            val hasBreakdowns = card.genres.isNotEmpty() ||
-                card.formats.isNotEmpty() ||
-                card.statuses.isNotEmpty()
-            if (options.showBreakdowns && hasBreakdowns) {
-                drawShareBreakdowns(card, top, palette)
-            }
-        }
-
-        WrapUpExportSection.HIGHLIGHTS -> Unit
-    }
-}
-
 private fun DrawScope.drawShareCaption(
     layout: WrapUpPageLayout,
     palette: WrapUpExportPalette
@@ -509,7 +444,7 @@ internal fun DrawScope.drawShareCoverBitmap(
     )
 }
 
-private fun DrawScope.drawShareCovers(
+internal fun DrawScope.drawShareCovers(
     card: WrapUpShareCard,
     top: Float,
     palette: WrapUpExportPalette,
@@ -564,7 +499,7 @@ private fun DrawScope.drawShareCovers(
     }
 }
 
-private fun DrawScope.drawShareStats(
+internal fun DrawScope.drawShareStats(
     card: WrapUpShareCard,
     top: Float,
     palette: WrapUpExportPalette
@@ -600,7 +535,7 @@ private fun DrawScope.drawShareStats(
     return bottom
 }
 
-private fun DrawScope.drawShareSpotlights(
+internal fun DrawScope.drawShareSpotlights(
     card: WrapUpShareCard,
     top: Float,
     palette: WrapUpExportPalette
@@ -633,7 +568,7 @@ private fun DrawScope.drawShareSpotlights(
     return bottom
 }
 
-private fun DrawScope.drawShareTitles(
+internal fun DrawScope.drawShareTitles(
     card: WrapUpShareCard,
     options: WrapUpExportOptions,
     top: Float,
@@ -737,7 +672,7 @@ private data class ShareBreakdownColumn(
     val accent: Color
 )
 
-private fun DrawScope.drawShareBreakdowns(
+internal fun DrawScope.drawShareBreakdowns(
     card: WrapUpShareCard,
     top: Float,
     palette: WrapUpExportPalette

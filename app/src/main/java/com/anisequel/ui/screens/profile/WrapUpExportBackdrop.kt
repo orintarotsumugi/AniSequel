@@ -121,268 +121,332 @@ private fun DrawScope.drawShareMotifBackground(
     // Scaling their vertical positions with the page keeps a square or tall
     // standard card from leaving the motifs bunched at the top.
     val yScale = (height / WRAP_UP_SHARE_HEIGHT.toFloat()).coerceIn(0.5f, 2.5f)
-    fun point(x: Float, y: Float): Offset = Offset(x, y * yScale)
+    val point: (Float, Float) -> Offset = { x, y -> Offset(x, y * yScale) }
     when (template) {
-        WrapUpExportTemplate.AURORA -> {
-            drawCircle(
-                color = palette.accent.copy(alpha = 0.22f),
-                radius = 360f,
-                center = point(width - 60f, 120f)
-            )
-            drawCircle(
-                color = palette.accentWarm.copy(alpha = 0.14f),
-                radius = 260f,
-                center = Offset(80f, height - 280f)
-            )
-        }
+        WrapUpExportTemplate.AURORA ->
+            drawAuroraMotif(palette, width, height, point)
 
-        WrapUpExportTemplate.MIDNIGHT -> {
-            drawCircle(
-                color = palette.accent.copy(alpha = 0.18f),
-                radius = 340f,
-                center = point(width - 40f, 150f)
-            )
-            drawCircle(
-                color = palette.accentMint.copy(alpha = 0.10f),
-                radius = 250f,
-                center = Offset(40f, height - 210f)
-            )
-            SHARE_STAR_FIELD.forEachIndexed { index, star ->
-                drawCircle(
-                    color = if (index % 3 == 0) palette.onSurface else palette.accent,
-                    radius = if (index % 4 == 0) 3.5f else 2f,
-                    center = point(star.x, star.y),
-                    alpha = if (index % 2 == 0) 0.55f else 0.32f
-                )
-            }
-            for (line in 0..4) {
-                val y = height - 120f - line * 34f
-                drawLine(
-                    color = palette.accent.copy(alpha = 0.08f),
-                    start = Offset(0f, y),
-                    end = Offset(width, y - 70f),
-                    strokeWidth = 2f
-                )
-            }
-        }
+        WrapUpExportTemplate.MIDNIGHT ->
+            drawMidnightMotif(palette, width, height, point)
 
-        WrapUpExportTemplate.SUNSET -> {
-            val sun = point(width - 110f, 250f)
-            drawCircle(
-                color = palette.accentWarm.copy(alpha = 0.16f),
-                radius = 180f,
-                center = sun
-            )
-            listOf(230f, 300f, 370f).forEachIndexed { index, radius ->
-                drawCircle(
-                    color = palette.accentWarm.copy(alpha = 0.14f - index * 0.03f),
-                    radius = radius,
-                    center = sun,
-                    style = Stroke(width = 3f)
-                )
-            }
-            drawCircle(
-                color = palette.accent.copy(alpha = 0.14f),
-                radius = 310f,
-                center = Offset(60f, height - 210f)
-            )
-            for (line in 0..4) {
-                val y = height - 90f - line * 30f
-                drawLine(
-                    color = palette.accent.copy(alpha = 0.10f),
-                    start = Offset(0f, y),
-                    end = Offset(width, y),
-                    strokeWidth = 2f
-                )
-            }
-        }
+        WrapUpExportTemplate.SUNSET ->
+            drawSunsetMotif(palette, width, height, point)
 
-        WrapUpExportTemplate.SAKURA -> {
-            drawCircle(
-                color = palette.accent.copy(alpha = 0.18f),
-                radius = 330f,
-                center = point(width - 70f, 130f)
-            )
-            drawCircle(
-                color = palette.accentWarm.copy(alpha = 0.12f),
-                radius = 270f,
-                center = Offset(70f, height - 220f)
-            )
-            SHARE_PETAL_FIELD.forEachIndexed { index, (petal, degrees) ->
-                val center = point(petal.x, petal.y)
-                rotate(degrees = degrees, pivot = center) {
-                    drawOval(
-                        color = if (index % 2 == 0) {
-                            palette.accent.copy(alpha = 0.24f)
-                        } else {
-                            palette.accentWarm.copy(alpha = 0.18f)
-                        },
-                        topLeft = Offset(center.x - 28f, center.y - 11f),
-                        size = Size(56f, 22f)
-                    )
-                }
-            }
-        }
+        WrapUpExportTemplate.SAKURA ->
+            drawSakuraMotif(palette, width, height, point)
 
-        WrapUpExportTemplate.NEON_GRID -> {
-            val sun = point(width - 180f, 320f)
-            drawCircle(
-                color = palette.accentWarm.copy(alpha = 0.12f),
-                radius = 320f,
-                center = point(width - 80f, 120f)
-            )
-            drawCircle(
-                color = palette.accent.copy(alpha = 0.14f),
-                radius = 280f,
-                center = Offset(50f, height - 190f)
-            )
-            drawCircle(
-                color = palette.accentWarm.copy(alpha = 0.10f),
-                radius = 210f,
-                center = sun
-            )
-            drawCircle(
-                color = palette.accentWarm.copy(alpha = 0.20f),
-                radius = 148f,
-                center = sun
-            )
-            listOf(190f, 232f, 274f).forEachIndexed { index, radius ->
-                drawCircle(
-                    color = palette.accentWarm.copy(alpha = 0.15f - index * 0.03f),
-                    radius = radius,
-                    center = sun,
-                    style = Stroke(width = 3f)
-                )
-            }
-            // Perspective floor grid: horizontal rungs bunch toward the horizon
-            // and vertical rails converge on the horizon's centre.
-            val horizon = height * 0.62f
-            drawLine(
-                color = palette.accent.copy(alpha = 0.28f),
-                start = Offset(0f, horizon),
-                end = Offset(width, horizon),
-                strokeWidth = 3f
-            )
-            for (line in 0..7) {
-                val t = line / 7f
-                val y = horizon + (height - horizon) * (t * t)
-                drawLine(
-                    color = palette.accent.copy(alpha = 0.14f + t * 0.07f),
-                    start = Offset(0f, y),
-                    end = Offset(width, y),
-                    strokeWidth = 2f
-                )
-            }
-            for (rail in -8..8) {
-                val bottomX = width / 2f + rail * (width / 8f)
-                drawLine(
-                    color = palette.accent.copy(alpha = 0.13f),
-                    start = Offset(width / 2f, horizon),
-                    end = Offset(bottomX, height),
-                    strokeWidth = 2f
-                )
-            }
-        }
+        WrapUpExportTemplate.NEON_GRID ->
+            drawNeonGridMotif(palette, width, height, point)
 
-        WrapUpExportTemplate.MANGA_INK -> {
-            drawCircle(
-                color = palette.accent.copy(alpha = 0.16f),
-                radius = 330f,
-                center = point(width - 80f, 150f)
-            )
-            drawCircle(
-                color = palette.accentWarm.copy(alpha = 0.08f),
-                radius = 280f,
-                center = Offset(50f, height - 220f)
-            )
-            for (line in 0..5) {
-                val y = height * (0.22f + line * 0.14f)
-                drawLine(
-                    color = palette.accent.copy(alpha = 0.11f),
-                    start = Offset(0f, y),
-                    end = Offset(width, y - 48f),
-                    strokeWidth = 5f
-                )
-            }
-            drawCircle(
-                color = palette.onSurface.copy(alpha = 0.09f),
-                radius = 190f,
-                center = point(width - 150f, 360f),
-                style = Stroke(width = 4f)
-            )
-        }
+        WrapUpExportTemplate.MANGA_INK ->
+            drawMangaInkMotif(palette, width, height, point)
 
-        WrapUpExportTemplate.FOREST -> {
-            drawCircle(
-                color = palette.accent.copy(alpha = 0.15f),
-                radius = 340f,
-                center = point(width - 70f, 140f)
-            )
-            drawCircle(
-                color = palette.accentWarm.copy(alpha = 0.10f),
-                radius = 260f,
-                center = Offset(60f, height - 220f)
-            )
-            for (line in 0..4) {
-                val y = height - 110f - line * 46f
-                drawLine(
-                    color = palette.accent.copy(alpha = 0.10f),
-                    start = Offset(0f, y),
-                    end = Offset(width, y - 160f),
-                    strokeWidth = 3f
-                )
-            }
-            SHARE_STAR_FIELD.take(9).forEachIndexed { index, star ->
-                drawCircle(
-                    color = palette.accentMint,
-                    radius = if (index % 3 == 0) 3f else 2f,
-                    center = point(star.x, star.y),
-                    alpha = if (index % 2 == 0) 0.28f else 0.16f
-                )
-            }
-        }
+        WrapUpExportTemplate.FOREST ->
+            drawForestMotif(palette, width, height, point)
 
-        WrapUpExportTemplate.GILDED -> {
-            val glow = point(width - 80f, 150f)
-            drawCircle(
-                color = palette.accentWarm.copy(alpha = 0.15f),
-                radius = 350f,
-                center = glow
+        WrapUpExportTemplate.GILDED ->
+            drawGildedMotif(palette, width, height, point)
+    }
+}
+
+private fun DrawScope.drawAuroraMotif(
+    palette: WrapUpExportPalette,
+    width: Float,
+    height: Float,
+    point: (Float, Float) -> Offset
+) {
+    drawCircle(
+        color = palette.accent.copy(alpha = 0.22f),
+        radius = 360f,
+        center = point(width - 60f, 120f)
+    )
+    drawCircle(
+        color = palette.accentWarm.copy(alpha = 0.14f),
+        radius = 260f,
+        center = Offset(80f, height - 280f)
+    )
+}
+
+private fun DrawScope.drawMidnightMotif(
+    palette: WrapUpExportPalette,
+    width: Float,
+    height: Float,
+    point: (Float, Float) -> Offset
+) {
+    drawCircle(
+        color = palette.accent.copy(alpha = 0.18f),
+        radius = 340f,
+        center = point(width - 40f, 150f)
+    )
+    drawCircle(
+        color = palette.accentMint.copy(alpha = 0.10f),
+        radius = 250f,
+        center = Offset(40f, height - 210f)
+    )
+    SHARE_STAR_FIELD.forEachIndexed { index, star ->
+        drawCircle(
+            color = if (index % 3 == 0) palette.onSurface else palette.accent,
+            radius = if (index % 4 == 0) 3.5f else 2f,
+            center = point(star.x, star.y),
+            alpha = if (index % 2 == 0) 0.55f else 0.32f
+        )
+    }
+    for (line in 0..4) {
+        val y = height - 120f - line * 34f
+        drawLine(
+            color = palette.accent.copy(alpha = 0.08f),
+            start = Offset(0f, y),
+            end = Offset(width, y - 70f),
+            strokeWidth = 2f
+        )
+    }
+}
+
+private fun DrawScope.drawSunsetMotif(
+    palette: WrapUpExportPalette,
+    width: Float,
+    height: Float,
+    point: (Float, Float) -> Offset
+) {
+    val sun = point(width - 110f, 250f)
+    drawCircle(
+        color = palette.accentWarm.copy(alpha = 0.16f),
+        radius = 180f,
+        center = sun
+    )
+    listOf(230f, 300f, 370f).forEachIndexed { index, radius ->
+        drawCircle(
+            color = palette.accentWarm.copy(alpha = 0.14f - index * 0.03f),
+            radius = radius,
+            center = sun,
+            style = Stroke(width = 3f)
+        )
+    }
+    drawCircle(
+        color = palette.accent.copy(alpha = 0.14f),
+        radius = 310f,
+        center = Offset(60f, height - 210f)
+    )
+    for (line in 0..4) {
+        val y = height - 90f - line * 30f
+        drawLine(
+            color = palette.accent.copy(alpha = 0.10f),
+            start = Offset(0f, y),
+            end = Offset(width, y),
+            strokeWidth = 2f
+        )
+    }
+}
+
+private fun DrawScope.drawSakuraMotif(
+    palette: WrapUpExportPalette,
+    width: Float,
+    height: Float,
+    point: (Float, Float) -> Offset
+) {
+    drawCircle(
+        color = palette.accent.copy(alpha = 0.18f),
+        radius = 330f,
+        center = point(width - 70f, 130f)
+    )
+    drawCircle(
+        color = palette.accentWarm.copy(alpha = 0.12f),
+        radius = 270f,
+        center = Offset(70f, height - 220f)
+    )
+    SHARE_PETAL_FIELD.forEachIndexed { index, (petal, degrees) ->
+        val center = point(petal.x, petal.y)
+        rotate(degrees = degrees, pivot = center) {
+            drawOval(
+                color = if (index % 2 == 0) {
+                    palette.accent.copy(alpha = 0.24f)
+                } else {
+                    palette.accentWarm.copy(alpha = 0.18f)
+                },
+                topLeft = Offset(center.x - 28f, center.y - 11f),
+                size = Size(56f, 22f)
             )
-            drawCircle(
-                color = palette.accent.copy(alpha = 0.11f),
-                radius = 300f,
-                center = Offset(50f, height - 190f)
-            )
-            listOf(210f, 280f, 350f, 420f).forEachIndexed { index, radius ->
-                drawCircle(
-                    color = palette.accent.copy(alpha = 0.17f - index * 0.03f),
-                    radius = radius,
-                    center = glow,
-                    style = Stroke(width = 3f)
-                )
-            }
-            // Art-deco arcs rise from the bottom-left corner while thin rays
-            // fan across the page, echoing gilded print frames.
-            val arcCenter = Offset(0f, height)
-            listOf(300f, 410f, 520f, 630f).forEachIndexed { index, radius ->
-                drawCircle(
-                    color = palette.accentWarm.copy(alpha = 0.10f - index * 0.015f),
-                    radius = radius,
-                    center = arcCenter,
-                    style = Stroke(width = 3f)
-                )
-            }
-            for (line in 0..6) {
-                val y = height * (0.28f + line * 0.09f)
-                drawLine(
-                    color = palette.accent.copy(alpha = 0.055f),
-                    start = Offset(0f, y),
-                    end = Offset(width, y - 130f),
-                    strokeWidth = 2f
-                )
-            }
         }
+    }
+}
+
+private fun DrawScope.drawNeonGridMotif(
+    palette: WrapUpExportPalette,
+    width: Float,
+    height: Float,
+    point: (Float, Float) -> Offset
+) {
+    val sun = point(width - 180f, 320f)
+    drawCircle(
+        color = palette.accentWarm.copy(alpha = 0.12f),
+        radius = 320f,
+        center = point(width - 80f, 120f)
+    )
+    drawCircle(
+        color = palette.accent.copy(alpha = 0.14f),
+        radius = 280f,
+        center = Offset(50f, height - 190f)
+    )
+    drawCircle(
+        color = palette.accentWarm.copy(alpha = 0.10f),
+        radius = 210f,
+        center = sun
+    )
+    drawCircle(
+        color = palette.accentWarm.copy(alpha = 0.20f),
+        radius = 148f,
+        center = sun
+    )
+    listOf(190f, 232f, 274f).forEachIndexed { index, radius ->
+        drawCircle(
+            color = palette.accentWarm.copy(alpha = 0.15f - index * 0.03f),
+            radius = radius,
+            center = sun,
+            style = Stroke(width = 3f)
+        )
+    }
+    // Perspective floor grid: horizontal rungs bunch toward the horizon
+    // and vertical rails converge on the horizon's centre.
+    val horizon = height * 0.62f
+    drawLine(
+        color = palette.accent.copy(alpha = 0.28f),
+        start = Offset(0f, horizon),
+        end = Offset(width, horizon),
+        strokeWidth = 3f
+    )
+    for (line in 0..7) {
+        val t = line / 7f
+        val y = horizon + (height - horizon) * (t * t)
+        drawLine(
+            color = palette.accent.copy(alpha = 0.14f + t * 0.07f),
+            start = Offset(0f, y),
+            end = Offset(width, y),
+            strokeWidth = 2f
+        )
+    }
+    for (rail in -8..8) {
+        val bottomX = width / 2f + rail * (width / 8f)
+        drawLine(
+            color = palette.accent.copy(alpha = 0.13f),
+            start = Offset(width / 2f, horizon),
+            end = Offset(bottomX, height),
+            strokeWidth = 2f
+        )
+    }
+}
+
+private fun DrawScope.drawMangaInkMotif(
+    palette: WrapUpExportPalette,
+    width: Float,
+    height: Float,
+    point: (Float, Float) -> Offset
+) {
+    drawCircle(
+        color = palette.accent.copy(alpha = 0.16f),
+        radius = 330f,
+        center = point(width - 80f, 150f)
+    )
+    drawCircle(
+        color = palette.accentWarm.copy(alpha = 0.08f),
+        radius = 280f,
+        center = Offset(50f, height - 220f)
+    )
+    for (line in 0..5) {
+        val y = height * (0.22f + line * 0.14f)
+        drawLine(
+            color = palette.accent.copy(alpha = 0.11f),
+            start = Offset(0f, y),
+            end = Offset(width, y - 48f),
+            strokeWidth = 5f
+        )
+    }
+    drawCircle(
+        color = palette.onSurface.copy(alpha = 0.09f),
+        radius = 190f,
+        center = point(width - 150f, 360f),
+        style = Stroke(width = 4f)
+    )
+}
+
+private fun DrawScope.drawForestMotif(
+    palette: WrapUpExportPalette,
+    width: Float,
+    height: Float,
+    point: (Float, Float) -> Offset
+) {
+    drawCircle(
+        color = palette.accent.copy(alpha = 0.15f),
+        radius = 340f,
+        center = point(width - 70f, 140f)
+    )
+    drawCircle(
+        color = palette.accentWarm.copy(alpha = 0.10f),
+        radius = 260f,
+        center = Offset(60f, height - 220f)
+    )
+    for (line in 0..4) {
+        val y = height - 110f - line * 46f
+        drawLine(
+            color = palette.accent.copy(alpha = 0.10f),
+            start = Offset(0f, y),
+            end = Offset(width, y - 160f),
+            strokeWidth = 3f
+        )
+    }
+    SHARE_STAR_FIELD.take(9).forEachIndexed { index, star ->
+        drawCircle(
+            color = palette.accentMint,
+            radius = if (index % 3 == 0) 3f else 2f,
+            center = point(star.x, star.y),
+            alpha = if (index % 2 == 0) 0.28f else 0.16f
+        )
+    }
+}
+
+private fun DrawScope.drawGildedMotif(
+    palette: WrapUpExportPalette,
+    width: Float,
+    height: Float,
+    point: (Float, Float) -> Offset
+) {
+    val glow = point(width - 80f, 150f)
+    drawCircle(
+        color = palette.accentWarm.copy(alpha = 0.15f),
+        radius = 350f,
+        center = glow
+    )
+    drawCircle(
+        color = palette.accent.copy(alpha = 0.11f),
+        radius = 300f,
+        center = Offset(50f, height - 190f)
+    )
+    listOf(210f, 280f, 350f, 420f).forEachIndexed { index, radius ->
+        drawCircle(
+            color = palette.accent.copy(alpha = 0.17f - index * 0.03f),
+            radius = radius,
+            center = glow,
+            style = Stroke(width = 3f)
+        )
+    }
+    // Art-deco arcs rise from the bottom-left corner while thin rays
+    // fan across the page, echoing gilded print frames.
+    val arcCenter = Offset(0f, height)
+    listOf(300f, 410f, 520f, 630f).forEachIndexed { index, radius ->
+        drawCircle(
+            color = palette.accentWarm.copy(alpha = 0.10f - index * 0.015f),
+            radius = radius,
+            center = arcCenter,
+            style = Stroke(width = 3f)
+        )
+    }
+    for (line in 0..6) {
+        val y = height * (0.28f + line * 0.09f)
+        drawLine(
+            color = palette.accent.copy(alpha = 0.055f),
+            start = Offset(0f, y),
+            end = Offset(width, y - 130f),
+            strokeWidth = 2f
+        )
     }
 }
 
