@@ -115,7 +115,7 @@ class UiAuditRegressionTest {
     fun `calendar grid exposes day selection to screen readers`() {
         val path = "screens/profile/ActivityCalendarCard.kt"
         assertContains(path, "import androidx.compose.ui.semantics.CustomAccessibilityAction", "custom action import")
-        assertContains(path, "customActions = buildList", "grid exposes actions")
+        assertContains(path, "customActions = calendarSelectionActions(", "grid exposes actions")
         assertContains(path, "Select previous day", "previous-day action")
         assertContains(path, "Clear selected day", "clear-selection action")
     }
@@ -182,7 +182,8 @@ class UiAuditRegressionTest {
         val path = "screens/settings/InterfaceNovaHome.kt"
         assertContains(path, "mutableStateMapOf<NovaHomeSection, Int>()", "row heights are measured")
         assertContains(path, "onSizeChanged { rowHeights[section] = it.height }", "rows report their height")
-        assertContains(path, "val pointerCenter = slotTopPx(from)", "drag target is computed from slot geometry")
+        assertContains(path, "internal fun reorderShelfOnDrag(", "drag target is computed from slot geometry")
+        assertContains(path, "val pointerCenter = slotTop(order, from)", "drag target uses measured slots")
         assertNotContains(path, "rowHeightPx = with(LocalDensity.current) { SectionRowHeight.toPx() }", "fixed pitch removed")
     }
 

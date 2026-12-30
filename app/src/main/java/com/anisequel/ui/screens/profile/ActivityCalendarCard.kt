@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -471,92 +472,149 @@ private fun ActivityCellsCanvas(
                 val pitchPx = (CellSize + CellGap).toPx()
                 val cellPx = CellSize.toPx()
                 detectTapGestures { offset ->
-                    val column = (offset.x / pitchPx).toInt()
-                    val row = (offset.y / pitchPx).toInt()
-                    // A tap in the 3dp gutter between two cells used to select the
-                    // cell after it, so aiming at a gap answered about a day the
-                    // reader did not touch. The gutter is not a target.
-                    if (offset.x - column * pitchPx > cellPx) return@detectTapGestures
-                    if (offset.y - row * pitchPx > cellPx) return@detectTapGestures
-                    val day = calendar.columns.getOrNull(column)?.days?.getOrNull(row)
-                    if (day?.inRange == true) {
-                        // Tapping the selected day again clears it: the summary row
-                        // otherwise had no way back to the invitation it opens as.
-                        onSelectDay(day.epochDay.takeIf { it != selectedEpochDay })
-                    }
+                    selectCalendarDayFromTap(
+                        offset = offset,
+                        calendar = calendar,
+                        selectedEpochDay = selectedEpochDay,
+                        pitchPx = pitchPx,
+                        cellPx = cellPx,
+                        onSelectDay = onSelectDay
+                    )
                 }
             }
             .semantics {
-                contentDescription = buildString {
-                    append("${formatActivityChanges(calendar.totalChanges)} in ")
-                    append(formatWeeks(calendar.weeksShown)).append(". ")
-                    if (selectedIndex >= 0) {
-                        append("Selected $selectedLabel, ")
-                        append(formatActivityChanges(selectableDays[selectedIndex].count))
-                        append(". Use the actions to choose another day.")
-                    } else {
-                        append("Use the actions to choose a day and hear its count.")
-                    }
-                }
-                customActions = buildList {
-                    if (selectableDays.isNotEmpty()) {
-                        if (selectedIndex >= 0) {
-                            if (selectedIndex > 0) {
-                                add(CustomAccessibilityAction("Select previous day") {
-                                    onSelectDay(selectableDays[selectedIndex - 1].epochDay)
-                                    true
-                                })
-                            }
-                            if (selectedIndex < selectableDays.lastIndex) {
-                                add(CustomAccessibilityAction("Select next day") {
-                                    onSelectDay(selectableDays[selectedIndex + 1].epochDay)
-                                    true
-                                })
-                            }
-                            add(CustomAccessibilityAction("Clear selected day") {
-                                onSelectDay(null)
-                                true
-                            })
-                        } else {
-                            add(CustomAccessibilityAction("Select latest day") {
-                                onSelectDay(selectableDays.last().epochDay)
-                                true
-                            })
-                            add(CustomAccessibilityAction("Select oldest day") {
-                                onSelectDay(selectableDays.first().epochDay)
-                                true
-                            })
-                        }
-                    }
-                }
+                contentDescription = calendarSelectionDescription(
+                    calendar = calendar,
+                    selectableDays = selectableDays,
+                    selectedIndex = selectedIndex,
+                    selectedLabel = selectedLabel
+                )
+                customActions = calendarSelectionActions(
+                    selectableDays = selectableDays,
+                    selectedIndex = selectedIndex,
+                    onSelectDay = onSelectDay
+                )
             }
     ) {
-        val cellSizePx = CellSize.toPx()
-        val cellGapPx = CellGap.toPx()
-        val pitchPx = cellSizePx + cellGapPx
-        val cornerRadius = CornerRadius(ExpressiveShapes.ExtraSmallCorner.toPx())
-        val selectedStroke = Stroke(width = 2.dp.toPx())
+        drawCalendarCells(
+            calendar = calendar,
+            selectedEpochDay = selectedEpochDay,
+            base = base,
+            empty = empty,
+            selectedOutline = selectedOutline
+        )
+    }
+}
 
-        calendar.columns.forEachIndexed { colIdx, column ->
-            val left = colIdx * pitchPx
-            column.days.forEachIndexed { rowIdx, day ->
-                val top = rowIdx * pitchPx
-                val target = if (day.inRange) day.intensity.coerceIn(0f, 1f) else 0f
+/**
+ * The tap target check: a tap in the 3dp gutter between two cells used to
+ * select the cell after it, so aiming at a gap answered about a day the reader
+ * did not touch. The gutter is not a target. Tapping the selected day again
+ * clears it, since the summary row otherwise had no way back to the invitation
+ * it opens as.
+ */
+private fun selectCalendarDayFromTap(
+    offset: Offset,
+    calendar: ActivityCalendar,
+    selectedEpochDay: Long?,
+    pitchPx: Float,
+    cellPx: Float,
+    onSelectDay: (Long?) -> Unit
+) {
+    val column = (offset.x / pitchPx).toInt()
+    val row = (offset.y / pitchPx).toInt()
+    if (offset.x - column * pitchPx > cellPx) return
+    if (offset.y - row * pitchPx > cellPx) return
+    val day = calendar.columns.getOrNull(column)?.days?.getOrNull(row)
+    if (day?.inRange == true) {
+        onSelectDay(day.epochDay.takeIf { it != selectedEpochDay })
+    }
+}
+
+private fun calendarSelectionDescription(
+    calendar: ActivityCalendar,
+    selectableDays: List<ActivityDay>,
+    selectedIndex: Int,
+    selectedLabel: String?
+): String = buildString {
+    append("${formatActivityChanges(calendar.totalChanges)} in ")
+    append(formatWeeks(calendar.weeksShown)).append(". ")
+    if (selectedIndex >= 0) {
+        append("Selected $selectedLabel, ")
+        append(formatActivityChanges(selectableDays[selectedIndex].count))
+        append(". Use the actions to choose another day.")
+    } else {
+        append("Use the actions to choose a day and hear its count.")
+    }
+}
+
+private fun calendarSelectionActions(
+    selectableDays: List<ActivityDay>,
+    selectedIndex: Int,
+    onSelectDay: (Long?) -> Unit
+): List<CustomAccessibilityAction> = buildList {
+    if (selectableDays.isEmpty()) return@buildList
+    if (selectedIndex >= 0) {
+        if (selectedIndex > 0) {
+            add(CustomAccessibilityAction("Select previous day") {
+                onSelectDay(selectableDays[selectedIndex - 1].epochDay)
+                true
+            })
+        }
+        if (selectedIndex < selectableDays.lastIndex) {
+            add(CustomAccessibilityAction("Select next day") {
+                onSelectDay(selectableDays[selectedIndex + 1].epochDay)
+                true
+            })
+        }
+        add(CustomAccessibilityAction("Clear selected day") {
+            onSelectDay(null)
+            true
+        })
+    } else {
+        add(CustomAccessibilityAction("Select latest day") {
+            onSelectDay(selectableDays.last().epochDay)
+            true
+        })
+        add(CustomAccessibilityAction("Select oldest day") {
+            onSelectDay(selectableDays.first().epochDay)
+            true
+        })
+    }
+}
+
+private fun DrawScope.drawCalendarCells(
+    calendar: ActivityCalendar,
+    selectedEpochDay: Long?,
+    base: Color,
+    empty: Color,
+    selectedOutline: Color
+) {
+    val cellSizePx = CellSize.toPx()
+    val cellGapPx = CellGap.toPx()
+    val pitchPx = cellSizePx + cellGapPx
+    val cornerRadius = CornerRadius(ExpressiveShapes.ExtraSmallCorner.toPx())
+    val selectedStroke = Stroke(width = 2.dp.toPx())
+
+    calendar.columns.forEachIndexed { colIdx, column ->
+        val left = colIdx * pitchPx
+        column.days.forEachIndexed { rowIdx, day ->
+            val top = rowIdx * pitchPx
+            val target = if (day.inRange) day.intensity.coerceIn(0f, 1f) else 0f
+            drawRoundRect(
+                color = heatColour(target, base = base, empty = empty),
+                topLeft = Offset(left, top),
+                size = Size(cellSizePx, cellSizePx),
+                cornerRadius = cornerRadius
+            )
+            if (day.epochDay == selectedEpochDay) {
                 drawRoundRect(
-                    color = heatColour(target, base = base, empty = empty),
+                    color = selectedOutline,
                     topLeft = Offset(left, top),
                     size = Size(cellSizePx, cellSizePx),
-                    cornerRadius = cornerRadius
+                    cornerRadius = cornerRadius,
+                    style = selectedStroke
                 )
-                if (day.epochDay == selectedEpochDay) {
-                    drawRoundRect(
-                        color = selectedOutline,
-                        topLeft = Offset(left, top),
-                        size = Size(cellSizePx, cellSizePx),
-                        cornerRadius = cornerRadius,
-                        style = selectedStroke
-                    )
-                }
             }
         }
     }
