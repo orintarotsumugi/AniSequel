@@ -232,12 +232,14 @@ fun NovaSearchScreen(
                 }
                 .onFailure { failure ->
                     if (isCurrentSearchGeneration(generation, requestGeneration)) {
-                        // The results already on screen are kept. This used to clear
-                        // them, so one rate-limited refinement threw away a complete,
-                        // still-true answer the reader was reading and replaced it
-                        // with a one-line apology. A failure is about the *new* term;
-                        // it is not evidence that the old answer was wrong.
-                        searchedTerm = term
+                        // The results already on screen are kept, and so is the term
+                        // they belong to. This used to clear them, so one rate-limited
+                        // refinement threw away a complete, still-true answer the
+                        // reader was reading and replaced it with a one-line apology.
+                        // A failure is about the *new* term; it is not evidence that
+                        // the old answer was wrong, and moving `searchedTerm` to the
+                        // failed query made the result caption name a search whose
+                        // cards were not on screen.
                         error = failure.message ?: "AniList did not answer."
                     }
                 }
@@ -546,9 +548,9 @@ private fun CatalogueSearchBody(
     // A settled search replaces the result set, and the grid must open at its
     // top: carrying the old offset across the swap opened a fresh answer
     // halfway down a page the reader had never seen. Keyed on the answer, not
-    // the term - a failed search still sets `searchedTerm`, and keying on that
-    // scrolled the reader under a failure that had nothing to do with where
-    // they were reading. This used to be a `LaunchedEffect` scroll reset, but
+    // the term - a failure can leave the old answer and term in place, and
+    // keying on the term would re-key the grid under a result set that did not
+    // change. This used to be a `LaunchedEffect` scroll reset, but
     // an effect runs after the first frame has already drawn at the old
     // offset, so every new answer flashed one frame of the wrong page first.
     // Keying the state itself makes the grid's first frame the top one. The

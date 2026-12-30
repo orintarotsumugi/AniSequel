@@ -81,15 +81,19 @@ internal object SettingsSearch {
 
     private val allResults: List<SettingsSearchResult> by lazy { buildIndex() }
 
+    private val preparedResults: List<PreparedSearchResult> by lazy {
+        allResults.map(::prepareSearchResult)
+    }
+
     /** Empty for an empty query; the caller draws the suggestions instead. */
     fun search(query: String): List<SettingsSearchResult> {
         val tokens = tokens(query)
         if (tokens.isEmpty()) return emptyList()
         val normalizedQuery = tokens.joinToString(" ")
 
-        val strict = allResults.mapNotNull { result ->
-            val score = score(result, tokens, normalizedQuery)
-            if (score == 0) null else Scored(result, score)
+        val strict = preparedResults.mapNotNull { prepared ->
+            val score = score(prepared, tokens, normalizedQuery)
+            if (score == 0) null else Scored(prepared.result, score)
         }
         if (strict.isNotEmpty()) {
             return strict
@@ -102,9 +106,9 @@ internal object SettingsSearch {
         // word would be "one edit" away from something. Only fall back where the
         // reader typed enough for a mistake to be recognisable.
         if (normalizedQuery.length < 4) return emptyList()
-        val fuzzy = allResults.mapNotNull { result ->
-            val score = fuzzyScore(result, tokens)
-            if (score == 0) null else Scored(result.copy(fuzzy = true), score)
+        val fuzzy = preparedResults.mapNotNull { prepared ->
+            val score = fuzzyScore(prepared, tokens)
+            if (score == 0) null else Scored(prepared.result.copy(fuzzy = true), score)
         }
         return fuzzy
             .sortedWith(compareByDescending<Scored> { it.score }.thenBy { it.result.title })

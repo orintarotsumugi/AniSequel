@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -100,6 +101,9 @@ fun TierListScreen(
     val mangaLoadFailed by viewModel.mangaLoadFailed.collectAsStateWithLifecycle()
 
     val document = opened
+    val sectionDocuments = remember(library.documents, section) {
+        library.documents.filter { it.mediaType == section }
+    }
 
     fun poolCandidatesFor(mediaType: TierMediaType) = when (mediaType) {
         TierMediaType.ANIME -> animeCandidates
@@ -159,7 +163,7 @@ fun TierListScreen(
         if (openDocument == null) {
             val sectionCandidates = poolCandidatesFor(section)
             TierLibraryScreen(
-                documents = library.documents.filter { it.mediaType == section },
+                documents = sectionDocuments,
                 recent = recent?.takeIf { it.mediaType == section },
                 section = TierLibrarySection(
                     mediaType = section,

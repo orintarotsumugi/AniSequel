@@ -10,7 +10,11 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -104,6 +108,10 @@ internal fun TierFilterSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        // Let the body own the IME and navigation-bar insets: the sheet's own
+        // default inset padding does not move for the keyboard, so a focused
+        // field or the controls below it could sit under the IME.
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
@@ -115,7 +123,7 @@ internal fun TierFilterSheet(
                 // of turning the bottom of the list into a dead strip.
                 .heightIn(max = 560.dp)
                 .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
                 .testTag("tier_filter_sheet")
         ) {

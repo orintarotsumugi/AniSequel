@@ -6,8 +6,8 @@
  * from gradle.properties here - they are asserted to match by
  * `VersionBaselineTest`, which is what keeps the two copies honest.
  */
-val BASELINE_VERSION_NAME = "3.6.9"
-val BASELINE_VERSION_CODE = 1439
+val BASELINE_VERSION_NAME = "3.7.0"
+val BASELINE_VERSION_CODE = 1440
 
 plugins {
   alias(libs.plugins.android.application)

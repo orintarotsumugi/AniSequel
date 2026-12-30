@@ -123,7 +123,10 @@ internal fun ColumnScope.CommentsThread(
     // used to live inside the scroll effects, which left the header with no honest
     // way to answer a tap. Held as a `State`, not a value, so the timer reads the
     // live answer when it fires instead of the one captured at launch.
-    val isAtBottom = remember {
+    // Keyed on the list: a thread swap replaces the LazyListState (the sheet
+    // creates one per activity id), and an unkeyed derived state kept watching
+    // the old list for polling and refresh decisions.
+    val isAtBottom = remember(listState) {
         derivedStateOf {
             val info = listState.layoutInfo
             val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -188,9 +191,11 @@ internal fun ColumnScope.CommentsThread(
         )
     }
 
+    val drawnIds = remember(visible) { visible.map { it.id } }
+
     ChatScrollEffects(
         state = state,
-        drawnIds = visible.map { it.id },
+        drawnIds = drawnIds,
         rowsAboveReplies = threadRowsAboveReplies(state, visible.size),
         listState = listState,
         isAtBottom = isAtBottom,
