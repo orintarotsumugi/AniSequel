@@ -24,6 +24,7 @@ import com.anisequel.ui.screens.profile.WrapUpExportBackground
 import com.anisequel.ui.screens.profile.WrapUpExportFormat
 import com.anisequel.ui.screens.profile.WrapUpExportOptions
 import com.anisequel.ui.screens.profile.WrapUpExportOptionsSaver
+import com.anisequel.ui.screens.profile.WrapUpExportResolution
 import com.anisequel.ui.screens.profile.WrapUpExportSection
 import com.anisequel.ui.screens.profile.WrapUpExportTemplate
 import com.anisequel.ui.screens.profile.WrapUpExportTone
@@ -568,8 +569,8 @@ class WrapUpMangaTest {
         assertTrue(renderer.contains("\"FEATURED COVERS\""))
         assertTrue(renderer.contains("options.orderedSections.forEach { section ->"))
         assertTrue(renderer.contains("if (!options.showFooter) return"))
-        assertTrue(sheet.contains("rememberWrapUpCoverBitmaps(card)"))
-        assertTrue(sheet.contains("loadWrapUpCoverBitmaps(context, card)"))
+        assertTrue(sheet.contains("rememberWrapUpCoverBitmaps(card, options)"))
+        assertTrue(sheet.contains("loadWrapUpCoverBitmaps(context, card, options)"))
         val customControls = source(
             "app/src/main/java/com/anisequel/ui/screens/profile/WrapUpExportCustomizationControls.kt"
         )
@@ -686,13 +687,16 @@ class WrapUpMangaTest {
             showTopRated = false,
             showStudios = false,
             showBreakdowns = true,
-            showHighlights = false
+            showHighlights = false,
+            resolution = WrapUpExportResolution.UHD_4K,
+            showTitleCovers = false,
+            showTopRatedCovers = false
         )
         val scope = SaverScope { true }
         // listSaver types its saved value as Any, so unwrap the string list
         // before reading the slot count and feeding restore().
         val saved = with(WrapUpExportOptionsSaver) { with(scope) { save(updated) } } as List<*>
-        assertEquals(23, saved.size)
+        assertEquals(26, saved.size)
         assertEquals(updated, WrapUpExportOptionsSaver.restore(saved))
 
         val legacy = WrapUpExportOptionsSaver.restore(
@@ -753,7 +757,7 @@ class WrapUpMangaTest {
         assertTrue(sheet.contains("testTag(\"wrapup_copy_link_button\")"))
         assertTrue(sheet.contains("AppVectorIcons.CopyLink"))
         assertTrue(sheet.contains("ClipData.newPlainText"))
-        assertTrue(sheet.contains("options.format.pixelLabel"))
+        assertTrue(sheet.contains("options.resolution.label"))
         assertTrue(sheet.contains("buildWrapUpShareText(options.caption, card.link)"))
         assertTrue(sheet.contains("rememberWrapUpPreview(card, options, covers)"))
         // The caption field opens the keyboard; the scrolling column has to

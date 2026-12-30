@@ -482,7 +482,7 @@ class PosterContentTest {
         val translucent = PosterDesign(
             tone = PosterTone.DARK,
             backgroundMode = PosterBackgroundMode.GRADIENT,
-            backgroundArgb = 0x00091126
+            backgroundArgb = 0x00091026
         ).normalized()
         assertEquals(0xFF091026, translucent.backgroundArgb)
         assertEquals(PosterTone.DARK, translucent.tone)
