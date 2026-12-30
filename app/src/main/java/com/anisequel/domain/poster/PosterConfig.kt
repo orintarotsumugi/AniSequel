@@ -236,6 +236,87 @@ enum class PosterEpisodeEffect(val label: String) {
     GLOW("Glow")
 }
 
+/** How far the paper is pushed toward light, dark or true black. */
+enum class PosterTone(val label: String, val blurb: String) {
+    ORIGINAL(
+        label = "Theme",
+        blurb = "Keep the theme's own paper and ink polarity."
+    ),
+    LIGHT(
+        label = "Light",
+        blurb = "Lift the paper toward cream with dark ink."
+    ),
+    DARK(
+        label = "Dark",
+        blurb = "Deepen the paper toward charcoal with light ink."
+    ),
+    PURE_BLACK(
+        label = "Pure black",
+        blurb = "Flatten the paper to true black with light ink."
+    )
+}
+
+/** Which fill sits behind the poster's text, artwork and rules. */
+enum class PosterBackgroundMode(val label: String, val blurb: String) {
+    SOLID(
+        label = "Solid",
+        blurb = "One flat paper colour, matching the original poster."
+    ),
+    GRADIENT(
+        label = "Gradient",
+        blurb = "A soft top-to-bottom wash from paper into ink."
+    ),
+    VIGNETTE(
+        label = "Vignette",
+        blurb = "Paper with an edge glow that deepens toward the corners."
+    )
+}
+
+/** How strongly [PosterBackgroundMode] tints the paper. */
+const val DEFAULT_POSTER_BACKGROUND_STRENGTH: Float = 0.55f
+
+/**
+ * Paper colours the studio offers, shared by every design.
+ *
+ * Kept as opaque ARGB longs so the stored document, the Design tab swatches and
+ * the renderer all compare the same value; the renderer then derives ink from
+ * the chosen paper instead of trusting a fixed theme ink on it.
+ */
+val PosterBackgroundSwatches: List<Long> = listOf(
+    0xFF14110F,
+    0xFF08090B,
+    0xFFFFFFFF,
+    0xFFF5ECDF,
+    0xFF091026,
+    0xFF04232E,
+    0xFF2B110D,
+    0xFFF1ECFF,
+    0xFF071B22,
+    0xFF1B0F0A,
+    0xFFF0F4E7,
+    0xFF10271B,
+    0xFF251431,
+    0xFFE8DBC5,
+    0xFFFFEEF4,
+    0xFF1E2A45,
+    0xFF3A1E19,
+    0xFFE7F3F0
+)
+
+/** Blends two opaque ARGB colours channel by channel. */
+fun posterMixArgb(base: Long, overlay: Long, fraction: Float): Long {
+    val t = fraction.coerceIn(0f, 1f)
+    fun channel(shift: Int): Long {
+        val a = (base shr shift) and 0xFFL
+        val b = (overlay shr shift) and 0xFFL
+        return (a + (b - a) * t).toLong().coerceIn(0L, 255L)
+    }
+    return (0xFFL shl 24) or
+        (channel(16) shl 16) or
+        (channel(8) shl 8) or
+        channel(0)
+}
+
 data class PosterDesign(
     val theme: PosterTheme = PosterTheme.MINIMAL,
     val layout: PosterLayout = PosterLayout.STACK,
@@ -276,7 +357,12 @@ data class PosterDesign(
     val export: PosterExportResolution = PosterExportResolution.STANDARD,
     val width: Int = PosterDimensionPreset.PORTRAIT.width,
     val height: Int = PosterDimensionPreset.PORTRAIT.height,
-    val visibleElements: Set<PosterElement> = DEFAULT_POSTER_ELEMENTS
+    val visibleElements: Set<PosterElement> = DEFAULT_POSTER_ELEMENTS,
+    val tone: PosterTone = PosterTone.ORIGINAL,
+    val backgroundMode: PosterBackgroundMode = PosterBackgroundMode.SOLID,
+    val backgroundStrength: Float = DEFAULT_POSTER_BACKGROUND_STRENGTH,
+    /** A chosen paper colour, or null for the theme's own paper. */
+    val backgroundArgb: Long? = null
 ) {
     /**
      * The size the preview and the renderer actually use.
@@ -385,7 +471,14 @@ data class PosterDesign(
         height = height.coerceIn(MIN_POSTER_DIMENSION, MAX_POSTER_DIMENSION),
         visibleElements = visibleElements.filterTo(LinkedHashSet()) { element ->
             element in PosterElement.entries
-        }
+        },
+        backgroundStrength = backgroundStrength
+            .takeIf { it.isFinite() }
+            ?.coerceIn(0f, 1f)
+            ?: DEFAULT_POSTER_BACKGROUND_STRENGTH,
+        // The swatches are opaque, and a stored translucent paper would let the
+        // app surface show through a file that claims to be printed on paper.
+        backgroundArgb = backgroundArgb?.let { (it and 0xFFFFFFL) or 0xFF000000L }
     )
 }
 

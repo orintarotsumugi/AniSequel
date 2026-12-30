@@ -24,8 +24,8 @@ private const val SHARE_SECTION_GAP = 28f
 internal const val SHARE_HERO_HEIGHT = 172f
 internal const val SHARE_STAT_HEIGHT = 118f
 internal const val SHARE_SPOTLIGHT_HEIGHT = 104f
-internal const val SHARE_TITLE_BOX_HEIGHT = 68f
-internal const val SHARE_TITLE_PITCH = 78f
+internal const val SHARE_TITLE_BOX_HEIGHT = 86f
+internal const val SHARE_TITLE_PITCH = 96f
 internal const val SHARE_GRID_GAP = 18f
 internal const val SHARE_RHYTHM_HEIGHT = 166f
 internal const val SHARE_TOP_RATED_LIMIT = 3
@@ -54,6 +54,22 @@ internal fun shareBreakdownPanelHeight(rows: Int): Float =
         (rows.coerceAtLeast(1) - 1) * SHARE_BREAKDOWN_ROW_PITCH +
         SHARE_BREAKDOWN_BAR_TOP + SHARE_BREAKDOWN_BAR_HEIGHT + SHARE_BREAKDOWN_PANEL_BOTTOM
 
+/** Height of the featured-cover row, including its eyebrow and title/meta lines. */
+internal fun shareCoverSectionHeight(count: Int): Float =
+    38f + shareCoverArtHeight(count) + 24f + 62f
+
+internal fun shareCoverArtHeight(count: Int): Float = when (count.coerceAtMost(3)) {
+    1 -> 540f
+    2 -> 510f
+    else -> 420f
+}
+
+internal fun shareCoverCardWidth(count: Int): Float = when (count.coerceAtMost(3)) {
+    1 -> 380f
+    2 -> 360f
+    else -> 296f
+}
+
 internal fun measureWrapUpNaturalLayout(
     card: WrapUpShareCard,
     options: WrapUpExportOptions
@@ -66,11 +82,13 @@ internal data class WrapUpPageLayout(
     val heroTop: Float,
     val statsTop: Float?,
     val spotlightsTop: Float?,
+    val coversTop: Float?,
     val rhythmTop: Float?,
     val titlesTop: Float?,
     val topRatedTop: Float?,
     val studiosTop: Float?,
     val breakdownsTop: Float?,
+    val sectionTops: Map<WrapUpExportSection, Float>,
     val captionTop: Float?,
     val captionLines: List<String>,
     val metaTop: Float,
@@ -97,11 +115,13 @@ private data class ContentPlacement(
     val heroTop: Float,
     val statsTop: Float?,
     val spotlightsTop: Float?,
+    val coversTop: Float?,
     val rhythmTop: Float?,
     val titlesTop: Float?,
     val topRatedTop: Float?,
     val studiosTop: Float?,
     val breakdownsTop: Float?,
+    val sectionTops: Map<WrapUpExportSection, Float>,
     val captionTop: Float?,
     val captionLines: List<String>,
     val endCursor: Float
@@ -148,6 +168,22 @@ private fun placeSpotlights(
     }
     val top = cursor + 20f
     return SectionPlacement(top = top, next = top + SHARE_SPOTLIGHT_HEIGHT)
+}
+
+private fun placeCovers(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    cursor: Float
+): SectionPlacement {
+    val shown = card.covers.take(3)
+    if (!options.showCovers || shown.isEmpty()) {
+        return SectionPlacement(top = null, next = cursor)
+    }
+    val top = cursor + 30f
+    return SectionPlacement(
+        top = top,
+        next = top + shareCoverSectionHeight(shown.size)
+    )
 }
 
 private fun placeRhythm(
@@ -249,39 +285,55 @@ private fun placeCaption(
     )
 }
 
+private fun placeSection(
+    section: WrapUpExportSection,
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    cursor: Float
+): SectionPlacement = when (section) {
+    WrapUpExportSection.STATS -> placeStats(card, options, cursor)
+    WrapUpExportSection.SPOTLIGHTS -> placeSpotlights(card, options, cursor)
+    WrapUpExportSection.COVERS -> placeCovers(card, options, cursor)
+    WrapUpExportSection.RHYTHM -> placeRhythm(card, options, cursor)
+    WrapUpExportSection.TITLES -> placeTitles(card, options, cursor)
+    WrapUpExportSection.TOP_RATED -> placeTopRated(card, options, cursor)
+    WrapUpExportSection.STUDIOS -> placeStudios(card, options, cursor)
+    WrapUpExportSection.BREAKDOWNS -> placeBreakdowns(card, options, cursor)
+    WrapUpExportSection.HIGHLIGHTS -> SectionPlacement(top = null, next = cursor)
+}
+
 private fun layoutContent(
     card: WrapUpShareCard,
     options: WrapUpExportOptions,
     palette: WrapUpExportPalette
 ): ContentPlacement {
     val headerTop = SHARE_TOP
-    val heroTop = contentHeaderBottom(card, headerTop) + 26f
-    var cursor = heroTop + SHARE_HERO_HEIGHT
-    val stats = placeStats(card, options, cursor)
-    cursor = stats.next
-    val spotlights = placeSpotlights(card, options, cursor)
-    cursor = spotlights.next
-    val rhythm = placeRhythm(card, options, cursor)
-    cursor = rhythm.next
-    val titles = placeTitles(card, options, cursor)
-    cursor = titles.next
-    val topRated = placeTopRated(card, options, cursor)
-    cursor = topRated.next
-    val studios = placeStudios(card, options, cursor)
-    cursor = studios.next
-    val breakdowns = placeBreakdowns(card, options, cursor)
-    cursor = breakdowns.next
+    val headerBottom = if (options.showHeader) {
+        contentHeaderBottom(card, headerTop)
+    } else {
+        headerTop
+    }
+    val heroTop = if (options.showHero) headerBottom + 26f else headerBottom
+    var cursor = if (options.showHero) heroTop + SHARE_HERO_HEIGHT else headerBottom
+    val tops = linkedMapOf<WrapUpExportSection, Float>()
+    options.orderedSections.forEach { section ->
+        val placement = placeSection(section, card, options, cursor)
+        placement.top?.let { tops[section] = it }
+        cursor = placement.next
+    }
     val caption = placeCaption(options, palette, cursor)
     return ContentPlacement(
         headerTop = headerTop,
         heroTop = heroTop,
-        statsTop = stats.top,
-        spotlightsTop = spotlights.top,
-        rhythmTop = rhythm.top,
-        titlesTop = titles.top,
-        topRatedTop = topRated.top,
-        studiosTop = studios.top,
-        breakdownsTop = breakdowns.top,
+        statsTop = tops[WrapUpExportSection.STATS],
+        spotlightsTop = tops[WrapUpExportSection.SPOTLIGHTS],
+        coversTop = tops[WrapUpExportSection.COVERS],
+        rhythmTop = tops[WrapUpExportSection.RHYTHM],
+        titlesTop = tops[WrapUpExportSection.TITLES],
+        topRatedTop = tops[WrapUpExportSection.TOP_RATED],
+        studiosTop = tops[WrapUpExportSection.STUDIOS],
+        breakdownsTop = tops[WrapUpExportSection.BREAKDOWNS],
+        sectionTops = tops,
         captionTop = caption.top,
         captionLines = caption.lines,
         endCursor = caption.next
@@ -371,11 +423,13 @@ private fun naturalPageLayout(
     heroTop = content.heroTop,
     statsTop = content.statsTop,
     spotlightsTop = content.spotlightsTop,
+    coversTop = content.coversTop,
     rhythmTop = content.rhythmTop,
     titlesTop = content.titlesTop,
     topRatedTop = content.topRatedTop,
     studiosTop = content.studiosTop,
     breakdownsTop = content.breakdownsTop,
+    sectionTops = content.sectionTops,
     captionTop = content.captionTop,
     captionLines = content.captionLines,
     metaTop = metaTop,
@@ -400,11 +454,20 @@ internal fun layoutWrapUpPage(
     val metaBlocks = buildShareMetaBlocks(card, options, palette)
     val metaHeight = shareMetaHeight(metaBlocks)
     val metaNaturalTop = content.endCursor + SHARE_SECTION_GAP
-    val naturalDividerTop = metaNaturalTop + metaHeight +
-        if (metaBlocks.isNotEmpty()) SHARE_META_GAP else 0f
-    val naturalFooterTop = naturalDividerTop + SHARE_DIVIDER_GAP
+    val metaBottom = metaNaturalTop + metaHeight
+    val naturalDividerTop = if (options.showFooter) {
+        metaBottom + if (metaBlocks.isNotEmpty()) SHARE_META_GAP else 0f
+    } else {
+        metaBottom
+    }
+    val naturalFooterTop = if (options.showFooter) {
+        naturalDividerTop + SHARE_DIVIDER_GAP
+    } else {
+        naturalDividerTop
+    }
     val footerPaint = sharePaint(21f, palette.muted)
-    val naturalHeight = naturalFooterTop + shareLineHeight(footerPaint) + 36f
+    val naturalHeight = naturalFooterTop +
+        (if (options.showFooter) shareLineHeight(footerPaint) else 0f) + 36f
 
     if (naturalOnly) {
         return naturalPageLayout(
@@ -431,11 +494,13 @@ internal fun layoutWrapUpPage(
         heroTop = content.heroTop,
         statsTop = content.statsTop,
         spotlightsTop = content.spotlightsTop,
+        coversTop = content.coversTop,
         rhythmTop = content.rhythmTop,
         titlesTop = content.titlesTop,
         topRatedTop = content.topRatedTop,
         studiosTop = content.studiosTop,
         breakdownsTop = content.breakdownsTop,
+        sectionTops = content.sectionTops,
         captionTop = content.captionTop,
         captionLines = content.captionLines,
         metaTop = fit.metaTop,

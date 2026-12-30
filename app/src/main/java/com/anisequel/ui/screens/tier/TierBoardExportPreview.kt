@@ -29,8 +29,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -45,9 +47,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anisequel.domain.tier.TierCandidate
 import com.anisequel.domain.tier.TierCaptionAlign
+import com.anisequel.domain.tier.TierExportBackgroundMode
 import com.anisequel.domain.tier.TierItemBox
+import com.anisequel.domain.tier.TierListSvg
 import com.anisequel.domain.tier.TierPosterFit
 import com.anisequel.domain.tier.tierCaption
+import com.anisequel.domain.tier.tierExportGradientStop
+import com.anisequel.domain.tier.tierExportVignetteEdge
 import com.anisequel.domain.tier.tierLabelInk
 import com.anisequel.domain.tier.tierTileCornerRadius
 import com.anisequel.ui.components.cards.PosterImage
@@ -235,6 +241,26 @@ internal fun TierExportLivePreview(
     }
 }
 
+/** The Compose twin of [drawTierExportBackground], matched stop for stop. */
+private fun tierExportBackgroundBrush(
+    palette: TierListSvg.Palette,
+    mode: TierExportBackgroundMode,
+    strength: Float
+): Brush {
+    val paper = Color(palette.background)
+    return when (mode) {
+        TierExportBackgroundMode.SOLID -> SolidColor(paper)
+        TierExportBackgroundMode.GRADIENT -> Brush.verticalGradient(
+            listOf(Color(tierExportGradientStop(palette, strength)), paper)
+        )
+        TierExportBackgroundMode.VIGNETTE -> Brush.radialGradient(
+            colors = listOf(paper, Color(tierExportVignetteEdge(palette, strength))),
+            center = Offset.Unspecified,
+            radius = Float.POSITIVE_INFINITY
+        )
+    }
+}
+
 @Composable
 internal fun TierExportActualPreview(
     plan: TierExportPlan,
@@ -245,6 +271,11 @@ internal fun TierExportActualPreview(
 ) {
     val layout = plan.layout
     val palette = plan.palette
+    val backgroundBrush = tierExportBackgroundBrush(
+        palette = palette,
+        mode = plan.backgroundMode,
+        strength = plan.backgroundStrength
+    )
     // BoxWithConstraintsScope also exposes a `maxHeight`; capture the caller's
     // cap before entering the scope so the scaling reads the intended value.
     val heightCap = maxHeight
@@ -268,7 +299,7 @@ internal fun TierExportActualPreview(
         modifier = modifier
             .fillMaxWidth()
             .clip(frameShape)
-            .background(tierRowColor(palette.background))
+            .background(backgroundBrush)
             .padding(10.dp)
             .testTag("tier_export_preview")
     ) {
@@ -296,7 +327,7 @@ internal fun TierExportActualPreview(
                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f),
                     RoundedCornerShape(ExpressiveShapes.SmallCorner)
                 )
-                .background(tierRowColor(palette.background))
+                .background(backgroundBrush)
         ) {
             if (titleOptions.showTitle) {
                 TierExportPreviewHeading(

@@ -111,7 +111,9 @@ internal suspend fun renderTierListSvg(
             headingFontFamily = titleOptions.font.family,
             headingScale = titleOptions.size.scale,
             headingCentered = titleOptions.align == TierExportTitleAlign.CENTER,
-            headingHeight = titleOptions.headerHeight
+            headingHeight = titleOptions.headerHeight,
+            backgroundMode = plan.backgroundMode,
+            backgroundStrength = plan.backgroundStrength
         )
     } catch (cancellation: CancellationException) {
         throw cancellation

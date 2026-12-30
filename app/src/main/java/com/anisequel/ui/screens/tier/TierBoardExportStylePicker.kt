@@ -43,9 +43,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.anisequel.domain.tier.TierExportBackgroundMode
 import com.anisequel.domain.tier.TierExportBackgrounds
 import com.anisequel.domain.tier.TierExportRowPreset
 import com.anisequel.domain.tier.TierExportTheme
+import com.anisequel.domain.tier.TierExportTone
 import com.anisequel.domain.tier.tierLabelInk
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
@@ -204,7 +206,10 @@ internal fun TierExportStylePicker(
     style: TierExportStyleOptions,
     onThemeChange: (TierExportTheme) -> Unit,
     onBackgroundChange: (Long?) -> Unit,
-    onRowPresetChange: (TierExportRowPreset) -> Unit
+    onRowPresetChange: (TierExportRowPreset) -> Unit,
+    onToneChange: (TierExportTone) -> Unit,
+    onBackgroundModeChange: (TierExportBackgroundMode) -> Unit,
+    onBackgroundStrengthChange: (Float) -> Unit
 ) {
     val themeSampleRows = remember(style.rowPreset) {
         style.rowPreset.colors.take(3).ifEmpty {
@@ -249,6 +254,13 @@ internal fun TierExportStylePicker(
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 
+    TierExportSurfacePicker(
+        style = style,
+        onToneChange = onToneChange,
+        onBackgroundModeChange = onBackgroundModeChange,
+        onBackgroundStrengthChange = onBackgroundStrengthChange
+    )
+
     Spacer(modifier = Modifier.height(16.dp))
     TierExportSubheading(text = "Tier colours")
     Spacer(modifier = Modifier.height(8.dp))
@@ -270,7 +282,7 @@ internal fun TierExportStylePicker(
 }
 
 @Composable
-private fun TierExportSubheading(text: String) {
+internal fun TierExportSubheading(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
@@ -713,7 +725,7 @@ private fun <T> TierExportTitleOptionChips(
  * without changing a component shared with every filter sheet.
  */
 @Composable
-private fun TierExportChoiceChip(
+internal fun TierExportChoiceChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,

@@ -1,18 +1,27 @@
 package com.anisequel.ui.screens.tier
 
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.TextPaint
 import android.text.TextUtils
+import com.anisequel.domain.tier.TIER_EXPORT_DEFAULT_BACKGROUND_STRENGTH
 import com.anisequel.domain.tier.TierDefinition
+import com.anisequel.domain.tier.TierExportBackgroundMode
 import com.anisequel.domain.tier.TierExportRowPreset
 import com.anisequel.domain.tier.TierExportTheme
+import com.anisequel.domain.tier.TierExportTone
 import com.anisequel.domain.tier.TierListLayout
 import com.anisequel.domain.tier.TierListSvg
 import com.anisequel.domain.tier.applyTierExportRowPreset
 import com.anisequel.domain.tier.palette
+import com.anisequel.domain.tier.tierExportGradientStop
+import com.anisequel.domain.tier.tierExportMixArgb
+import com.anisequel.domain.tier.tierExportVignetteEdge
 import com.anisequel.domain.tier.tierLabelInk
 
 /**
@@ -46,14 +55,91 @@ internal const val EXPORT_LABEL = 0xFFFFFFFF.toInt()
 internal data class TierExportStyleOptions(
     val theme: TierExportTheme = TierExportTheme.ANISEQUEL_DARK,
     val backgroundArgb: Long? = null,
-    val rowPreset: TierExportRowPreset = TierExportRowPreset.YOURS
+    val rowPreset: TierExportRowPreset = TierExportRowPreset.YOURS,
+    val tone: TierExportTone = TierExportTone.ORIGINAL,
+    val backgroundMode: TierExportBackgroundMode = TierExportBackgroundMode.SOLID,
+    val backgroundStrength: Float = TIER_EXPORT_DEFAULT_BACKGROUND_STRENGTH
 ) {
     /** The colours both exporters draw with. */
-    val palette: TierListSvg.Palette get() = theme.palette(backgroundArgb)
+    val palette: TierListSvg.Palette
+        get() {
+            // The original branch is kept exact: the default export must remain
+            // the byte-for-byte dark palette that shipped before themes existed.
+            if (tone == TierExportTone.ORIGINAL) return theme.palette(backgroundArgb)
+            val sourcePaper = backgroundArgb ?: theme.palette.background
+            val paper = when (tone) {
+                TierExportTone.ORIGINAL -> sourcePaper
+                TierExportTone.LIGHT -> tierExportMixArgb(sourcePaper, 0xFFFFFFFF, 0.88f)
+                TierExportTone.DARK -> tierExportMixArgb(sourcePaper, 0xFF14110F, 0.86f)
+                TierExportTone.PURE_BLACK -> 0xFF000000
+            }
+            return theme.palette(paper)
+        }
 
     /** [tiers] recoloured by the preset; the document's own list under YOURS. */
     fun effectiveTiers(tiers: List<TierDefinition>): List<TierDefinition> =
         applyTierExportRowPreset(tiers, rowPreset)
+}
+
+/**
+ * Paints the page fill behind the heading and rows. [width] and [height] are
+ * layout units; the PNG exporter calls this before scaling the canvas so the
+ * gradient covers the whole page at every output resolution.
+ */
+internal fun drawTierExportBackground(
+    canvas: Canvas,
+    width: Float,
+    height: Float,
+    palette: TierListSvg.Palette,
+    mode: TierExportBackgroundMode,
+    strength: Float
+) {
+    val paper = palette.background.toInt()
+    when (mode) {
+        TierExportBackgroundMode.SOLID -> canvas.drawColor(paper)
+
+        TierExportBackgroundMode.GRADIENT -> {
+            val stop = tierExportGradientStop(palette, strength).toInt()
+            canvas.drawRect(
+                0f,
+                0f,
+                width,
+                height,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        0f,
+                        0f,
+                        0f,
+                        height.coerceAtLeast(1f),
+                        intArrayOf(stop, paper),
+                        null,
+                        Shader.TileMode.CLAMP
+                    )
+                }
+            )
+        }
+
+        TierExportBackgroundMode.VIGNETTE -> {
+            val edge = tierExportVignetteEdge(palette, strength).toInt()
+            val radius = maxOf(width, height).coerceAtLeast(1f) * 0.72f
+            canvas.drawRect(
+                0f,
+                0f,
+                width,
+                height,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = RadialGradient(
+                        width / 2f,
+                        height / 2f,
+                        radius,
+                        intArrayOf(paper, edge),
+                        null,
+                        Shader.TileMode.CLAMP
+                    )
+                }
+            )
+        }
+    }
 }
 
 /** The heading sizes the export offers, as a multiplier on the drawn text. */

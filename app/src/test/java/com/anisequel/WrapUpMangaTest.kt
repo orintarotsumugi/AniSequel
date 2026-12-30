@@ -263,6 +263,68 @@ class WrapUpMangaTest {
     }
 
     @Test
+    fun `share card keeps exact covers and limits featured covers to three distinct URLs`() {
+        val wrapUp = useCase(
+            history = listOf(day(LocalDate.of(2026, 11, 2), 4)),
+            collection = collection(),
+            mangaCollection = collection(
+                mangaEntry(
+                    id = 101,
+                    name = "No Cover",
+                    completedYear = 2026,
+                    completedMonth = 11,
+                    completedDay = 5
+                ),
+                mangaEntry(
+                    id = 102,
+                    name = "Cover A",
+                    coverUrl = "https://img.anilist.co/a.jpg",
+                    completedYear = 2026,
+                    completedMonth = 11,
+                    completedDay = 4
+                ),
+                mangaEntry(
+                    id = 103,
+                    name = "Cover B",
+                    coverUrl = "https://img.anilist.co/b.jpg",
+                    completedYear = 2026,
+                    completedMonth = 11,
+                    completedDay = 3
+                ),
+                mangaEntry(
+                    id = 104,
+                    name = "Cover C",
+                    coverUrl = "https://img.anilist.co/c.jpg",
+                    completedYear = 2026,
+                    completedMonth = 11,
+                    completedDay = 2
+                ),
+                mangaEntry(
+                    id = 105,
+                    name = "Cover D",
+                    coverUrl = "https://img.anilist.co/d.jpg",
+                    completedYear = 2026,
+                    completedMonth = 11,
+                    completedDay = 1
+                )
+            ),
+            today = today
+        )
+        val card = buildWrapUpShareCard(wrapUp, WrapUpSelection.month(2026, 11), "Rin")
+        assertEquals(
+            "https://img.anilist.co/a.jpg",
+            card.topTitles.first { it.title == "Cover A" }.coverUrl
+        )
+        assertTrue(card.topTitles.any { it.coverUrl == null })
+        assertEquals(3, card.covers.size)
+        assertEquals(3, card.covers.mapNotNull { it.coverUrl }.distinct().size)
+        assertTrue(card.covers.none { it.coverUrl.isNullOrBlank() })
+        assertTrue(
+            card.covers.all { cover -> card.topTitles.any { it.coverUrl == cover.coverUrl } }
+        )
+    }
+
+    @Test
     fun `fallback share card keeps both anime and manga when neither completed in the period`() {
         val wrapUp = useCase(
             history = listOf(day(LocalDate.of(2026, 11, 2), 1)),
@@ -452,7 +514,7 @@ class WrapUpMangaTest {
     @Test
     fun `export templates have distinct palettes and labels`() {
         assertEquals(
-            listOf("AURORA", "MIDNIGHT", "SUNSET", "SAKURA", "NEON_GRID", "GILDED"),
+            listOf("AURORA", "MIDNIGHT", "SUNSET", "SAKURA", "NEON_GRID", "GILDED", "MANGA_INK", "FOREST"),
             WrapUpExportTemplate.entries.map { it.name }
         )
         WrapUpExportTemplate.entries.forEach { template ->
@@ -471,8 +533,8 @@ class WrapUpMangaTest {
         val sheet = source("app/src/main/java/com/anisequel/ui/screens/profile/WrapUpExportSheet.kt")
         assertTrue(sheet.contains("rememberSaveable(stateSaver = WrapUpExportOptionsSaver)"))
         assertTrue(sheet.contains("WrapUpExportControls("))
-        assertTrue(sheet.contains("rememberWrapUpPreview(card, options)"))
-        assertTrue(sheet.contains("renderWrapUpBitmap(card, options)"))
+        assertTrue(sheet.contains("rememberWrapUpPreview(card, options, covers)"))
+        assertTrue(sheet.contains("renderWrapUpBitmap(card, options, covers)"))
         assertTrue(sheet.contains("session.save(currentCard, currentBaseName, currentOptions)"))
         assertTrue(sheet.contains("session.share(currentCard, currentBaseName, currentOptions)"))
 
@@ -481,11 +543,14 @@ class WrapUpMangaTest {
         assertTrue(controls.contains("testTag(\"wrapup_export_toggles\")"))
         assertTrue(controls.contains("testTag(\"wrapup_template_\${template.name.lowercase(Locale.ROOT)}\")"))
         assertTrue(controls.contains("testTag(tag)"))
+        assertTrue(controls.contains("\"wrapup_custom_background_field\""))
+        assertTrue(controls.contains("testTag(\"wrapup_section_order\")"))
+        assertTrue(controls.contains("\"wrapup_toggle_header\""))
         WrapUpExportSection.entries.forEach { section ->
             assertTrue(
                 section.testKey in setOf(
                     "stats", "spotlights", "rhythm", "titles", "top_rated",
-                    "studios", "breakdowns", "highlights"
+                    "covers", "studios", "breakdowns", "highlights"
                 )
             )
         }
@@ -500,11 +565,23 @@ class WrapUpMangaTest {
         assertTrue(renderer.contains("options.showRhythm && card.rhythm.isNotEmpty()"))
         assertTrue(renderer.contains("options.showTopRated && card.topRated.isNotEmpty()"))
         assertTrue(renderer.contains("options.showStudios && (card.studios.isNotEmpty() || card.tags.isNotEmpty())"))
+        assertTrue(renderer.contains("\"FEATURED COVERS\""))
+        assertTrue(renderer.contains("options.orderedSections.forEach { section ->"))
+        assertTrue(renderer.contains("if (!options.showFooter) return"))
+        assertTrue(sheet.contains("rememberWrapUpCoverBitmaps(card)"))
+        assertTrue(sheet.contains("loadWrapUpCoverBitmaps(context, card)"))
+        val customControls = source(
+            "app/src/main/java/com/anisequel/ui/screens/profile/WrapUpExportCustomizationControls.kt"
+        )
+        assertTrue(customControls.contains("fun WrapUpColorField("))
+        assertTrue(customControls.contains("fun WrapUpOrderRow("))
         val layout = source("app/src/main/java/com/anisequel/ui/screens/profile/WrapUpExportLayout.kt")
         assertTrue(layout.contains("if (!options.showHighlights) return emptyList()"))
         assertTrue(layout.contains("if (!options.showRhythm || card.rhythm.isEmpty())"))
         assertTrue(layout.contains("if (!options.showTopRated || card.topRated.isEmpty())"))
         assertTrue(layout.contains("if (!options.showStudios || (card.studios.isEmpty() && card.tags.isEmpty()))"))
+        assertTrue(layout.contains("options.orderedSections.forEach { section ->"))
+        assertTrue(layout.contains("shareCoverSectionHeight"))
     }
 
     @Test
@@ -615,7 +692,7 @@ class WrapUpMangaTest {
         // listSaver types its saved value as Any, so unwrap the string list
         // before reading the slot count and feeding restore().
         val saved = with(WrapUpExportOptionsSaver) { with(scope) { save(updated) } } as List<*>
-        assertEquals(15, saved.size)
+        assertEquals(23, saved.size)
         assertEquals(updated, WrapUpExportOptionsSaver.restore(saved))
 
         val legacy = WrapUpExportOptionsSaver.restore(
@@ -678,7 +755,7 @@ class WrapUpMangaTest {
         assertTrue(sheet.contains("ClipData.newPlainText"))
         assertTrue(sheet.contains("options.format.pixelLabel"))
         assertTrue(sheet.contains("buildWrapUpShareText(options.caption, card.link)"))
-        assertTrue(sheet.contains("rememberWrapUpPreview(card, options)"))
+        assertTrue(sheet.contains("rememberWrapUpPreview(card, options, covers)"))
         // The caption field opens the keyboard; the scrolling column has to
         // add IME padding or the action buttons stay hidden behind it.
         assertTrue(sheet.contains(".imePadding()"))

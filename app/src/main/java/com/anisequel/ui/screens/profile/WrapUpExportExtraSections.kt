@@ -11,6 +11,7 @@
 
 package com.anisequel.ui.screens.profile
 
+import android.graphics.Bitmap
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -125,8 +126,10 @@ internal fun DrawScope.drawShareRhythm(
 /** Compact highest-scores leaderboard. */
 internal fun DrawScope.drawShareTopRated(
     card: WrapUpShareCard,
+    options: WrapUpExportOptions,
     top: Float,
-    palette: WrapUpExportPalette
+    palette: WrapUpExportPalette,
+    covers: Map<String, Bitmap>
 ) {
     val rows = card.topRated.take(SHARE_TOP_RATED_LIMIT)
     if (rows.isEmpty()) return
@@ -155,29 +158,51 @@ internal fun DrawScope.drawShareTopRated(
                 style = Stroke(width = 2f)
             )
         }
-        drawShareRankBadge(
-            rank = row.rank,
-            left = SHARE_MARGIN + 16f,
-            top = cursor + 14f,
-            accent = palette.accentWarm,
-            palette = palette,
-            highlight = highlight
-        )
+        val art = row.coverUrl?.let { covers[it] }
+        val showCover = options.showTopRatedCovers && art != null
+        if (showCover && art != null) {
+            drawShareCoverBitmap(
+                bitmap = art,
+                left = SHARE_MARGIN + 10f,
+                top = cursor + 3f,
+                width = 64f,
+                height = 80f,
+                radius = 16f,
+                palette = palette
+            )
+            drawShareRankBadge(
+                rank = row.rank,
+                left = SHARE_MARGIN + 10f,
+                top = cursor + 50f,
+                accent = palette.accentWarm,
+                palette = palette,
+                highlight = highlight
+            )
+        } else {
+            drawShareRankBadge(
+                rank = row.rank,
+                left = SHARE_MARGIN + 16f,
+                top = cursor + 21f,
+                accent = palette.accentWarm,
+                palette = palette,
+                highlight = highlight
+            )
+        }
         val trailingWidth = if (row.trailing != null) 118f else 22f
-        val textX = SHARE_MARGIN + 82f
-        val textWidth = SHARE_CONTENT_WIDTH - 82f - trailingWidth
+        val textX = if (showCover) SHARE_MARGIN + 86f else SHARE_MARGIN + 82f
+        val textWidth = SHARE_MARGIN + SHARE_CONTENT_WIDTH - textX - trailingWidth
         val titlePaint = sharePaint(26f, palette.onSurface, bold = true)
         val metaPaint = sharePaint(20f, palette.muted)
-        val titleY = if (row.meta.isBlank()) cursor + 18f else cursor + 8f
+        val titleY = if (row.meta.isBlank()) cursor + 28f else cursor + 15f
         drawShareFittedText(row.title, textX, titleY, titlePaint, textWidth)
         if (row.meta.isNotBlank()) {
-            drawShareFittedText(row.meta, textX, cursor + 38f, metaPaint, textWidth)
+            drawShareFittedText(row.meta, textX, cursor + 48f, metaPaint, textWidth)
         }
         row.trailing?.let { trailing ->
             drawShareRightText(
                 trailing,
                 SHARE_MARGIN + SHARE_CONTENT_WIDTH - 22f,
-                cursor + 18f,
+                cursor + 28f,
                 sharePaint(28f, palette.accentWarm, bold = true),
                 86f
             )

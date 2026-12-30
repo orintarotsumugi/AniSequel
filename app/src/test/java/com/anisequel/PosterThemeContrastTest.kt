@@ -4,10 +4,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.anisequel.domain.color.Contrast
 import com.anisequel.domain.color.Hct
+import com.anisequel.domain.poster.PosterBackgroundSwatches
+import com.anisequel.domain.poster.PosterDesign
 import com.anisequel.domain.poster.PosterTheme
+import com.anisequel.domain.poster.PosterTone
 import com.anisequel.ui.poster.render.posterPalette
 import com.anisequel.ui.poster.render.readableInk
 import com.anisequel.ui.poster.render.saturated
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,6 +63,48 @@ class PosterThemeContrastTest {
                 "$theme fallback accentInk on accent is %.2f:1".format(ratio(fallback.accentInk, fallback.accent)),
                 ratio(fallback.accentInk, fallback.accent) >= 4.5
             )
+        }
+    }
+
+    /**
+     * Tone and paper overrides re-derive ink and accent instead of inheriting the
+     * theme's fixed pair. The default design must still equal the original theme
+     * palette exactly, and every override must clear the same 4.5:1 floor.
+     */
+    @Test
+    fun `tone and paper overrides keep the poster palette legible`() {
+        val seed = Hct.from(210.0, 70.0, 50.0).argb
+        val overridePapers = listOf(0xFFF5ECDF, 0xFF091026)
+        PosterTheme.entries.forEach { theme ->
+            val legacy = posterPalette(theme, seed)
+            assertEquals(
+                "$theme default design changed the shipped palette",
+                legacy,
+                posterPalette(PosterDesign(theme = theme), seed)
+            )
+            val designs = buildList {
+                PosterTone.entries.forEach { tone ->
+                    overridePapers.forEach { paper ->
+                        add(PosterDesign(theme = theme, tone = tone, backgroundArgb = paper))
+                    }
+                }
+                PosterBackgroundSwatches.forEach { paper ->
+                    add(PosterDesign(theme = theme, backgroundArgb = paper))
+                }
+            }
+            designs.forEach { design ->
+                val palette = posterPalette(design, seed)
+                val onPaper = ratio(palette.accent, palette.paper)
+                assertTrue(
+                    "$theme $design accent on paper is %.2f:1".format(onPaper),
+                    onPaper >= 4.5
+                )
+                val inkOnAccent = ratio(palette.accentInk, palette.accent)
+                assertTrue(
+                    "$theme $design accentInk on accent is %.2f:1".format(inkOnAccent),
+                    inkOnAccent >= 4.5
+                )
+            }
         }
     }
 

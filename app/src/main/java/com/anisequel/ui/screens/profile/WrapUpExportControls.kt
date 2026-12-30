@@ -19,6 +19,7 @@ package com.anisequel.ui.screens.profile
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -139,6 +140,34 @@ internal fun WrapUpExportControls(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Text(
+                text = "Custom colours",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "Optional hex overrides (for example #FF7A59). Leave blank to keep the template colours.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            WrapUpColorField(
+                label = "Background hex",
+                value = options.customBackground,
+                tag = "wrapup_custom_background_field",
+                onChange = { onOptionsChange(options.withCustomBackground(it)) }
+            )
+            WrapUpColorField(
+                label = "Accent hex",
+                value = options.customAccent,
+                tag = "wrapup_custom_accent_field",
+                onChange = { onOptionsChange(options.withCustomAccent(it)) }
+            )
+            WrapUpColorField(
+                label = "Text hex",
+                value = options.customText,
+                tag = "wrapup_custom_text_field",
+                onChange = { onOptionsChange(options.withCustomText(it)) }
+            )
         }
 
         WrapUpExportSectionCard(
@@ -161,6 +190,29 @@ internal fun WrapUpExportControls(
             }
             Text(
                 text = options.format.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "Output resolution",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            ExpressiveSegmentedBar(
+                options = WrapUpExportResolution.entries.map { it.label },
+                selectedIndex = options.resolution.ordinal,
+                onSelect = { index ->
+                    onOptionsChange(
+                        options.withResolution(WrapUpExportResolution.entries[index])
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("wrapup_resolution_bar")
+            )
+            Text(
+                text = "${options.resolution.description} Save and Share export " +
+                    "${options.outputPixelLabel}; the live preview stays 1080p.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -259,6 +311,62 @@ internal fun WrapUpExportControls(
                         onToggle = { checked ->
                             onOptionsChange(options.withSection(section, checked))
                         }
+                    )
+                }
+                WrapUpSectionChip(
+                    label = "Header",
+                    enabled = options.showHeader,
+                    tag = "wrapup_toggle_header",
+                    onToggle = { onOptionsChange(options.withHeader(it)) }
+                )
+                WrapUpSectionChip(
+                    label = "Hero total",
+                    enabled = options.showHero,
+                    tag = "wrapup_toggle_hero",
+                    onToggle = { onOptionsChange(options.withHero(it)) }
+                )
+                WrapUpSectionChip(
+                    label = "Footer",
+                    enabled = options.showFooter,
+                    tag = "wrapup_toggle_footer",
+                    onToggle = { onOptionsChange(options.withFooter(it)) }
+                )
+                WrapUpSectionChip(
+                    label = "Top titles covers",
+                    enabled = options.showTitleCovers,
+                    tag = "wrapup_toggle_title_covers",
+                    onToggle = { onOptionsChange(options.withTitleCovers(it)) }
+                )
+                WrapUpSectionChip(
+                    label = "Top rated covers",
+                    enabled = options.showTopRatedCovers,
+                    tag = "wrapup_toggle_top_rated_covers",
+                    onToggle = { onOptionsChange(options.withTopRatedCovers(it)) }
+                )
+            }
+        }
+
+        WrapUpExportSectionCard(
+            icon = AppVectorIcons.SectionAppearance,
+            title = "Section order",
+            supporting = "Move sections up or down; hidden sections are skipped and the rest close the gap."
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("wrapup_section_order"),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                val order = options.orderedSections
+                order.forEachIndexed { index, section ->
+                    WrapUpOrderRow(
+                        label = section.label,
+                        enabled = options.isSectionEnabled(section),
+                        canMoveUp = index > 0,
+                        canMoveDown = index < order.lastIndex,
+                        tag = "wrapup_order_${section.testKey}",
+                        onMoveUp = { onOptionsChange(options.moveSection(section, -1)) },
+                        onMoveDown = { onOptionsChange(options.moveSection(section, 1)) }
                     )
                 }
             }

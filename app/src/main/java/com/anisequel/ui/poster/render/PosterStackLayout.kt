@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import com.anisequel.domain.poster.PosterBackgroundMode
 import com.anisequel.domain.poster.PosterTheme
 
 /** The shortest artwork band STACK will draw before the words keep the room. */
@@ -133,7 +134,37 @@ internal fun PosterLayoutKit.trailing(left: Float, top: Float, width: Float, bot
 
 /** The page itself: a poster is printed on paper, not composited over the app. */
 internal fun PosterScene.paper() {
-    add(PosterRect(Rect(0f, 0f, width, height), palette.paper))
+    val page = Rect(0f, 0f, width, height)
+    val strength = planner.design.backgroundStrength.coerceIn(0f, 1f)
+    when (planner.design.backgroundMode) {
+        PosterBackgroundMode.SOLID -> add(PosterRect(page, palette.paper))
+        PosterBackgroundMode.GRADIENT -> add(
+            PosterGradient(
+                rect = page,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        posterBackgroundGradientStop(palette.paper, palette.ink, strength),
+                        palette.paper
+                    ),
+                    startY = 0f,
+                    endY = height
+                )
+            )
+        )
+        PosterBackgroundMode.VIGNETTE -> add(
+            PosterGradient(
+                rect = page,
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        palette.paper,
+                        posterBackgroundVignetteEdge(palette.paper, palette.ink, strength)
+                    ),
+                    center = Offset(width / 2f, height / 2f),
+                    radius = maxOf(width, height).coerceAtLeast(1f) * 0.72f
+                )
+            )
+        )
+    }
 }
 
 /**

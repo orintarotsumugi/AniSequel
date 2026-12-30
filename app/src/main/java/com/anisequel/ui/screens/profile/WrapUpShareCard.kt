@@ -31,7 +31,9 @@ internal data class WrapUpShareTitle(
     val rank: Int,
     val title: String,
     val meta: String,
-    val trailing: String?
+    val trailing: String?,
+    /** The exact cover AniList supplied for the title, used by the export covers. */
+    val coverUrl: String? = null
 )
 
 /** One labelled bar row drawn on the exported Wrap-Up card. */
@@ -75,6 +77,8 @@ internal data class WrapUpShareCard(
     val rhythmCaption: String? = null,
     val topTitlesHeading: String?,
     val topTitles: List<WrapUpShareTitle>,
+    /** Up to three featured covers drawn large in the optional Covers section. */
+    val covers: List<WrapUpShareTitle> = emptyList(),
     /** Highest-scored titles across both lists, newest as a tie-breaker. */
     val topRated: List<WrapUpShareTitle> = emptyList(),
     /** Ranked studios and tags for the optional Studios & tags section. */
@@ -187,6 +191,16 @@ internal fun buildWrapUpShareCard(
     val studioDistribution = lifetime.topStudios.ifEmpty {
         listOfNotNull(lifetime.topStudio)
     }
+    val shareTitles = titles.mapIndexed { index, title ->
+        WrapUpShareTitle(
+            rank = index + 1,
+            title = title.title,
+            meta = title.metaLine(),
+            trailing = titleScore(title.score),
+            coverUrl = title.coverUrl
+        )
+    }
+    val topRated = topRatedTitles(wrapUp)
     return WrapUpShareCard(
         username = name,
         periodTitle = recap.title,
@@ -213,15 +227,12 @@ internal fun buildWrapUpShareCard(
         rhythm = rhythmDays(recap),
         rhythmCaption = rhythmCaption(recap),
         topTitlesHeading = heading,
-        topTitles = titles.mapIndexed { index, title ->
-            WrapUpShareTitle(
-                rank = index + 1,
-                title = title.title,
-                meta = title.metaLine(),
-                trailing = titleScore(title.score)
-            )
-        },
-        topRated = topRatedTitles(wrapUp),
+        topTitles = shareTitles,
+        covers = (shareTitles + topRated)
+            .filter { !it.coverUrl.isNullOrBlank() }
+            .distinctBy { it.coverUrl }
+            .take(3),
+        topRated = topRated,
         studios = rowBreakdown(studioDistribution, byTotal = false),
         tags = rowBreakdown(lifetime.topTags, byTotal = false),
         genres = rowBreakdown(lifetime.topGenres, byTotal = false),
@@ -285,7 +296,8 @@ private fun topRatedTitles(wrapUp: ActivityWrapUp): List<WrapUpShareTitle> {
             rank = index + 1,
             title = title.title,
             meta = title.metaLine(),
-            trailing = titleScore(title.score)
+            trailing = titleScore(title.score),
+            coverUrl = title.coverUrl
         )
     }
 }
