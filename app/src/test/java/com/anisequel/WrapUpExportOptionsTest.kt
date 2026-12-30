@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Color
 import com.anisequel.ui.screens.profile.DEFAULT_WRAP_UP_SECTION_ORDER
 import com.anisequel.ui.screens.profile.WrapUpExportOptions
 import com.anisequel.ui.screens.profile.WrapUpExportOptionsSaver
+import com.anisequel.ui.screens.profile.WrapUpExportResolution
 import com.anisequel.ui.screens.profile.WrapUpExportSection
 import com.anisequel.ui.screens.profile.moveSection
 import com.anisequel.ui.screens.profile.parseWrapUpHexColor
@@ -14,7 +15,10 @@ import com.anisequel.ui.screens.profile.withCustomText
 import com.anisequel.ui.screens.profile.withFooter
 import com.anisequel.ui.screens.profile.withHeader
 import com.anisequel.ui.screens.profile.withHero
+import com.anisequel.ui.screens.profile.withResolution
 import com.anisequel.ui.screens.profile.withSection
+import com.anisequel.ui.screens.profile.withTitleCovers
+import com.anisequel.ui.screens.profile.withTopRatedCovers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -66,9 +70,12 @@ class WrapUpExportOptionsTest {
             .withHero(false)
             .withFooter(false)
             .withSection(WrapUpExportSection.COVERS, false)
+            .withResolution(WrapUpExportResolution.UHD_4K)
+            .withTitleCovers(false)
+            .withTopRatedCovers(false)
         val scope = SaverScope { true }
         val saved = with(WrapUpExportOptionsSaver) { with(scope) { save(toggled) } } as List<*>
-        assertEquals(23, saved.size)
+        assertEquals(26, saved.size)
         assertEquals(toggled, WrapUpExportOptionsSaver.restore(saved))
 
         val legacy = WrapUpExportOptionsSaver.restore(

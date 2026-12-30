@@ -338,11 +338,17 @@ fun readableInk(background: Color): Color {
     val dark = Color(0xFF101014)
     val light = Color(0xFFFDF7EE)
     val bg = background.toArgb()
-    return if (Contrast.ratio(light.toArgb(), bg) >= Contrast.ratio(dark.toArgb(), bg)) {
-        light
-    } else {
-        dark
+    val lightRatio = Contrast.ratio(light.toArgb(), bg)
+    val darkRatio = Contrast.ratio(dark.toArgb(), bg)
+    // Both brand inks sit slightly inside pure white and black, which leaves a
+    // narrow mid-dark band where neither clears 4.5:1. Fall back to the pure
+    // extremes there; one of them always clears 4.58:1 on any colour.
+    if (maxOf(lightRatio, darkRatio) < 4.5) {
+        val whiteRatio = Contrast.ratio(Color.White.toArgb(), bg)
+        val blackRatio = Contrast.ratio(Color.Black.toArgb(), bg)
+        return if (whiteRatio >= blackRatio) Color.White else Color.Black
     }
+    return if (lightRatio >= darkRatio) light else dark
 }
 
 /** Noir's own accent, for a cover that has no colour to lend it. */
