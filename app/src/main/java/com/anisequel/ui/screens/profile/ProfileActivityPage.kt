@@ -124,6 +124,8 @@ fun ProfileActivityPage(
     onOpenWrapUp: (() -> Unit)? = null,
     userName: String?,
     userAvatar: String?,
+    /** The signed-in reader's id, for feeds that highlight the viewer's own rows. */
+    viewerId: Int? = null,
     onOpenUser: (FollowUser) -> Unit,
     onOpenDetail: (MediaNode) -> Unit,
     contentPadding: PaddingValues,
@@ -136,7 +138,6 @@ fun ProfileActivityPage(
     val activityState by activityViewModel.state.collectAsStateWithLifecycle()
     val followingState by followingViewModel.state.collectAsStateWithLifecycle()
     val globalState by globalViewModel.state.collectAsStateWithLifecycle()
-    val messagesState by messagesViewModel.state.collectAsStateWithLifecycle()
 
     // Chat view is the reader's call, and it is read at the door a thread is opened
     // through rather than inside the store: a thread that began as a window stays
@@ -337,36 +338,42 @@ fun ProfileActivityPage(
                     source = friendsFeed,
                     contentPadding = contentPadding,
                     listState = followingListState,
-                    viewerId = messagesState.viewerId,
+                    viewerId = viewerId,
                     onOpenDetail = onOpenDetail
                 )
 
-                SEGMENT_MESSAGES -> ProfileMessagesTab(
-                    state = messagesState,
-                    onSelectFilter = { messagesViewModel.selectFilter(it) },
-                    onHideMessage = { messagesViewModel.hideMessage(it) },
-                    onToggleLike = { messagesViewModel.toggleMessageLike(it.id) },
-                    onShowHidden = { messagesViewModel.showHiddenMessages() },
-                    onFlagNewChange = { messagesViewModel.setFlagsNewMessages(it) },
-                    onLoadFirstPage = { messagesViewModel.loadFirstPages() },
-                    onLoadMore = { messagesViewModel.loadNextPage() },
-                    onRetry = { messagesViewModel.retry() },
-                    onOpenUser = onOpenUser,
-                    // The same sheet the Activity cards open, aimed at the message's
-                    // own activity id - see `UserMessagesViewModel.comments`. It is
-                    // also the card's tap: the bubbles-and-a-reply-box sheet the
-                    // messages tab used to open is no longer reachable from here,
-                    // because this one can quote a line and answer it.
-                    onOpenComments = { message -> messagesViewModel.openComments(message) },
-                    contentPadding = contentPadding,
-                    listState = messagesListState
-                )
+                // The inbox is collected only by the branch that draws it: at page
+                // level its background tick invalidated the segment capsule and the
+                // AnimatedContent holding all four feeds on every emission.
+                SEGMENT_MESSAGES -> {
+                    val messagesState by messagesViewModel.state.collectAsStateWithLifecycle()
+                    ProfileMessagesTab(
+                        state = messagesState,
+                        onSelectFilter = { messagesViewModel.selectFilter(it) },
+                        onHideMessage = { messagesViewModel.hideMessage(it) },
+                        onToggleLike = { messagesViewModel.toggleMessageLike(it.id) },
+                        onShowHidden = { messagesViewModel.showHiddenMessages() },
+                        onFlagNewChange = { messagesViewModel.setFlagsNewMessages(it) },
+                        onLoadFirstPage = { messagesViewModel.loadFirstPages() },
+                        onLoadMore = { messagesViewModel.loadNextPage() },
+                        onRetry = { messagesViewModel.retry() },
+                        onOpenUser = onOpenUser,
+                        // The same sheet the Activity cards open, aimed at the message's
+                        // own activity id - see `UserMessagesViewModel.comments`. It is
+                        // also the card's tap: the bubbles-and-a-reply-box sheet the
+                        // messages tab used to open is no longer reachable from here,
+                        // because this one can quote a line and answer it.
+                        onOpenComments = { message -> messagesViewModel.openComments(message) },
+                        contentPadding = contentPadding,
+                        listState = messagesListState
+                    )
+                }
 
                 SEGMENT_GLOBAL -> ProfileActivityTab(
                     source = globalFeed,
                     contentPadding = contentPadding,
                     listState = globalListState,
-                    viewerId = messagesState.viewerId,
+                    viewerId = viewerId,
                     onOpenDetail = onOpenDetail
                 )
 
@@ -374,7 +381,7 @@ fun ProfileActivityPage(
                     source = ownFeed,
                     contentPadding = contentPadding,
                     listState = activityListState,
-                    viewerId = messagesState.viewerId,
+                    viewerId = viewerId,
                     focusActivityId = initialActivityId,
                     onOpenDetail = onOpenDetail
                 )

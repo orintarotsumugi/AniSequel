@@ -6,15 +6,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -188,12 +193,40 @@ fun MessageDetailSheet(
         GifSearchStore(scope = scope, provider = gifApi)
     }
 
+    // The thread, not just the tapped row. The opened message is still the
+    // one that is marked; what is around it is the reason the sheet exists -
+    // a reply box with no record of what is being replied to is a form, not
+    // a conversation.
+    //
+    // `message` is null when the sheet was opened from a name rather than
+    // from a row, and the thread can also be genuinely empty: a reader who
+    // has never messaged this person gets the start of a conversation, not
+    // a blank sheet above a reply box.
+    // The inbox's matched rows *and* the open message's replies. The
+    // opened message is usually in both, which is why the reduction
+    // de-duplicates on the source-prefixed key rather than on the id.
+    val messages = conversation.ifEmpty { listOfNotNull(message) }
+    val threadError = thread.error
+    val lines = remember(messages, thread.replies, viewerId, message?.id) {
+        conversationLines(
+            messages = messages,
+            replies = thread.replies,
+            viewerId = viewerId,
+            highlightMessageId = message?.id
+        )
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        // The sheet's own inset padding would resize it as the keyboard moves;
+        // zero it and let the list own the IME and navigation-bar insets, the
+        // same split ActivityCommentsSheet uses. Without this the reply field
+        // and Send row could sit under the keyboard.
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
                 // Attached above the scrolling body, so an upward fling the body
@@ -202,72 +235,66 @@ fun MessageDetailSheet(
                 // failure this is for, and the two engagement sheets carry the same
                 // guard for the same reason.
                 .nestedScroll(rememberSheetFlingGuard(sheetState))
-                // One scroll container for the whole sheet, the way the likers tray
-                // has one: the header travels with the message rather than staying
-                // pinned over it, and nothing here has to guess how much height is
-                // left for the body.
-                .verticalScroll(rememberScrollState())
-                .testTag("message_detail_sheet")
+                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+                .testTag("message_detail_sheet"),
+            contentPadding = PaddingValues(bottom = 20.dp)
         ) {
-            MessageDetailHeader(
-                detail = detail,
-                onDismiss = dismissSheet,
-                onOpenUser = onOpenUser
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-            // The thread, not just the tapped row. The opened message is still the
-            // one that is marked; what is around it is the reason the sheet exists -
-            // a reply box with no record of what is being replied to is a form, not
-            // a conversation.
-            //
-            // `message` is null when the sheet was opened from a name rather than
-            // from a row, and the thread can also be genuinely empty: a reader who
-            // has never messaged this person gets the start of a conversation, not
-            // a blank sheet above a reply box.
-            // The inbox's matched rows *and* the open message's replies. The
-            // opened message is usually in both, which is why the reduction
-            // de-duplicates on the source-prefixed key rather than on the id.
-            val messages = conversation.ifEmpty { listOfNotNull(message) }
-            val threadError = thread.error
-            val lines = remember(messages, thread.replies, viewerId, message?.id) {
-                conversationLines(
-                    messages = messages,
-                    replies = thread.replies,
-                    viewerId = viewerId,
-                    highlightMessageId = message?.id
+            // One lazy container for the whole sheet: the header travels with the
+            // message rather than staying pinned over it, while a long thread no
+            // longer composes every bubble and link poster on open.
+            item(key = "message_header") {
+                MessageDetailHeader(
+                    detail = detail,
+                    onDismiss = dismissSheet,
+                    onOpenUser = onOpenUser
                 )
             }
-            when {
-                lines.isNotEmpty() -> ConversationBody(
+            item(key = "message_divider") {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+
+            if (lines.isNotEmpty()) {
+                item(key = "message_thread_top_spacing") {
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+                conversationItems(
                     lines = lines,
                     hasEarlier = hasEarlier,
-                    onLoadEarlier = onLoadEarlier,
-                    modifier = Modifier.padding(vertical = 12.dp)
+                    onLoadEarlier = onLoadEarlier
                 )
+                item(key = "message_thread_bottom_spacing") {
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+            } else {
                 // An empty thread can mean three things, and the sheet used to
                 // draw "no messages yet" for all of them: the request is still
                 // out, it failed, or the two accounts have genuinely never
                 // exchanged one. Only the last is a sentence about the reader.
-                thread.isLoading -> MessageThreadStatus(
-                    message = "Loading the conversation…",
-                    action = null,
-                    onAction = {}
-                )
-                threadError != null -> MessageThreadStatus(
-                    message = threadError,
-                    action = "Try again",
-                    onAction = onRetryThread
-                )
-                else -> NoMessagesYet(counterpartName = detail.counterpart?.name)
+                item(key = "message_thread_status") {
+                    when {
+                        thread.isLoading -> MessageThreadStatus(
+                            message = "Loading the conversation…",
+                            action = null,
+                            onAction = {}
+                        )
+                        threadError != null -> MessageThreadStatus(
+                            message = threadError,
+                            action = "Try again",
+                            onAction = onRetryThread
+                        )
+                        else -> NoMessagesYet(counterpartName = detail.counterpart?.name)
+                    }
+                }
             }
 
-            MessageDetailFooter(
-                isPrivate = message?.isPrivate == true,
-                siteUrl = message?.siteUrl,
-                replyCount = message?.replyCount,
-                onOpenComments = { message?.let(onOpenComments) }
-            )
+            item(key = "message_footer") {
+                MessageDetailFooter(
+                    isPrivate = message?.isPrivate == true,
+                    siteUrl = message?.siteUrl,
+                    replyCount = message?.replyCount,
+                    onOpenComments = { message?.let(onOpenComments) }
+                )
+            }
 
             // The reply belongs to the message that is open, so it lives in this
             // sheet rather than on the inbox row: the reader has already decided
@@ -275,23 +302,24 @@ fun MessageDetailSheet(
             // activity - the counterpart's id still keys the draft, so switching
             // people never carries the previous text across.
             if (canReply) {
-                MessageReplyComposer(
-                    messageId = message?.id ?: detail.counterpart?.id ?: 0,
-                    recipientName = detail.counterpart?.name,
-                    reply = reply,
-                    // A reply inside an existing message inherits that message's
-                    // privacy: the mutation has no privacy argument, and offering
-                    // a Public/Private switch there promised a choice the API does
-                    // not have. A brand-new conversation still chooses.
-                    threadPrivate = message?.isPrivate,
-                    gifPane = { onUse ->
-                        GifBrowser(store = gifStore, provider = gifProvider, onUse = onUse)
-                    },
-                    onSend = onSend,
-                    onClearReply = onClearReply
-                )
+                item(key = "message_reply_composer") {
+                    MessageReplyComposer(
+                        messageId = message?.id ?: detail.counterpart?.id ?: 0,
+                        recipientName = detail.counterpart?.name,
+                        reply = reply,
+                        // A reply inside an existing message inherits that message's
+                        // privacy: the mutation has no privacy argument, and offering
+                        // a Public/Private switch there promised a choice the API does
+                        // not have. A brand-new conversation still chooses.
+                        threadPrivate = message?.isPrivate,
+                        gifPane = { onUse ->
+                            GifBrowser(store = gifStore, provider = gifProvider, onUse = onUse)
+                        },
+                        onSend = onSend,
+                        onClearReply = onClearReply
+                    )
+                }
             }
-            Spacer(modifier = Modifier.height(20.dp))
         }
     }
 }

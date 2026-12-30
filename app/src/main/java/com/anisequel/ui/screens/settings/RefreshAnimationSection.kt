@@ -266,7 +266,7 @@ internal fun RefreshAnimationSection(
             // played (its effect keys on style), so the new figure sat
             // unseen until the stage happened to be tapped.
             onPreviewReplay = { previewRun++ },
-            previewRun = previewRun,
+            gifRetryKey = gifRetryKey,
             onGifReload = { gifRetryKey++ },
             themePreferences = themePreferences,
             scope = scope
@@ -391,7 +391,7 @@ private fun RefreshGifControls(
     onScaleDraftChange: (Float) -> Unit,
     onScaleFinished: () -> Unit,
     onPreviewReplay: () -> Unit,
-    previewRun: Int,
+    gifRetryKey: Int,
     onGifReload: () -> Unit,
     themePreferences: ThemePreferences,
     scope: CoroutineScope
@@ -470,7 +470,11 @@ private fun RefreshGifControls(
                 if (previewSelection != null) {
                     RefreshGifPreviewTile(
                         selection = previewSelection,
-                        reloadKey = previewRun,
+                        // Only events that change or retry the GIF re-resolve it.
+                        // `previewRun` also changes on every style-chip tap and
+                        // replay, which re-copied bundled assets and re-decoded
+                        // the thumbnail for no change to the file.
+                        reloadKey = gifRetryKey,
                         modifier = Modifier.testTag("refresh_gif_preview_tile")
                     )
                     Spacer(modifier = Modifier.width(12.dp))
@@ -495,9 +499,14 @@ private fun RefreshGifControls(
                 SettingsButton(
                     text = "Add your GIF",
                     onClick = {
-                        gifPicker.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
+                        runCatching {
+                            gifPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }.onFailure {
+                            gifMessage = "No photo picker is available on this device."
+                            gifMessageIsError = true
+                        }
                     },
                     modifier = Modifier.testTag("refresh_gif_add")
                 )

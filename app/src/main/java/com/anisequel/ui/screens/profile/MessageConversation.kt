@@ -10,12 +10,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -132,20 +133,18 @@ internal fun conversationLines(
  * it. A conversation opened from a friend's name has no tapped row, so nothing is
  * marked.
  */
-@Composable
-internal fun ConversationBody(
+internal fun LazyListScope.conversationItems(
     lines: List<ConversationLine>,
     hasEarlier: Boolean,
-    onLoadEarlier: () -> Unit,
-    modifier: Modifier = Modifier
+    onLoadEarlier: () -> Unit
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        if (hasEarlier) {
-            // Older messages are behind a page that has not been fetched, and the
-            // only honest affordance for that is one that says so and fetches it.
-            // Not an auto-load on scroll: this column is not lazy, and asking for
-            // every page as it is measured would spend the request budget on a
-            // conversation the reader may only ever skim once.
+    if (hasEarlier) {
+        // Older messages are behind a page that has not been fetched, and the
+        // only honest affordance for that is one that says so and fetches it.
+        // Not an auto-load on scroll: asking for every page as it is measured
+        // would spend the request budget on a conversation the reader may only
+        // ever skim once.
+        item(key = "conversation_earlier") {
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center
@@ -158,17 +157,20 @@ internal fun ConversationBody(
                 }
             }
         }
+    }
 
-        // Keyed by the line, not by position. "Earlier messages" prepends a page
-        // above everything, and without the key every bubble below it was rebuilt
-        // in the slot its neighbour had just left: each one re-parsed its markdown
-        // and re-asked for the posters on its links, so loading older messages
-        // flickered the whole conversation instead of moving it.
-        lines.forEach { line ->
-            key(line.key) {
-                ConversationRow(line = line)
-            }
-        }
+    // Keyed by the line, not by position. "Earlier messages" prepends a page
+    // above everything, and without the key every bubble below it was rebuilt
+    // in the slot its neighbour had just left: each one re-parsed its markdown
+    // and re-asked for the posters on its links, so loading older messages
+    // flickered the whole conversation instead of moving it. As a lazy item the
+    // key also keeps a long thread from composing every bubble on open.
+    items(
+        items = lines,
+        key = { line -> line.key },
+        contentType = { "message_line" }
+    ) { line ->
+        ConversationRow(line = line)
     }
 }
 

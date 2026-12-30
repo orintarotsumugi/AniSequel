@@ -592,6 +592,7 @@ internal fun ProfileTabsContent(
                         onOpenWrapUp = onOpenWrapUp,
                         userName = state.username,
                         userAvatar = state.avatarUrl,
+                        viewerId = viewerId,
                         onOpenUser = onOpenUser,
                         onOpenDetail = onOpenDetail,
                         contentPadding = padding,

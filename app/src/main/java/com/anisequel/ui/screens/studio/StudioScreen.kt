@@ -357,6 +357,9 @@ fun StudioScreen(
                             // already inside a LazyColumn, and a second lazy
                             // scroller would fight it for the gesture. Fifty cards
                             // laid out directly is cheaper than that fight.
+                            val wallTitles = remember(current.shelves) {
+                                current.shelves.flatMap { it.titles }
+                            }
                             FlowRow(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -365,7 +368,7 @@ fun StudioScreen(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                current.shelves.flatMap { it.titles }.forEach { media ->
+                                wallTitles.forEach { media ->
                                     StudioTitleCard(
                                         media = media,
                                         onClick = { selectMedia(media) }

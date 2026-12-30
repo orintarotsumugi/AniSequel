@@ -1,6 +1,43 @@
 {
   "versions": [
     {
+      "version": "3.7.0",
+      "entries": [
+        {
+          "title": "Shelf drag reorder follows wrapped rows",
+          "detail": "Dragging a Home shelf now measures each row instead of assuming a fixed 84dp pitch, so a tall row at a large reading scale stays under the finger and swaps with the correct neighbour."
+        },
+        {
+          "title": "Sheets stay above the keyboard",
+          "detail": "The message thread and the Tier search, filter and export sheets now pad for the keyboard and navigation bar, so the reply field, search results and bottom actions remain reachable while typing."
+        },
+        {
+          "title": "Long message threads open lazily",
+          "detail": "The message detail sheet renders its conversation as keyed lazy items instead of composing every bubble, link poster and page load up front, and comment editor state resets when the activity changes."
+        },
+        {
+          "title": "Settings search keeps up with typing",
+          "detail": "Settings search precomputes each entry's normalized text, splits terms once and reuses one token list for highlights; the motion studio accordion keeps its open card across recreation and collapsible headers meet the 48dp touch target."
+        },
+        {
+          "title": "Refresh preview stops re-copying GIFs",
+          "detail": "Changing a refresh style or replaying the animation no longer re-resolves and re-decodes the GIF preview, and a missing GIF or font picker reports an error instead of crashing."
+        },
+        {
+          "title": "Tier and studio pages do less repeated work",
+          "detail": "The Studio wall hoists its flattened title list and the Tier library remembers its filtered document list per shelf, while Nova search keeps the caption on the results that are actually shown."
+        },
+        {
+          "title": "Activity calendar days work with TalkBack",
+          "detail": "The activity calendar grid exposes the selected day with previous, next, oldest, latest and clear actions, so screen-reader users can choose a day and hear its count."
+        },
+        {
+          "title": "Profile and comment state stays with the right screen",
+          "detail": "The profile library waits for the remembered media type before fetching manga, inbox state is no longer collected at the whole Activity page level, and comment bottom detection follows the replaced list."
+        }
+      ]
+    },
+    {
       "version": "3.6.9",
       "entries": [
         {
