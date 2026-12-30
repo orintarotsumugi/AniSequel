@@ -210,6 +210,78 @@ private fun withAlpha(colorArgb: Long, alpha: Long): Long =
     (colorArgb and 0x00FFFFFFL) or (alpha shl 24)
 
 /**
+ * Blends two opaque ARGB colours channel by channel. Kept here as plain integer
+ * arithmetic because the PNG canvas, the Compose preview and the SVG writer all
+ * need the same two gradient stops, and a renderer that mixes its own would be
+ * the one place the three exports disagreed.
+ */
+fun tierExportMixArgb(base: Long, overlay: Long, fraction: Float): Long {
+    val t = fraction.coerceIn(0f, 1f)
+    fun channel(shift: Int): Long {
+        val a = (base shr shift) and 0xFFL
+        val b = (overlay shr shift) and 0xFFL
+        return (a + (b - a) * t).toLong().coerceIn(0L, 255L)
+    }
+    return (0xFFL shl 24) or
+        (channel(16) shl 16) or
+        (channel(8) shl 8) or
+        channel(0)
+}
+
+/** The tinted stop shared by the PNG, preview and SVG gradient backgrounds. */
+fun tierExportGradientStop(palette: TierListSvg.Palette, strength: Float): Long =
+    tierExportMixArgb(
+        base = palette.background,
+        overlay = palette.headingText,
+        fraction = 0.06f + strength.coerceIn(0f, 1f) * 0.26f
+    )
+
+/** The edge colour of the vignette variant. */
+fun tierExportVignetteEdge(palette: TierListSvg.Palette, strength: Float): Long =
+    tierExportMixArgb(
+        base = palette.background,
+        overlay = palette.headingText,
+        fraction = 0.10f + strength.coerceIn(0f, 1f) * 0.34f
+    )
+
+/** Which paper fill sits behind the rows, heading and posters. */
+enum class TierExportBackgroundMode(
+    val displayName: String,
+    val description: String
+) {
+    SOLID(
+        "Solid",
+        "One flat paper colour, matching the original export."
+    ),
+    GRADIENT(
+        "Gradient",
+        "A soft top-to-bottom wash from paper into the heading ink."
+    ),
+    VIGNETTE(
+        "Vignette",
+        "Paper with a gentle edge glow that deepens toward the corners."
+    )
+}
+
+/** How strongly [TierExportBackgroundMode] tints the paper. */
+const val TIER_EXPORT_DEFAULT_BACKGROUND_STRENGTH = 0.55f
+
+/**
+ * Adjusts the paper's polarity without throwing away the chosen theme's inks
+ * and row colours. [ORIGINAL] is the identity, so existing exports stay exact;
+ * the other entries re-derive the palette's ink and tile roles for the new paper.
+ */
+enum class TierExportTone(
+    val displayName: String,
+    val description: String
+) {
+    ORIGINAL("Theme", "Keep the paper's original polarity."),
+    DARK("Dark", "Deepen the paper toward charcoal with light ink."),
+    LIGHT("Light", "Lift the paper toward cream with dark ink."),
+    PURE_BLACK("Pure black", "Flatten the paper to true black with light ink.")
+}
+
+/**
  * Background colours offered beside the themes, as ARGB longs.
  *
  * A short, reviewed set rather than a colour wheel: the export sheet has no

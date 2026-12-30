@@ -9,8 +9,10 @@ import com.anisequel.data.model.MediaStaffEdge
 import com.anisequel.domain.poster.DEFAULT_POSTER_ELEMENTS
 import com.anisequel.domain.poster.MAX_DISPLAY_SCALE
 import com.anisequel.domain.poster.MAX_POSTER_DIMENSION
+import com.anisequel.domain.poster.DEFAULT_POSTER_BACKGROUND_STRENGTH
 import com.anisequel.domain.poster.MAX_POSTER_PIXELS
 import com.anisequel.domain.poster.MIN_DISPLAY_SCALE
+import com.anisequel.domain.poster.PosterBackgroundMode
 import com.anisequel.domain.poster.MIN_POSTER_DIMENSION
 import com.anisequel.domain.poster.PosterCustomText
 import com.anisequel.domain.poster.PosterDesign
@@ -20,6 +22,7 @@ import com.anisequel.domain.poster.PosterElement
 import com.anisequel.domain.poster.PosterMediaEdits
 import com.anisequel.domain.poster.PosterTemplate
 import com.anisequel.domain.poster.PosterTheme
+import com.anisequel.domain.poster.PosterTone
 import com.anisequel.domain.poster.nextPosterTemplateName
 import com.anisequel.domain.poster.alternateSpelling
 import com.anisequel.domain.poster.resolvePosterContent
@@ -464,6 +467,26 @@ class PosterContentTest {
         assertEquals(MIN_DISPLAY_SCALE, tiny.displayScale)
         val huge = PosterDesign(displayScale = 9f).normalized()
         assertEquals(MAX_DISPLAY_SCALE, huge.displayScale)
+    }
+
+    @Test
+    fun `background strength and paper colour are normalized`() {
+        val high = PosterDesign(backgroundStrength = 4f).normalized()
+        assertEquals(1f, high.backgroundStrength)
+        val low = PosterDesign(backgroundStrength = -2f).normalized()
+        assertEquals(0f, low.backgroundStrength)
+        val broken = PosterDesign(backgroundStrength = Float.NaN).normalized()
+        assertEquals(DEFAULT_POSTER_BACKGROUND_STRENGTH, broken.backgroundStrength)
+        // Swatches are opaque; a stored translucent paper must not let the app
+        // surface show through a file that claims to be printed on paper.
+        val translucent = PosterDesign(
+            tone = PosterTone.DARK,
+            backgroundMode = PosterBackgroundMode.GRADIENT,
+            backgroundArgb = 0x00091026
+        ).normalized()
+        assertEquals(0xFF091026, translucent.backgroundArgb)
+        assertEquals(PosterTone.DARK, translucent.tone)
+        assertEquals(PosterBackgroundMode.GRADIENT, translucent.backgroundMode)
     }
 
     @Test

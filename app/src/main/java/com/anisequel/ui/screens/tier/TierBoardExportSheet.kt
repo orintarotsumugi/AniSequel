@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -60,10 +61,13 @@ import androidx.compose.ui.unit.dp
 import com.anisequel.domain.tier.TierAssignment
 import com.anisequel.domain.tier.TierCandidate
 import com.anisequel.domain.tier.TierDefinition
+import com.anisequel.domain.tier.TIER_EXPORT_DEFAULT_BACKGROUND_STRENGTH
 import com.anisequel.domain.tier.TierDisplay
+import com.anisequel.domain.tier.TierExportBackgroundMode
 import com.anisequel.domain.tier.TierExportBackgrounds
 import com.anisequel.domain.tier.TierExportRowPreset
 import com.anisequel.domain.tier.TierExportTheme
+import com.anisequel.domain.tier.TierExportTone
 import com.anisequel.domain.tier.withoutOrphans
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveContainedLoadingIndicator
@@ -190,10 +194,20 @@ internal fun TierExportSheet(
     // saver, and an index does - and it cannot point at a colour the picker
     // no longer offers, because getOrNull makes a stale index read as "none".
     var backgroundIndex by rememberSaveable { mutableIntStateOf(-1) }
+    var toneName by rememberSaveable { mutableStateOf(TierExportTone.ORIGINAL.name) }
+    var backgroundModeName by rememberSaveable {
+        mutableStateOf(TierExportBackgroundMode.SOLID.name)
+    }
+    var backgroundStrength by rememberSaveable {
+        mutableFloatStateOf(TIER_EXPORT_DEFAULT_BACKGROUND_STRENGTH)
+    }
     val style = TierExportStyleOptions(
         theme = enumByName(themeName, TierExportTheme.ANISEQUEL_DARK),
         backgroundArgb = TierExportBackgrounds.getOrNull(backgroundIndex),
-        rowPreset = enumByName(rowPresetName, TierExportRowPreset.YOURS)
+        rowPreset = enumByName(rowPresetName, TierExportRowPreset.YOURS),
+        tone = enumByName(toneName, TierExportTone.ORIGINAL),
+        backgroundMode = enumByName(backgroundModeName, TierExportBackgroundMode.SOLID),
+        backgroundStrength = backgroundStrength.coerceIn(0f, 1f)
     )
     val request = remember(exportName, tiers, assignment, candidates, display, titleOptions, style) {
         TierExportRequest(
@@ -409,7 +423,10 @@ internal fun TierExportSheet(
                         onBackgroundChange = { argb ->
                             backgroundIndex = tierExportBackgroundIndex(argb)
                         },
-                        onRowPresetChange = { rowPresetName = it.name }
+                        onRowPresetChange = { rowPresetName = it.name },
+                        onToneChange = { toneName = it.name },
+                        onBackgroundModeChange = { backgroundModeName = it.name },
+                        onBackgroundStrengthChange = { backgroundStrength = it.coerceIn(0f, 1f) }
                     )
                 }
 

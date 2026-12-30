@@ -635,7 +635,8 @@ private fun PosterPreview(
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
-    val palette = posterPalette(composition?.design?.theme ?: com.anisequel.domain.poster.PosterTheme.MINIMAL, accent)
+    val palette = composition?.design?.let { posterPalette(it, accent) }
+        ?: posterPalette(com.anisequel.domain.poster.PosterTheme.MINIMAL, accent)
     val aspect = outputSize.width.toFloat() / outputSize.height.toFloat()
     // The preview is drawn in the plan's own units and scaled to the phone, so the
     // export resolution only decides how many pixels the file has. Feeding the

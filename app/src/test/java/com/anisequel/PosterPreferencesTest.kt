@@ -3,12 +3,14 @@ package com.anisequel
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.anisequel.data.repository.PosterPreferences
+import com.anisequel.domain.poster.PosterBackgroundMode
 import com.anisequel.domain.poster.PosterDesign
 import com.anisequel.domain.poster.PosterDimensionPreset
 import com.anisequel.domain.poster.PosterElement
 import com.anisequel.domain.poster.PosterLayout
 import com.anisequel.domain.poster.PosterMediaEdits
 import com.anisequel.domain.poster.PosterTheme
+import com.anisequel.domain.poster.PosterTone
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,6 +61,25 @@ class PosterPreferencesTest {
     }
 
     @Test
+    fun `tone and background choices are remembered after a restart`() = runTest {
+        preferences().saveDesign(
+            PosterDesign(
+                tone = PosterTone.DARK,
+                backgroundMode = PosterBackgroundMode.VIGNETTE,
+                backgroundStrength = 0.8f,
+                backgroundArgb = 0xFF091026
+            )
+        )
+        val restored = PosterPreferences(
+            ApplicationProvider.getApplicationContext<Context>()
+        ).loadDesign()
+        assertEquals(PosterTone.DARK, restored.tone)
+        assertEquals(PosterBackgroundMode.VIGNETTE, restored.backgroundMode)
+        assertEquals(0.8f, restored.backgroundStrength)
+        assertEquals(0xFF091026, restored.backgroundArgb)
+    }
+
+    @Test
     fun `one title's edits never appear on another title`() = runTest {
         val first = "ANIME_${System.nanoTime()}_A"
         val second = "ANIME_${System.nanoTime()}_B"
@@ -102,6 +123,11 @@ class PosterPreferencesTest {
         assertEquals(PosterTheme.MINIMAL, decoded.theme)
         assertEquals(PosterLayout.SPLIT, decoded.layout)
         assertEquals(PosterDimensionPreset.SQUARE, decoded.preset)
+        // A document written before tone and background existed opens on the
+        // flat, original-paper defaults rather than failing or turning gradient.
+        assertEquals(PosterTone.ORIGINAL, decoded.tone)
+        assertEquals(PosterBackgroundMode.SOLID, decoded.backgroundMode)
+        assertNull(decoded.backgroundArgb)
         // Not one byte of JSON opens on the defaults.
         assertEquals(PosterDesign(), store.decodeDesign("{\"theme\":"))
     }

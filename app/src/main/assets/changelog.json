@@ -1,6 +1,39 @@
 {
   "versions": [
     {
+      "version": "3.7.1",
+      "entries": [
+        {
+          "title": "Wrap-Up covers show real AniList artwork",
+          "detail": "The Wrap-Up export now loads each title's exact AniList cover for up to three featured covers and for the Top titles and Top rated thumbnails. Preview, Save and Share decode the same artwork and recycle it after use, with the template-coloured frame as the fallback when a cover cannot load."
+        },
+        {
+          "title": "Wrap-Up export adds colours and two templates",
+          "detail": "The studio now offers optional hex overrides for background, accent and text, plus Manga Ink and Forest templates with their own palettes and motifs."
+        },
+        {
+          "title": "Reorder and hide Wrap-Up sections",
+          "detail": "A Section order list moves any content section up or down, and the visibility chips now also hide the header, hero total and footer. Hidden sections are skipped and the remaining content closes the gap."
+        },
+        {
+          "title": "Wrap-Up export remembers the new choices",
+          "detail": "Custom colours, section order, covers and header/hero/footer visibility are saved with the other export options; older saved sheet states still restore with the previous defaults."
+        },
+        {
+          "title": "Wrap-Up export adds 4K and per-row cover toggles",
+          "detail": "Save and Share now offer 1080p or 4K output, and the Top titles and Top rated rows can show or hide their thumbnails independently of the featured covers. Covers are centre-cropped instead of stretched, with a soft shade and shadow for better legibility."
+        },
+        {
+          "title": "Tier List export gains tone and background styles",
+          "detail": "The export sheet adds Original, Dark, Light and Pure Black tones, Solid, Gradient and Vignette backgrounds with a strength slider, and keeps the same look in the preview, PNG and SVG. Solid on the original tone stays the existing default."
+        },
+        {
+          "title": "Poster Studio matches the new surface controls",
+          "detail": "Poster designs can now use the same tone presets, gradient or vignette backgrounds with a strength slider and custom paper swatches. Ink and accent re-derive for the chosen paper, while existing designs keep their original palette."
+        }
+      ]
+    },
+    {
       "version": "3.7.0",
       "entries": [
         {

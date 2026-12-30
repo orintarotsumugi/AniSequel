@@ -88,7 +88,9 @@ object TierListSvg {
         headingFontFamily: String = HEADING_FONT_STACK,
         headingScale: Float = 1f,
         headingCentered: Boolean = false,
-        headingHeight: Float = 84f
+        headingHeight: Float = 84f,
+        backgroundMode: TierExportBackgroundMode = TierExportBackgroundMode.SOLID,
+        backgroundStrength: Float = TIER_EXPORT_DEFAULT_BACKGROUND_STRENGTH
     ): String = buildString {
         append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n")
         append("<svg xmlns=\"http://www.w3.org/2000/svg\" ")
@@ -97,7 +99,35 @@ object TierListSvg {
         append("height=\"").append(num(layout.height)).append("\" ")
         append("viewBox=\"0 0 ").append(num(layout.width)).append(' ').append(num(layout.height)).append("\">\n")
 
-        append("  <rect width=\"100%\" height=\"100%\"").color("fill", palette.background).append("/>\n")
+        if (backgroundMode == TierExportBackgroundMode.SOLID) {
+            append("  <rect width=\"100%\" height=\"100%\"")
+                .color("fill", palette.background).append("/>\n")
+        } else {
+            append("  <defs>\n")
+            when (backgroundMode) {
+                TierExportBackgroundMode.SOLID -> Unit
+                TierExportBackgroundMode.GRADIENT -> {
+                    append("    <linearGradient id=\"tier-page-bg\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">\n")
+                    append("      <stop offset=\"0\"")
+                        .color("stop-color", tierExportGradientStop(palette, backgroundStrength))
+                        .append("/>\n")
+                    append("      <stop offset=\"1\"")
+                        .color("stop-color", palette.background).append("/>\n")
+                    append("    </linearGradient>\n")
+                }
+                TierExportBackgroundMode.VIGNETTE -> {
+                    append("    <radialGradient id=\"tier-page-bg\" cx=\"0.5\" cy=\"0.5\" r=\"0.72\">\n")
+                    append("      <stop offset=\"0\"")
+                        .color("stop-color", palette.background).append("/>\n")
+                    append("      <stop offset=\"1\"")
+                        .color("stop-color", tierExportVignetteEdge(palette, backgroundStrength))
+                        .append("/>\n")
+                    append("    </radialGradient>\n")
+                }
+            }
+            append("  </defs>\n")
+            append("  <rect width=\"100%\" height=\"100%\" fill=\"url(#tier-page-bg)\"/>\n")
+        }
 
         if (showHeading) {
             appendHeading(

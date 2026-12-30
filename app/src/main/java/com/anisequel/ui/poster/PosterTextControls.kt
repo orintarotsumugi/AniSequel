@@ -48,7 +48,7 @@ import com.anisequel.ui.components.expressive.ExpressiveShapes
 @Composable
 internal fun TextTab(state: PosterExporterUiState, viewModel: PosterExporterViewModel) {
     val accent = state.content?.accentArgb
-    val palette = posterPalette(state.design.theme, accent)
+    val palette = posterPalette(state.design, accent)
     ControlSection(
         title = "Alignment",
         hint = "Where every block starts inside its column."

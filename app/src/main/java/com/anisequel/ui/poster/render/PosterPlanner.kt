@@ -27,7 +27,7 @@ import com.anisequel.domain.poster.PosterLayout
 class PosterPlanner(private val composition: PosterComposition) {
 
     internal val design: PosterDesign = composition.design
-    internal val spec: PosterThemeSpec = posterThemeSpec(design.theme, composition.content.accentArgb)
+    internal val spec: PosterThemeSpec = posterThemeSpec(design, composition.content.accentArgb)
     internal val facts: PosterFacts = PosterFacts(composition)
     private val palette: PosterPaletteSpec = spec.palette
 

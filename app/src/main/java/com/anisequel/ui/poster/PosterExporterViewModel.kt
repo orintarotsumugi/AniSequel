@@ -23,6 +23,7 @@ import com.anisequel.data.repository.PosterPreferences
 import com.anisequel.data.repository.PosterTemplatePreferences
 import com.anisequel.domain.poster.MAX_CUSTOM_TEXT_ENTRIES
 import com.anisequel.domain.poster.MAX_CUSTOM_TEXT_LENGTH
+import com.anisequel.domain.poster.PosterBackgroundMode
 import com.anisequel.domain.poster.PosterContent
 import com.anisequel.domain.poster.PosterCustomText
 import com.anisequel.domain.poster.PosterDesign
@@ -35,6 +36,7 @@ import com.anisequel.domain.poster.PosterMediaEdits
 import com.anisequel.domain.poster.PosterSynopsisLength
 import com.anisequel.domain.poster.PosterSynopsisSignal
 import com.anisequel.domain.poster.PosterTemplate
+import com.anisequel.domain.poster.PosterTone
 import com.anisequel.domain.poster.nextPosterTemplateName
 import com.anisequel.domain.poster.resolvePosterContent
 import com.anisequel.domain.poster.withTemplate
@@ -231,6 +233,16 @@ class PosterExporterViewModel(
 
     fun chooseTheme(theme: com.anisequel.domain.poster.PosterTheme) =
         updateDesign { it.copy(theme = theme) }
+
+    fun chooseTone(tone: PosterTone) = updateDesign { it.copy(tone = tone) }
+
+    fun chooseBackgroundMode(mode: PosterBackgroundMode) =
+        updateDesign { it.copy(backgroundMode = mode) }
+
+    fun setBackgroundStrength(strength: Float) =
+        updateDesign { it.copy(backgroundStrength = strength) }
+
+    fun chooseBackgroundArgb(argb: Long?) = updateDesign { it.copy(backgroundArgb = argb) }
 
     fun chooseLayout(layout: com.anisequel.domain.poster.PosterLayout) =
         updateDesign { it.copy(layout = layout) }
