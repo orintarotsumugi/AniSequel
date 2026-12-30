@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -100,13 +101,6 @@ internal fun InterfaceNovaHomeSection(
     val density = LocalDensity.current
     val spacingPx = with(density) { 8.dp.toPx() }
     val fallbackRowHeightPx = with(density) { (SectionRowHeight - 8.dp).toPx() }
-    fun rowHeightPx(section: NovaHomeSection): Float =
-        rowHeights[section]?.toFloat() ?: fallbackRowHeightPx
-    fun slotTopPx(index: Int): Float {
-        var top = 0f
-        for (i in 0 until index) top += rowHeightPx(order[i]) + spacingPx
-        return top
-    }
     val haptics = LocalHapticFeedback.current
 
     fun commit() {
@@ -116,252 +110,374 @@ internal fun InterfaceNovaHomeSection(
         scope.launch { interfacePreferences.setNovaHomeSectionOrder(settled) }
     }
 
+    fun handleDrag(section: NovaHomeSection, amountY: Float) {
+        dragOffset += amountY
+        val moved = reorderShelfOnDrag(
+            order = order,
+            section = section,
+            dragOffset = dragOffset,
+            rowHeights = rowHeights,
+            spacingPx = spacingPx,
+            fallbackRowHeightPx = fallbackRowHeightPx
+        ) ?: return
+        order = moved.order
+        dragOffset = moved.dragOffset
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+
     // While a row is being dragged the page must not scroll with the same
     // finger: the handle's drag detector and this column's vertical scroll
     // are two detectors on one gesture, and the reader lost that race - the
     // page scrolled, the row did not stick, and an upward drag read as the
     // shelf refusing to move. Off for the drag's length, on at the drop.
     SettingsScrollColumn(scrollEnabled = dragged == null) {
-        SectionCard(
-            title = "Home greeting",
-            icon = AppVectorIcons.Comment,
-            iconShape = expressiveShape(ExpressiveShapes.burst),
-            subtitle = "Show the rotating hello above your shortcuts when Home opens."
-        ) {
-            HomeGreetingPreview(enabled = settings.showHomeGreeting)
-            Spacer(modifier = Modifier.height(12.dp))
-            SwitchRow(
-                title = "Show greeting",
-                subtitle = "Off removes only the greeting block. Your shortcuts and " +
-                    "shelves keep their order and place.",
-                checked = settings.showHomeGreeting,
-                onCheckedChange = { show ->
-                    scope.launch { interfacePreferences.setShowHomeGreeting(show) }
-                },
-                modifier = Modifier.testTag("show_home_greeting_switch")
-            )
-        }
-        SectionCard(
-            title = "Home shelves",
-            icon = AppVectorIcons.Tune,
-            iconShape = expressiveShape(ExpressiveShapes.cookie),
-            subtitle = "Drag a row by its handle. The preview shows the shelf you are moving."
-        ) {
-            Text(
-                text = "Home draws these shelves in this order. Changes apply immediately.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(10.dp))
+        HomeGreetingCard(
+            showGreeting = settings.showHomeGreeting,
+            onShowGreetingChange = { show ->
+                scope.launch { interfacePreferences.setShowHomeGreeting(show) }
+            }
+        )
+        NovaHomeShelvesCard(
+            settings = settings,
+            order = order,
+            dragged = dragged,
+            dragOffset = dragOffset,
+            previewEntries = previewEntries,
+            rowHeights = rowHeights,
+            spacingPx = spacingPx,
+            fallbackRowHeightPx = fallbackRowHeightPx,
+            onDragStart = { section ->
+                dragged = section
+                dragOffset = 0f
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            },
+            onDrag = { section, amountY -> handleDrag(section, amountY) },
+            onDragEnd = { commit() },
+            onShowRecommendationRailChange = { show ->
+                scope.launch { interfacePreferences.setShowRecommendationRail(show) }
+            }
+        )
+        MadeForYouStyleCard(
+            settings = settings,
+            previewEntries = previewEntries,
+            onStyleSelected = { option ->
+                scope.launch { interfacePreferences.setMadeForYouStyle(option) }
+            }
+        )
+    }
+}
 
-            Column(
-                modifier = Modifier.testTag("nova_home_section_order"),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                order.forEach { section ->
-                    // Keyed on the section, not the slot: without this the
-                    // Column reuses compositions by position, so the moment a
-                    // swap moved a row, the row landing in its slot inherited a
-                    // different section - and its pointerInput, keyed on the
-                    // section, restarted mid-gesture. A restarted drag detector
-                    // misses the pointer stream it was already following, the
-                    // drag died on the spot, and the page scroll took the
-                    // finger instead. With the key the composition (and its
-                    // detector) travels with the row it belongs to.
-                    key(section.storageValue) {
-                    val isDragging = dragged == section
-                    // The row outline morphs instead of snapping while it is
-                    // lifted, using the Material 3 Expressive shape helper. The
-                    // progress is read only inside graphicsLayer so the spring
-                    // updates the layer rather than recomposing the row.
-                    val rowShape = rememberShapeMorphProgress(
-                        active = isDragging,
-                        label = "nova_shelf_row_shape_${section.storageValue}"
+@Composable
+private fun HomeGreetingCard(
+    showGreeting: Boolean,
+    onShowGreetingChange: (Boolean) -> Unit
+) {
+    SectionCard(
+        title = "Home greeting",
+        icon = AppVectorIcons.Comment,
+        iconShape = expressiveShape(ExpressiveShapes.burst),
+        subtitle = "Show the rotating hello above your shortcuts when Home opens."
+    ) {
+        HomeGreetingPreview(enabled = showGreeting)
+        Spacer(modifier = Modifier.height(12.dp))
+        SwitchRow(
+            title = "Show greeting",
+            subtitle = "Off removes only the greeting block. Your shortcuts and " +
+                "shelves keep their order and place.",
+            checked = showGreeting,
+            onCheckedChange = onShowGreetingChange,
+            modifier = Modifier.testTag("show_home_greeting_switch")
+        )
+    }
+}
+
+@Composable
+private fun NovaHomeShelvesCard(
+    settings: InterfacePreferences.InterfaceSettings,
+    order: List<NovaHomeSection>,
+    dragged: NovaHomeSection?,
+    dragOffset: Float,
+    previewEntries: List<MediaListEntryItem>,
+    rowHeights: MutableMap<NovaHomeSection, Int>,
+    spacingPx: Float,
+    fallbackRowHeightPx: Float,
+    onDragStart: (NovaHomeSection) -> Unit,
+    onDrag: (NovaHomeSection, Float) -> Unit,
+    onDragEnd: () -> Unit,
+    onShowRecommendationRailChange: (Boolean) -> Unit
+) {
+    SectionCard(
+        title = "Home shelves",
+        icon = AppVectorIcons.Tune,
+        iconShape = expressiveShape(ExpressiveShapes.cookie),
+        subtitle = "Drag a row by its handle. The preview shows the shelf you are moving."
+    ) {
+        Text(
+            text = "Home draws these shelves in this order. Changes apply immediately.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Column(
+            modifier = Modifier.testTag("nova_home_section_order"),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            order.forEach { section ->
+                // Keyed on the section, not the slot: without this the
+                // Column reuses compositions by position, so the moment a
+                // swap moved a row, the row landing in its slot inherited a
+                // different section - and its pointerInput, keyed on the
+                // section, restarted mid-gesture. A restarted drag detector
+                // misses the pointer stream it was already following, the
+                // drag died on the spot, and the page scroll took the
+                // finger instead. With the key the composition (and its
+                // detector) travels with the row it belongs to.
+                key(section.storageValue) {
+                    NovaShelfRow(
+                        section = section,
+                        isDragging = dragged == section,
+                        dragOffset = dragOffset,
+                        settings = settings,
+                        previewEntries = previewEntries,
+                        rowHeights = rowHeights,
+                        spacingPx = spacingPx,
+                        fallbackRowHeightPx = fallbackRowHeightPx,
+                        onDragStart = { onDragStart(section) },
+                        onDrag = { amountY -> onDrag(section, amountY) },
+                        onDragEnd = onDragEnd
                     )
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            // A floor, not a fixed height: the row used to pin 76dp
-                            // and clip a two-line subtitle at a large reading scale.
-                            .heightIn(min = SectionRowHeight - 8.dp)
-                            .onSizeChanged { rowHeights[section] = it.height }
-                            .zIndex(if (isDragging) 1f else 0f)
-                            .graphicsLayer {
-                                shape = ExpressiveShapes.morph(
-                                    from = ExpressiveShapes.largeIncreased,
-                                    to = ExpressiveShapes.extraLarge,
-                                    progress = rowShape.value
-                                )
-                                clip = true
-                                translationY = if (isDragging) dragOffset else 0f
-                                // A lifted row reads as lifted: a breath of scale
-                                // under the finger, in the draw phase, so the
-                                // reorder underneath it never re-lays-out.
-                                val lift = if (isDragging) 1.03f else 1f
-                                scaleX = lift
-                                scaleY = lift
-                            },
-                        color = if (isDragging) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                        shadowElevation = if (isDragging) 6.dp else 0.dp
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                                .testTag("nova_home_section_${section.storageValue}"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            NovaSectionPreview(
-                                section = section,
-                                entries = previewEntries,
-                                sequelStyle = settings.homeSequelStyle,
-                                madeForYouStyle = settings.madeForYouStyle
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = section.title,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = section.subtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Icon(
-                                imageVector = AppVectorIcons.List,
-                                contentDescription = "Drag ${section.title} to reorder",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                    .testTag("nova_home_section_handle_${section.storageValue}")
-                                    // The handle is the only drag target: the row itself
-                                    // stays tappable and the page can still scroll.
-                                    .pointerInput(section, spacingPx, fallbackRowHeightPx) {
-                                        detectDragGestures(
-                                            onDragStart = {
-                                                dragged = section
-                                                dragOffset = 0f
-                                                haptics.performHapticFeedback(
-                                                    HapticFeedbackType.TextHandleMove
-                                                )
-                                            },
-                                            onDrag = { change, amount ->
-                                                change.consume()
-                                                dragOffset += amount.y
-                                                val from = order.indexOf(section)
-                                                if (from >= 0) {
-                                                    val liftedHeight = rowHeightPx(section)
-                                                    // Where the lifted row's centre is in
-                                                    // column coordinates, independent of the
-                                                    // translation a reorder applies.
-                                                    val pointerCenter = slotTopPx(from) +
-                                                        liftedHeight / 2f + dragOffset
-                                                    var target = from
-                                                    var bestDistance = Float.MAX_VALUE
-                                                    for (index in order.indices) {
-                                                        val center = slotTopPx(index) +
-                                                            rowHeightPx(order[index]) / 2f
-                                                        val distance =
-                                                            kotlin.math.abs(center - pointerCenter)
-                                                        if (distance < bestDistance) {
-                                                            bestDistance = distance
-                                                            target = index
-                                                        }
-                                                    }
-                                                    if (target != from) {
-                                                        order = order.toMutableList().apply {
-                                                            removeAt(from)
-                                                            add(target, section)
-                                                        }
-                                                        // Keep the row under the finger:
-                                                        // its new layout slot is at a
-                                                        // different top, so offset the
-                                                        // difference instead of assuming
-                                                        // a fixed one-row pitch.
-                                                        val newCenter = slotTopPx(target) +
-                                                            rowHeightPx(section) / 2f
-                                                        dragOffset = pointerCenter - newCenter
-                                                        haptics.performHapticFeedback(
-                                                            HapticFeedbackType.TextHandleMove
-                                                        )
-                                                    }
-                                                }
-                                            },
-                                            onDragCancel = { commit() },
-                                            onDragEnd = { commit() }
-                                        )
-                                    }
-                                    .padding(9.dp)
-                            )
-                        }
-                    }
-                    }
                 }
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
-            SwitchRow(
-                title = "Made for You rail",
-                subtitle = "Show the recommendation shelf on Home. Its own close button writes this switch.",
-                checked = settings.showRecommendationRail,
-                onCheckedChange = { show ->
-                    scope.launch { interfacePreferences.setShowRecommendationRail(show) }
-                },
-                modifier = Modifier.testTag("show_recommendation_rail_switch")
-            )
         }
-        SectionCard(
-            title = "Made for You style",
-            icon = AppVectorIcons.ViewGrid,
-            iconShape = expressiveShape(ExpressiveShapes.flower),
-            subtitle = settings.madeForYouStyle.blurb
+
+        Spacer(modifier = Modifier.height(16.dp))
+        SwitchRow(
+            title = "Made for You rail",
+            subtitle = "Show the recommendation shelf on Home. Its own close button writes this switch.",
+            checked = settings.showRecommendationRail,
+            onCheckedChange = onShowRecommendationRailChange,
+            modifier = Modifier.testTag("show_recommendation_rail_switch")
+        )
+    }
+}
+
+@Composable
+private fun NovaShelfRow(
+    section: NovaHomeSection,
+    isDragging: Boolean,
+    dragOffset: Float,
+    settings: InterfacePreferences.InterfaceSettings,
+    previewEntries: List<MediaListEntryItem>,
+    rowHeights: MutableMap<NovaHomeSection, Int>,
+    spacingPx: Float,
+    fallbackRowHeightPx: Float,
+    onDragStart: () -> Unit,
+    onDrag: (Float) -> Unit,
+    onDragEnd: () -> Unit
+) {
+    val currentOnDragStart by rememberUpdatedState(onDragStart)
+    val currentOnDrag by rememberUpdatedState(onDrag)
+    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+    // The row outline morphs instead of snapping while it is lifted, using the
+    // Material 3 Expressive shape helper. The progress is read only inside
+    // graphicsLayer so the spring updates the layer rather than recomposing
+    // the row.
+    val rowShape = rememberShapeMorphProgress(
+        active = isDragging,
+        label = "nova_shelf_row_shape_${section.storageValue}"
+    )
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            // A floor, not a fixed height: the row used to pin 76dp
+            // and clip a two-line subtitle at a large reading scale.
+            .heightIn(min = SectionRowHeight - 8.dp)
+            .onSizeChanged { rowHeights[section] = it.height }
+            .zIndex(if (isDragging) 1f else 0f)
+            .graphicsLayer {
+                shape = ExpressiveShapes.morph(
+                    from = ExpressiveShapes.largeIncreased,
+                    to = ExpressiveShapes.extraLarge,
+                    progress = rowShape.value
+                )
+                clip = true
+                translationY = if (isDragging) dragOffset else 0f
+                // A lifted row reads as lifted: a breath of scale
+                // under the finger, in the draw phase, so the
+                // reorder underneath it never re-lays-out.
+                val lift = if (isDragging) 1.03f else 1f
+                scaleX = lift
+                scaleY = lift
+            },
+        color = if (isDragging) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        shadowElevation = if (isDragging) 6.dp else 0.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .testTag("nova_home_section_${section.storageValue}"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            MadeForYouStylePreview(style = settings.madeForYouStyle, entries = previewEntries)
-            Spacer(modifier = Modifier.height(12.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            NovaSectionPreview(
+                section = section,
+                entries = previewEntries,
+                sequelStyle = settings.homeSequelStyle,
+                madeForYouStyle = settings.madeForYouStyle
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = section.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = section.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = AppVectorIcons.List,
+                contentDescription = "Drag ${section.title} to reorder",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("made_for_you_style_row")
-            ) {
-                MadeForYouStyle.entries.forEach { option ->
-                    SettingsChoiceChip(
-                        label = option.displayName,
-                        selected = option == settings.madeForYouStyle,
-                        onClick = {
-                            if (option != settings.madeForYouStyle) {
-                                scope.launch { interfacePreferences.setMadeForYouStyle(option) }
-                            }
-                        },
-                        testTag = "made_for_you_style_${option.storageValue}",
-                        onClickLabel = "Draw the Made for You rail as ${option.displayName}"
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = "Every style is a small shelf; none of them turns Home into a " +
-                    "second poster feed.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .testTag("nova_home_section_handle_${section.storageValue}")
+                    // The handle is the only drag target: the row itself
+                    // stays tappable and the page can still scroll.
+                    .pointerInput(section, spacingPx, fallbackRowHeightPx) {
+                        detectDragGestures(
+                            onDragStart = { currentOnDragStart() },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                currentOnDrag(amount.y)
+                            },
+                            onDragCancel = { currentOnDragEnd() },
+                            onDragEnd = { currentOnDragEnd() }
+                        )
+                    }
+                    .padding(9.dp)
             )
         }
     }
+}
+
+@Composable
+private fun MadeForYouStyleCard(
+    settings: InterfacePreferences.InterfaceSettings,
+    previewEntries: List<MediaListEntryItem>,
+    onStyleSelected: (MadeForYouStyle) -> Unit
+) {
+    SectionCard(
+        title = "Made for You style",
+        icon = AppVectorIcons.ViewGrid,
+        iconShape = expressiveShape(ExpressiveShapes.flower),
+        subtitle = settings.madeForYouStyle.blurb
+    ) {
+        MadeForYouStylePreview(style = settings.madeForYouStyle, entries = previewEntries)
+        Spacer(modifier = Modifier.height(12.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("made_for_you_style_row")
+        ) {
+            MadeForYouStyle.entries.forEach { option ->
+                SettingsChoiceChip(
+                    label = option.displayName,
+                    selected = option == settings.madeForYouStyle,
+                    onClick = {
+                        if (option != settings.madeForYouStyle) {
+                            onStyleSelected(option)
+                        }
+                    },
+                    testTag = "made_for_you_style_${option.storageValue}",
+                    onClickLabel = "Draw the Made for You rail as ${option.displayName}"
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = "Every style is a small shelf; none of them turns Home into a " +
+                "second poster feed.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/**
+ * The reorder result for one drag frame, or null when the dragged row has not
+ * crossed into another slot yet.
+ */
+internal data class ShelfReorder(
+    val order: List<NovaHomeSection>,
+    val dragOffset: Float
+)
+
+/**
+ * Finds the slot whose centre is nearest the lifted row's centre and, when it
+ * differs from the row's current slot, returns the new order plus the offset
+ * that keeps the row under the finger. Measured heights replace the old fixed
+ * 84dp pitch that moved the row away from the finger as soon as one row wrapped.
+ */
+internal fun reorderShelfOnDrag(
+    order: List<NovaHomeSection>,
+    section: NovaHomeSection,
+    dragOffset: Float,
+    rowHeights: Map<NovaHomeSection, Int>,
+    spacingPx: Float,
+    fallbackRowHeightPx: Float
+): ShelfReorder? {
+    val from = order.indexOf(section)
+    if (from < 0) return null
+    fun height(s: NovaHomeSection): Float =
+        rowHeights[s]?.toFloat() ?: fallbackRowHeightPx
+    fun slotTop(list: List<NovaHomeSection>, index: Int): Float {
+        var top = 0f
+        for (i in 0 until index) top += height(list[i]) + spacingPx
+        return top
+    }
+
+    val liftedHeight = height(section)
+    // Where the lifted row's centre is in column coordinates, independent of
+    // the translation a reorder applies.
+    val pointerCenter = slotTop(order, from) + liftedHeight / 2f + dragOffset
+    var target = from
+    var bestDistance = Float.MAX_VALUE
+    for (index in order.indices) {
+        val center = slotTop(order, index) + height(order[index]) / 2f
+        val distance = kotlin.math.abs(center - pointerCenter)
+        if (distance < bestDistance) {
+            bestDistance = distance
+            target = index
+        }
+    }
+    if (target == from) return null
+
+    val reordered = order.toMutableList().apply {
+        removeAt(from)
+        add(target, section)
+    }
+    // Keep the row under the finger: its new layout slot is at a different
+    // top, so offset the difference instead of assuming a fixed one-row pitch.
+    val newCenter = slotTop(reordered, target) + liftedHeight / 2f
+    return ShelfReorder(order = reordered, dragOffset = pointerCenter - newCenter)
 }
 
 /** Height of one row plus the 8dp gap below it; also the drag step. */
