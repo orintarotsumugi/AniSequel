@@ -13,6 +13,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -193,6 +194,13 @@ fun ActivityCommentsSheet(
         LazyListState()
     }
     val sheetState = rememberFullHeightSheetState()
+
+    // Everything below belongs to one activity id. The sheet is composed at one
+    // call site, so a thread swap reuses the same slot; without this group the
+    // previous thread's open editor, draft, reply target, photo settings and GIF
+    // results all survived into the new thread and a submit could post old text
+    // to a different activity.
+    key(state.activityId) {
 
     // The editor's whole state. Held here rather than in the composer because a
     // post clears it and Cancel must not: both are thread-level decisions, and
@@ -521,6 +529,7 @@ fun ActivityCommentsSheet(
         onSubmitDelete = onSubmitReplyDelete,
         onDismiss = onDismissReplyAction
     )
+    }
 }
 
 /**

@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -57,7 +59,6 @@ import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.expressiveShape
 import com.anisequel.ui.components.expressive.rememberShapeMorphProgress
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /**
  * The order the new Home draws its four shelves in.
@@ -89,7 +90,23 @@ internal fun InterfaceNovaHomeSection(
     }
     var dragged by remember { mutableStateOf<NovaHomeSection?>(null) }
     var dragOffset by remember { mutableStateOf(0f) }
-    val rowHeightPx = with(LocalDensity.current) { SectionRowHeight.toPx() }
+    // Rows are only a minimum height: a wrapped subtitle at a large reading
+    // scale makes a row taller than its neighbours. The drag geometry used to
+    // assume every slot was the same 84dp (76dp row + 8dp gap), so the first
+    // swap subtracted the wrong pitch, the lifted row jumped away from the
+    // finger, and the next target landed on the wrong neighbour. Measure the
+    // rows and compute the pitch from what was actually laid out.
+    val rowHeights = remember { mutableStateMapOf<NovaHomeSection, Int>() }
+    val density = LocalDensity.current
+    val spacingPx = with(density) { 8.dp.toPx() }
+    val fallbackRowHeightPx = with(density) { (SectionRowHeight - 8.dp).toPx() }
+    fun rowHeightPx(section: NovaHomeSection): Float =
+        rowHeights[section]?.toFloat() ?: fallbackRowHeightPx
+    fun slotTopPx(index: Int): Float {
+        var top = 0f
+        for (i in 0 until index) top += rowHeightPx(order[i]) + spacingPx
+        return top
+    }
     val haptics = LocalHapticFeedback.current
 
     fun commit() {
@@ -167,6 +184,7 @@ internal fun InterfaceNovaHomeSection(
                             // A floor, not a fixed height: the row used to pin 76dp
                             // and clip a two-line subtitle at a large reading scale.
                             .heightIn(min = SectionRowHeight - 8.dp)
+                            .onSizeChanged { rowHeights[section] = it.height }
                             .zIndex(if (isDragging) 1f else 0f)
                             .graphicsLayer {
                                 shape = ExpressiveShapes.morph(
@@ -232,7 +250,7 @@ internal fun InterfaceNovaHomeSection(
                                     .testTag("nova_home_section_handle_${section.storageValue}")
                                     // The handle is the only drag target: the row itself
                                     // stays tappable and the page can still scroll.
-                                    .pointerInput(section, rowHeightPx) {
+                                    .pointerInput(section, spacingPx, fallbackRowHeightPx) {
                                         detectDragGestures(
                                             onDragStart = {
                                                 dragged = section
@@ -246,19 +264,37 @@ internal fun InterfaceNovaHomeSection(
                                                 dragOffset += amount.y
                                                 val from = order.indexOf(section)
                                                 if (from >= 0) {
-                                                    val target = (from +
-                                                        (dragOffset / rowHeightPx).roundToInt())
-                                                        .coerceIn(0, order.lastIndex)
+                                                    val liftedHeight = rowHeightPx(section)
+                                                    // Where the lifted row's centre is in
+                                                    // column coordinates, independent of the
+                                                    // translation a reorder applies.
+                                                    val pointerCenter = slotTopPx(from) +
+                                                        liftedHeight / 2f + dragOffset
+                                                    var target = from
+                                                    var bestDistance = Float.MAX_VALUE
+                                                    for (index in order.indices) {
+                                                        val center = slotTopPx(index) +
+                                                            rowHeightPx(order[index]) / 2f
+                                                        val distance =
+                                                            kotlin.math.abs(center - pointerCenter)
+                                                        if (distance < bestDistance) {
+                                                            bestDistance = distance
+                                                            target = index
+                                                        }
+                                                    }
                                                     if (target != from) {
                                                         order = order.toMutableList().apply {
                                                             removeAt(from)
                                                             add(target, section)
                                                         }
-                                                        // The row's layout slot just moved
-                                                        // one step; cancel that much
-                                                        // translation so it stays under the
-                                                        // finger.
-                                                        dragOffset -= (target - from) * rowHeightPx
+                                                        // Keep the row under the finger:
+                                                        // its new layout slot is at a
+                                                        // different top, so offset the
+                                                        // difference instead of assuming
+                                                        // a fixed one-row pitch.
+                                                        val newCenter = slotTopPx(target) +
+                                                            rowHeightPx(section) / 2f
+                                                        dragOffset = pointerCenter - newCenter
                                                         haptics.performHapticFeedback(
                                                             HapticFeedbackType.TextHandleMove
                                                         )

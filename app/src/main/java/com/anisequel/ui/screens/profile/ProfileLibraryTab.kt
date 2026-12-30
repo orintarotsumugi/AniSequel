@@ -727,7 +727,11 @@ fun ProfileLibraryTab(
     // item set, so the grid laid the new list out at the old list's scroll index
     // and was then jumped - with a spring on every cell, which is why two quick
     // switches left posters drawn across each other and over the page's header.
-    LaunchedEffect(type) {
+    LaunchedEffect(type, rememberedTypePending) {
+        // Wait for DataStore: `type` starts at ALL while the remembered type is
+        // unresolved, so running here on the first frame spent the manga request
+        // even when the stored scope was ANIME.
+        if (rememberedTypePending) return@LaunchedEffect
         // Manga is fetched on demand. The "All" scope merges anime and manga, so it
         // must ask for manga too; otherwise the combined view silently omits manga
         // titles until the reader visits the Manga filter.

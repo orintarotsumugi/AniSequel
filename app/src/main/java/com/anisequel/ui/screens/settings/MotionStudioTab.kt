@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,7 +97,7 @@ internal fun MotionStudioTab(
     // while Live preview above them stays permanently expanded. Cover flight is
     // the default because it is the flight with the most knobs and the one the
     // preview above is named for.
-    var expandedCard by remember { mutableStateOf<String?>("Cover flight") }
+    var expandedCard by rememberSaveable { mutableStateOf<String?>("Cover flight") }
     val toggleCard: (String) -> Unit = { title ->
         expandedCard = if (expandedCard == title) null else title
     }

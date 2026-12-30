@@ -222,6 +222,10 @@ private fun SectionCardHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            // A subtitle-less header was only as tall as its 40dp icon tile;
+            // keep the collapsible header at the 48dp touch-target floor the
+            // rest of this file's controls use.
+            .heightIn(min = 48.dp)
             .sectionCardToggle(
                 collapsible = collapsible,
                 isExpanded = isExpanded,

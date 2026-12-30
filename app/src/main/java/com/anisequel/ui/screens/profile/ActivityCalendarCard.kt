@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -47,7 +48,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -442,6 +445,21 @@ private fun ActivityCellsCanvas(
     val totalWidth = (ColumnPitch * columnCount - CellGap).coerceAtLeast(0.dp)
     val totalHeight = CellSize * DAYS_PER_WEEK + CellGap * (DAYS_PER_WEEK - 1)
 
+    // Screen-reader access to the days without turning 180 painted cells into
+    // 180 focus stops: the grid exposes the selected day and step actions, and
+    // each action moves the selection through the days that have data.
+    val selectableDays = remember(calendar) {
+        calendar.columns.flatMap { column -> column.days.filter { it.inRange } }
+    }
+    val selectedIndex = selectableDays.indexOfFirst { it.epochDay == selectedEpochDay }
+    val locale = LocalConfiguration.current.locales[0]
+    val selectedLabel = if (selectedIndex >= 0) {
+        LocalDate.ofEpochDay(selectableDays[selectedIndex].epochDay)
+            .format(DateTimeFormatter.ofPattern("EEEE, MMM d", locale))
+    } else {
+        null
+    }
+
     Canvas(
         modifier = Modifier
             .size(width = totalWidth, height = totalHeight)
@@ -469,8 +487,48 @@ private fun ActivityCellsCanvas(
                 }
             }
             .semantics {
-                contentDescription = "${formatActivityChanges(calendar.totalChanges)} in " +
-                    "${formatWeeks(calendar.weeksShown)}. Tap a day to see its count."
+                contentDescription = buildString {
+                    append("${formatActivityChanges(calendar.totalChanges)} in ")
+                    append(formatWeeks(calendar.weeksShown)).append(". ")
+                    if (selectedIndex >= 0) {
+                        append("Selected $selectedLabel, ")
+                        append(formatActivityChanges(selectableDays[selectedIndex].count))
+                        append(". Use the actions to choose another day.")
+                    } else {
+                        append("Use the actions to choose a day and hear its count.")
+                    }
+                }
+                customActions = buildList {
+                    if (selectableDays.isNotEmpty()) {
+                        if (selectedIndex >= 0) {
+                            if (selectedIndex > 0) {
+                                add(CustomAccessibilityAction("Select previous day") {
+                                    onSelectDay(selectableDays[selectedIndex - 1].epochDay)
+                                    true
+                                })
+                            }
+                            if (selectedIndex < selectableDays.lastIndex) {
+                                add(CustomAccessibilityAction("Select next day") {
+                                    onSelectDay(selectableDays[selectedIndex + 1].epochDay)
+                                    true
+                                })
+                            }
+                            add(CustomAccessibilityAction("Clear selected day") {
+                                onSelectDay(null)
+                                true
+                            })
+                        } else {
+                            add(CustomAccessibilityAction("Select latest day") {
+                                onSelectDay(selectableDays.last().epochDay)
+                                true
+                            })
+                            add(CustomAccessibilityAction("Select oldest day") {
+                                onSelectDay(selectableDays.first().epochDay)
+                                true
+                            })
+                        }
+                    }
+                }
             }
     ) {
         val cellSizePx = CellSize.toPx()
