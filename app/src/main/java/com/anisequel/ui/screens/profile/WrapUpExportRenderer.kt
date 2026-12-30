@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
@@ -29,11 +30,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /**
  * Renders the Wrap-Up share card to a PNG in the format chosen in the export
@@ -43,10 +47,12 @@ import kotlin.math.ceil
  *
  * A shared recap is a document, not a screenshot. Capturing the screen would
  * carry the reader's display size, light/dark theme and what happened to be
- * scrolled into view; a fixed 1080px canvas gives every reader the same exported
- * file whatever their phone is doing. The chosen template supplies a fixed
- * palette and drawn motifs, so the renderer never needs the network or cover
- * images - the card only prints numbers and titles the Wrap-Up already computed.
+ * scrolled into view; a fixed 1080-unit canvas, rendered at 1080p or 4K, gives
+ * every reader the same exported file whatever their phone is doing. The chosen
+ * template supplies a fixed palette and drawn motifs. The card only prints
+ * numbers and titles the Wrap-Up already computed; cover art is optional input
+ * decoded by the caller and a missing bitmap simply falls back to the
+ * template-coloured frame.
  *
  * ## Why every format lays the content out first
  *
@@ -65,6 +71,17 @@ import kotlin.math.ceil
 internal suspend fun renderWrapUpBitmap(
     card: WrapUpShareCard,
     options: WrapUpExportOptions = WrapUpExportOptions()
+): Bitmap = renderWrapUpBitmap(card, options, emptyMap())
+
+/**
+ * Renders with already-decoded cover bitmaps keyed by their AniList URL. The
+ * covers stay owned by the caller; the renderer only draws from them, so a
+ * failed load simply falls back to the template-coloured cover frame.
+ */
+internal suspend fun renderWrapUpBitmap(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions,
+    covers: Map<String, Bitmap>
 ): Bitmap {
     // A cancellation can land on the switch back from Dispatchers.Default
     // after the bitmap was drawn but before it is returned, at which point the
@@ -74,20 +91,33 @@ internal suspend fun renderWrapUpBitmap(
     var bitmap: Bitmap? = null
     try {
         return withContext(Dispatchers.Default) {
-            val width = WRAP_UP_SHARE_WIDTH
-            val pageHeight = wrapUpExportHeight(card, options)
+            val logicalWidth = WRAP_UP_SHARE_WIDTH
+            val logicalHeight = wrapUpExportHeight(card, options)
+            val width = options.resolution.pixelWidth(logicalWidth)
+            val pageHeight = options.resolution.pixelHeight(logicalHeight)
             val created = Bitmap.createBitmap(width, pageHeight, Bitmap.Config.ARGB_8888)
             bitmap = created
             try {
-                val layout = layoutWrapUpPage(card, options, pageHeight.toFloat())
+                val layout = layoutWrapUpPage(card, options, logicalHeight.toFloat())
                 val canvas = androidx.compose.ui.graphics.Canvas(created.asImageBitmap())
+                val outputScale = options.resolution.scale
                 CanvasDrawScope().draw(
                     density = Density(1f, 1f),
                     layoutDirection = LayoutDirection.Ltr,
                     canvas = canvas,
                     size = Size(width.toFloat(), pageHeight.toFloat())
                 ) {
-                    drawWrapUpShareCard(card, options, layout)
+                    // Layout stays in the 1080-unit space so 4K is a physical
+                    // resolution change, not a second composition.
+                    withTransform({
+                        scale(
+                            scaleX = outputScale,
+                            scaleY = outputScale,
+                            pivot = Offset.Zero
+                        )
+                    }) {
+                        drawWrapUpShareCard(card, options, layout, covers)
+                    }
                 }
             } catch (failure: Throwable) {
                 // Same ownership rule as the poster: a failed render must not
@@ -124,7 +154,8 @@ internal fun wrapUpExportHeight(card: WrapUpShareCard, options: WrapUpExportOpti
 private fun DrawScope.drawWrapUpShareCard(
     card: WrapUpShareCard,
     options: WrapUpExportOptions,
-    layout: WrapUpPageLayout
+    layout: WrapUpPageLayout,
+    covers: Map<String, Bitmap>
 ) {
     if (layout.cornerRadius > 0f) {
         val pageWidth = WRAP_UP_SHARE_WIDTH.toFloat()
@@ -146,16 +177,17 @@ private fun DrawScope.drawWrapUpShareCard(
         }
         // The rounded clip owns the whole page, background included, so a
         // Standard export carries transparent corners into a chat bubble.
-        clipPath(path) { drawWrapUpPage(card, options, layout) }
+        clipPath(path) { drawWrapUpPage(card, options, layout, covers) }
     } else {
-        drawWrapUpPage(card, options, layout)
+        drawWrapUpPage(card, options, layout, covers)
     }
 }
 
 private fun DrawScope.drawWrapUpPage(
     card: WrapUpShareCard,
     options: WrapUpExportOptions,
-    layout: WrapUpPageLayout
+    layout: WrapUpPageLayout,
+    covers: Map<String, Bitmap>
 ) {
     val palette = options.palette
     drawShareBackground(
@@ -175,7 +207,7 @@ private fun DrawScope.drawWrapUpPage(
             )
         }
     }) {
-        drawShareContent(card, options, layout, palette)
+        drawShareContent(card, options, layout, palette, covers)
     }
 }
 
@@ -183,126 +215,81 @@ private fun DrawScope.drawShareContent(
     card: WrapUpShareCard,
     options: WrapUpExportOptions,
     layout: WrapUpPageLayout,
-    palette: WrapUpExportPalette
+    palette: WrapUpExportPalette,
+    covers: Map<String, Bitmap>
 ) {
-    drawShareHeader(card, layout.headerTop, palette)
-    drawShareHero(card, layout.heroTop, palette)
-    drawSharePrimarySections(card, options, layout, palette)
-    drawShareSecondarySections(card, options, layout, palette)
+    if (options.showHeader) drawShareHeader(card, layout.headerTop, palette)
+    if (options.showHero) drawShareHero(card, layout.heroTop, palette)
+    options.orderedSections.forEach { section ->
+        val top = layout.sectionTops[section] ?: return@forEach
+        drawShareSection(section, card, options, top, palette, covers)
+    }
     drawShareCaption(layout, palette)
     drawShareMetaAndFooter(card, options, layout, palette)
 }
 
-private fun DrawScope.drawSharePrimarySections(
+private fun DrawScope.drawShareSection(
+    section: WrapUpExportSection,
     card: WrapUpShareCard,
     options: WrapUpExportOptions,
-    layout: WrapUpPageLayout,
-    palette: WrapUpExportPalette
+    top: Float,
+    palette: WrapUpExportPalette,
+    covers: Map<String, Bitmap>
 ) {
-    drawShareStatsSection(card, options, layout.statsTop, palette)
-    drawShareSpotlightsSection(card, options, layout.spotlightsTop, palette)
-    drawShareRhythmSection(card, options, layout.rhythmTop, palette)
-    drawShareTitlesSection(card, options, layout.titlesTop, palette)
-}
+    when (section) {
+        WrapUpExportSection.STATS -> {
+            if (options.showStats && card.stats.isNotEmpty()) drawShareStats(card, top, palette)
+        }
 
-private fun DrawScope.drawShareSecondarySections(
-    card: WrapUpShareCard,
-    options: WrapUpExportOptions,
-    layout: WrapUpPageLayout,
-    palette: WrapUpExportPalette
-) {
-    drawShareTopRatedSection(card, options, layout.topRatedTop, palette)
-    drawShareStudiosSection(card, options, layout.studiosTop, palette)
-    drawShareBreakdownsSection(card, options, layout.breakdownsTop, palette)
-}
+        WrapUpExportSection.SPOTLIGHTS -> {
+            if (options.showSpotlights && card.spotlights.isNotEmpty()) {
+                drawShareSpotlights(card, top, palette)
+            }
+        }
 
-private fun DrawScope.drawShareStatsSection(
-    card: WrapUpShareCard,
-    options: WrapUpExportOptions,
-    top: Float?,
-    palette: WrapUpExportPalette
-) {
-    val y = top ?: return
-    if (options.showStats && card.stats.isNotEmpty()) {
-        drawShareStats(card, y, palette)
-    }
-}
+        WrapUpExportSection.COVERS -> {
+            if (options.showCovers && card.covers.isNotEmpty()) {
+                drawShareCovers(card, top, palette, covers)
+            }
+        }
 
-private fun DrawScope.drawShareSpotlightsSection(
-    card: WrapUpShareCard,
-    options: WrapUpExportOptions,
-    top: Float?,
-    palette: WrapUpExportPalette
-) {
-    val y = top ?: return
-    if (options.showSpotlights && card.spotlights.isNotEmpty()) {
-        drawShareSpotlights(card, y, palette)
-    }
-}
+        WrapUpExportSection.RHYTHM -> {
+            if (options.showRhythm && card.rhythm.isNotEmpty()) {
+                drawShareRhythm(card, top, palette)
+            }
+        }
 
-private fun DrawScope.drawShareRhythmSection(
-    card: WrapUpShareCard,
-    options: WrapUpExportOptions,
-    top: Float?,
-    palette: WrapUpExportPalette
-) {
-    val y = top ?: return
-    if (options.showRhythm && card.rhythm.isNotEmpty()) {
-        drawShareRhythm(card, y, palette)
-    }
-}
+        WrapUpExportSection.TITLES -> {
+            if (options.showTitles &&
+                !card.topTitlesHeading.isNullOrBlank() &&
+                card.topTitles.isNotEmpty()
+            ) {
+                drawShareTitles(card, options, top, palette, covers)
+            }
+        }
 
-private fun DrawScope.drawShareTitlesSection(
-    card: WrapUpShareCard,
-    options: WrapUpExportOptions,
-    top: Float?,
-    palette: WrapUpExportPalette
-) {
-    val y = top ?: return
-    if (options.showTitles &&
-        !card.topTitlesHeading.isNullOrBlank() &&
-        card.topTitles.isNotEmpty()
-    ) {
-        drawShareTitles(card, y, palette)
-    }
-}
+        WrapUpExportSection.TOP_RATED -> {
+            if (options.showTopRated && card.topRated.isNotEmpty()) {
+                drawShareTopRated(card, options, top, palette, covers)
+            }
+        }
 
-private fun DrawScope.drawShareTopRatedSection(
-    card: WrapUpShareCard,
-    options: WrapUpExportOptions,
-    top: Float?,
-    palette: WrapUpExportPalette
-) {
-    val y = top ?: return
-    if (options.showTopRated && card.topRated.isNotEmpty()) {
-        drawShareTopRated(card, y, palette)
-    }
-}
+        WrapUpExportSection.STUDIOS -> {
+            if (options.showStudios && (card.studios.isNotEmpty() || card.tags.isNotEmpty())) {
+                drawShareStudios(card, top, palette)
+            }
+        }
 
-private fun DrawScope.drawShareStudiosSection(
-    card: WrapUpShareCard,
-    options: WrapUpExportOptions,
-    top: Float?,
-    palette: WrapUpExportPalette
-) {
-    val y = top ?: return
-    if (options.showStudios && (card.studios.isNotEmpty() || card.tags.isNotEmpty())) {
-        drawShareStudios(card, y, palette)
-    }
-}
+        WrapUpExportSection.BREAKDOWNS -> {
+            val hasBreakdowns = card.genres.isNotEmpty() ||
+                card.formats.isNotEmpty() ||
+                card.statuses.isNotEmpty()
+            if (options.showBreakdowns && hasBreakdowns) {
+                drawShareBreakdowns(card, top, palette)
+            }
+        }
 
-private fun DrawScope.drawShareBreakdownsSection(
-    card: WrapUpShareCard,
-    options: WrapUpExportOptions,
-    top: Float?,
-    palette: WrapUpExportPalette
-) {
-    val y = top ?: return
-    val hasBreakdowns = card.genres.isNotEmpty() ||
-        card.formats.isNotEmpty() ||
-        card.statuses.isNotEmpty()
-    if (options.showBreakdowns && hasBreakdowns) {
-        drawShareBreakdowns(card, y, palette)
+        WrapUpExportSection.HIGHLIGHTS -> Unit
     }
 }
 
@@ -434,6 +421,149 @@ private fun DrawScope.drawShareHero(
     return top + SHARE_HERO_HEIGHT
 }
 
+internal fun DrawScope.drawShareCoverBitmap(
+    bitmap: Bitmap?,
+    left: Float,
+    top: Float,
+    width: Float,
+    height: Float,
+    radius: Float,
+    palette: WrapUpExportPalette
+) {
+    val corner = CornerRadius(radius, radius)
+    val frame = Path().apply {
+        addRoundRect(
+            RoundRect(
+                left = left,
+                top = top,
+                right = left + width,
+                bottom = top + height,
+                topLeftCornerRadius = corner,
+                topRightCornerRadius = corner,
+                bottomRightCornerRadius = corner,
+                bottomLeftCornerRadius = corner
+            )
+        )
+    }
+    clipPath(frame) {
+        if (bitmap != null && !bitmap.isRecycled) {
+            // Center-crop to the tile ratio. Previously the image was stretched
+            // into dstSize, which made every poster noticeably squashed.
+            val sourceWidth = bitmap.width.coerceAtLeast(1)
+            val sourceHeight = bitmap.height.coerceAtLeast(1)
+            val dstRatio = width / height.coerceAtLeast(1f)
+            val sourceRatio = sourceWidth.toFloat() / sourceHeight.toFloat()
+            val cropWidth: Int
+            val cropHeight: Int
+            if (sourceRatio > dstRatio) {
+                cropHeight = sourceHeight
+                cropWidth = (sourceHeight * dstRatio).roundToInt()
+                    .coerceIn(1, sourceWidth)
+            } else {
+                cropWidth = sourceWidth
+                cropHeight = (sourceWidth / dstRatio).roundToInt()
+                    .coerceIn(1, sourceHeight)
+            }
+            drawImage(
+                image = bitmap.asImageBitmap(),
+                srcOffset = IntOffset(
+                    x = (sourceWidth - cropWidth) / 2,
+                    y = (sourceHeight - cropHeight) / 2
+                ),
+                srcSize = IntSize(cropWidth, cropHeight),
+                dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
+                dstSize = IntSize(width.roundToInt(), height.roundToInt()),
+                filterQuality = FilterQuality.High
+            )
+            // Bottom shade keeps light cover art from washing out the tile edge.
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    0.68f to Color.Transparent,
+                    1f to Color.Black.copy(alpha = 0.22f)
+                ),
+                topLeft = Offset(left, top),
+                size = Size(width, height)
+            )
+        } else {
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        palette.accent.copy(alpha = 0.55f),
+                        palette.backgroundBottom
+                    ),
+                    start = Offset(left, top),
+                    end = Offset(left + width, top + height)
+                ),
+                topLeft = Offset(left, top),
+                size = Size(width, height)
+            )
+        }
+    }
+    drawRoundRect(
+        color = palette.onSurface.copy(alpha = 0.18f),
+        topLeft = Offset(left, top),
+        size = Size(width, height),
+        cornerRadius = corner,
+        style = Stroke(width = 2f)
+    )
+}
+
+private fun DrawScope.drawShareCovers(
+    card: WrapUpShareCard,
+    top: Float,
+    palette: WrapUpExportPalette,
+    covers: Map<String, Bitmap>
+) {
+    val items = card.covers.take(3)
+    if (items.isEmpty()) return
+    drawShareFittedText(
+        "FEATURED COVERS",
+        SHARE_MARGIN,
+        top,
+        shareEyebrowPaint(20f, palette.accent),
+        SHARE_CONTENT_WIDTH
+    )
+    val count = items.size
+    val gap = 24f
+    val cardWidth = shareCoverCardWidth(count)
+    val artHeight = shareCoverArtHeight(count)
+    val totalWidth = cardWidth * count + gap * (count - 1)
+    val startX = SHARE_MARGIN + (SHARE_CONTENT_WIDTH - totalWidth) / 2f
+    val artTop = top + 38f
+    val titlePaint = sharePaint(if (count == 3) 21f else 25f, palette.onSurface, bold = true)
+    val metaPaint = sharePaint(if (count == 3) 17f else 19f, palette.muted)
+    items.forEachIndexed { index, item ->
+        val x = startX + index * (cardWidth + gap)
+        drawRoundRect(
+            color = Color.Black.copy(alpha = 0.20f),
+            topLeft = Offset(x, artTop + 10f),
+            size = Size(cardWidth, artHeight + 24f),
+            cornerRadius = CornerRadius(30f, 30f)
+        )
+        drawRoundRect(
+            color = palette.surface,
+            topLeft = Offset(x, artTop),
+            size = Size(cardWidth, artHeight + 24f),
+            cornerRadius = CornerRadius(30f, 30f)
+        )
+        drawShareCoverBitmap(
+            bitmap = item.coverUrl?.let { covers[it] },
+            left = x + 12f,
+            top = artTop + 12f,
+            width = cardWidth - 24f,
+            height = artHeight,
+            radius = 24f,
+            palette = palette
+        )
+        val titleTop = artTop + artHeight + 36f
+        drawShareFittedText(item.title, x + 6f, titleTop, titlePaint, cardWidth - 12f)
+        if (item.meta.isNotBlank()) {
+            drawShareFittedText(item.meta, x + 6f, titleTop + 27f, metaPaint, cardWidth - 12f)
+        }
+    }
+}
+
 private fun DrawScope.drawShareStats(
     card: WrapUpShareCard,
     top: Float,
@@ -505,8 +635,10 @@ private fun DrawScope.drawShareSpotlights(
 
 private fun DrawScope.drawShareTitles(
     card: WrapUpShareCard,
+    options: WrapUpExportOptions,
     top: Float,
-    palette: WrapUpExportPalette
+    palette: WrapUpExportPalette,
+    covers: Map<String, Bitmap>
 ): Float {
     var cursor = top
     drawShareFittedText(
@@ -544,32 +676,52 @@ private fun DrawScope.drawShareTitles(
                 style = Stroke(width = 2f)
             )
         }
-        drawShareRankBadge(
-            rank = row.rank,
-            left = SHARE_MARGIN + 16f,
-            top = cursor + 14f,
-            accent = palette.accent,
-            palette = palette,
-            highlight = highlight
-        )
+        val art = row.coverUrl?.let { covers[it] }
+        val showCover = options.showTitleCovers && art != null
+        if (showCover && art != null) {
+            drawShareCoverBitmap(
+                bitmap = art,
+                left = SHARE_MARGIN + 10f,
+                top = cursor + 3f,
+                width = 64f,
+                height = 80f,
+                radius = 16f,
+                palette = palette
+            )
+            drawShareRankBadge(
+                rank = row.rank,
+                left = SHARE_MARGIN + 10f,
+                top = cursor + 50f,
+                accent = palette.accent,
+                palette = palette,
+                highlight = highlight
+            )
+        } else {
+            drawShareRankBadge(
+                rank = row.rank,
+                left = SHARE_MARGIN + 16f,
+                top = cursor + 21f,
+                accent = palette.accent,
+                palette = palette,
+                highlight = highlight
+            )
+        }
         val titlePaint = sharePaint(26f, palette.onSurface, bold = true)
         val metaPaint = sharePaint(20f, palette.muted)
-        // Reserve the full trailing cell: 22px right edge + 86px max text +
-        // 10px gap. 92f let a long trailing value run into the title.
         val trailingWidth = if (row.trailing != null) 118f else 22f
-        val textX = SHARE_MARGIN + 82f
-        val textWidth = SHARE_CONTENT_WIDTH - 82f - trailingWidth
-        val titleY = if (row.meta.isBlank()) cursor + 18f else cursor + 8f
+        val textX = if (showCover) SHARE_MARGIN + 86f else SHARE_MARGIN + 82f
+        val textWidth = SHARE_MARGIN + SHARE_CONTENT_WIDTH - textX - trailingWidth
+        val titleY = if (row.meta.isBlank()) cursor + 28f else cursor + 15f
         drawShareFittedText(row.title, textX, titleY, titlePaint, textWidth)
         if (row.meta.isNotBlank()) {
-            drawShareFittedText(row.meta, textX, cursor + 38f, metaPaint, textWidth)
+            drawShareFittedText(row.meta, textX, cursor + 48f, metaPaint, textWidth)
         }
         row.trailing?.let { trailing ->
             val trailingPaint = sharePaint(28f, palette.accentMint, bold = true)
             drawShareRightText(
                 trailing,
                 SHARE_MARGIN + SHARE_CONTENT_WIDTH - 22f,
-                cursor + 18f,
+                cursor + 28f,
                 trailingPaint,
                 86f
             )
@@ -703,6 +855,7 @@ private fun DrawScope.drawShareMetaAndFooter(
         }
     }
 
+    if (!options.showFooter) return
     drawLine(
         color = palette.track,
         start = Offset(SHARE_MARGIN + 16f, layout.dividerTop),

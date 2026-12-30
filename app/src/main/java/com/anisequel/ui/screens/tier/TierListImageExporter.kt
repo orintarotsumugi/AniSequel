@@ -12,11 +12,13 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.TextPaint
+import com.anisequel.domain.tier.TIER_EXPORT_DEFAULT_BACKGROUND_STRENGTH
 import com.anisequel.domain.tier.TierAssignment
 import com.anisequel.domain.tier.TierCandidate
 import com.anisequel.domain.tier.TierCaptionAlign
 import com.anisequel.domain.tier.TierDefinition
 import com.anisequel.domain.tier.TierDisplay
+import com.anisequel.domain.tier.TierExportBackgroundMode
 import com.anisequel.domain.tier.TierItemBox
 import com.anisequel.domain.tier.TierLayoutOptions
 import com.anisequel.domain.tier.TierListSvg
@@ -147,7 +149,14 @@ internal suspend fun renderTierListImage(
             // the app to the collector while the sheet was still open.
             try {
                 val canvas = Canvas(bitmap)
-                canvas.drawColor(plan.palette.background.toInt())
+                drawTierExportBackground(
+                    canvas = canvas,
+                    width = layout.width,
+                    height = layout.height,
+                    palette = plan.palette,
+                    mode = plan.backgroundMode,
+                    strength = plan.backgroundStrength
+                )
                 canvas.scale(scale, scale)
 
                 drawHeading(canvas, layout.title, layout.subtitle, layout.width, titleOptions, plan.palette)
@@ -268,7 +277,9 @@ internal data class TierExportPlan(
     val showRowCounts: Boolean,
     val posterFit: TierPosterFit,
     val captionAlign: TierCaptionAlign,
-    val tileCorners: TierTileCorners
+    val tileCorners: TierTileCorners,
+    val backgroundMode: TierExportBackgroundMode = TierExportBackgroundMode.SOLID,
+    val backgroundStrength: Float = TIER_EXPORT_DEFAULT_BACKGROUND_STRENGTH
 )
 
 /**
@@ -351,7 +362,9 @@ internal fun planTierExport(
         showRowCounts = display.showRowCounts,
         posterFit = display.posterFit,
         captionAlign = display.captionAlign,
-        tileCorners = display.tileCorners
+        tileCorners = display.tileCorners,
+        backgroundMode = style.backgroundMode,
+        backgroundStrength = style.backgroundStrength
     )
 }
 

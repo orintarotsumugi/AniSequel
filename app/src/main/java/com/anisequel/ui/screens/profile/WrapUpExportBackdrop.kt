@@ -284,6 +284,64 @@ private fun DrawScope.drawShareMotifBackground(
             }
         }
 
+        WrapUpExportTemplate.MANGA_INK -> {
+            drawCircle(
+                color = palette.accent.copy(alpha = 0.16f),
+                radius = 330f,
+                center = point(width - 80f, 150f)
+            )
+            drawCircle(
+                color = palette.accentWarm.copy(alpha = 0.08f),
+                radius = 280f,
+                center = Offset(50f, height - 220f)
+            )
+            for (line in 0..5) {
+                val y = height * (0.22f + line * 0.14f)
+                drawLine(
+                    color = palette.accent.copy(alpha = 0.11f),
+                    start = Offset(0f, y),
+                    end = Offset(width, y - 48f),
+                    strokeWidth = 5f
+                )
+            }
+            drawCircle(
+                color = palette.onSurface.copy(alpha = 0.09f),
+                radius = 190f,
+                center = point(width - 150f, 360f),
+                style = Stroke(width = 4f)
+            )
+        }
+
+        WrapUpExportTemplate.FOREST -> {
+            drawCircle(
+                color = palette.accent.copy(alpha = 0.15f),
+                radius = 340f,
+                center = point(width - 70f, 140f)
+            )
+            drawCircle(
+                color = palette.accentWarm.copy(alpha = 0.10f),
+                radius = 260f,
+                center = Offset(60f, height - 220f)
+            )
+            for (line in 0..4) {
+                val y = height - 110f - line * 46f
+                drawLine(
+                    color = palette.accent.copy(alpha = 0.10f),
+                    start = Offset(0f, y),
+                    end = Offset(width, y - 160f),
+                    strokeWidth = 3f
+                )
+            }
+            SHARE_STAR_FIELD.take(9).forEachIndexed { index, star ->
+                drawCircle(
+                    color = palette.accentMint,
+                    radius = if (index % 3 == 0) 3f else 2f,
+                    center = point(star.x, star.y),
+                    alpha = if (index % 2 == 0) 0.28f else 0.16f
+                )
+            }
+        }
+
         WrapUpExportTemplate.GILDED -> {
             val glow = point(width - 80f, 150f)
             drawCircle(

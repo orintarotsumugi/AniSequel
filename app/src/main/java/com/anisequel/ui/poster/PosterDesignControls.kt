@@ -4,6 +4,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,16 +44,22 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.anisequel.domain.poster.DEFAULT_POSTER_BACKGROUND_STRENGTH
+import com.anisequel.domain.poster.PosterBackgroundMode
+import com.anisequel.domain.poster.PosterBackgroundSwatches
 import com.anisequel.domain.poster.PosterElement
 import com.anisequel.domain.poster.PosterEpisodeAccent
 import com.anisequel.domain.poster.PosterEpisodeEffect
 import com.anisequel.domain.poster.PosterLayout
 import com.anisequel.domain.poster.PosterTheme
+import com.anisequel.domain.poster.PosterTone
+import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.poster.render.PosterFontFamily
 import com.anisequel.ui.poster.render.PosterPaletteSpec
 import com.anisequel.ui.poster.render.PosterThemeSpec
 import com.anisequel.ui.poster.render.posterPalette
 import com.anisequel.ui.poster.render.posterThemeSpec
+import com.anisequel.ui.poster.render.readableInk
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 private val OPTION_CORNER = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner)
@@ -60,16 +70,16 @@ private val OPTION_CORNER = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCo
  * Placement moved to its own tab (see `PosterTextControls.kt`): alignment,
  * spacing and text size used to sit at the bottom of this page under ten look
  * cards, so the controls that move the words were the last thing a reader
- * scrolled to. What is left here is the two choices that decide what the poster
- * is - the theme and the layout - plus the episode-count styling that belongs to
- * the look.
+ * scrolled to. What is left here is what decides the page - theme, tone and
+ * background, layout - plus the episode-count styling that belongs to the look.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DesignTab(state: PosterExporterUiState, viewModel: PosterExporterViewModel) {
     val accent = state.content?.accentArgb
-    val selectedPalette = posterPalette(state.design.theme, accent)
-    val selectedSpec = posterThemeSpec(state.design.theme, accent)
+    val themePalette = posterPalette(state.design.theme, accent)
+    val selectedPalette = posterPalette(state.design, accent)
+    val selectedSpec = posterThemeSpec(state.design, accent)
     ControlSection(
         title = "Theme",
         hint = "Each theme is a different poster, not a different tint."
@@ -109,6 +119,98 @@ internal fun DesignTab(state: PosterExporterUiState, viewModel: PosterExporterVi
                 }
             }
             ThemeDetailCard(spec = selectedSpec, palette = selectedPalette)
+        }
+    }
+    ControlSection(
+        title = "Tone & background",
+        hint = "Recolour the page and choose how its paper is filled."
+    ) {
+        Surface(
+            shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth().testTag("poster_surface_controls")
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Tone",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                PosterChipRow(
+                    options = PosterTone.entries.map { tone ->
+                        ChipOption(
+                            label = tone.label,
+                            selected = state.design.tone == tone,
+                            onClick = { viewModel.chooseTone(tone) },
+                            onClickLabel = "Use ${tone.label.lowercase()} tone"
+                        )
+                    }
+                )
+                Text(
+                    text = state.design.tone.blurb,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "Background style",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                PosterChipRow(
+                    options = PosterBackgroundMode.entries.map { mode ->
+                        ChipOption(
+                            label = mode.label,
+                            selected = state.design.backgroundMode == mode,
+                            onClick = { viewModel.chooseBackgroundMode(mode) },
+                            onClickLabel = "Use a ${mode.label.lowercase()} background"
+                        )
+                    }
+                )
+                Text(
+                    text = state.design.backgroundMode.blurb,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (state.design.backgroundMode != PosterBackgroundMode.SOLID) {
+                    PercentSlider(
+                        label = if (state.design.backgroundMode == PosterBackgroundMode.GRADIENT) {
+                            "Gradient strength"
+                        } else {
+                            "Vignette strength"
+                        },
+                        value = state.design.backgroundStrength,
+                        range = 0f..1f,
+                        steps = 9,
+                        resetValue = DEFAULT_POSTER_BACKGROUND_STRENGTH,
+                        onChange = viewModel::setBackgroundStrength
+                    )
+                }
+                Text(
+                    text = "Paper colour",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                PosterBackgroundSwatchRow(
+                    themeBackground = themePalette.paper,
+                    selected = state.design.backgroundArgb,
+                    onSelect = viewModel::chooseBackgroundArgb
+                )
+                Text(
+                    text = if (state.design.backgroundArgb == null) {
+                        "The theme's own paper."
+                    } else {
+                        "Picked colour - the ink and accent adapt to it."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
     ControlSection(
@@ -290,6 +392,87 @@ private fun ThemeDetailCard(spec: PosterThemeSpec, palette: PosterPaletteSpec) {
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The paper picker: the theme's own colour first, then the shared swatches.
+ *
+ * The auto swatch is drawn in the theme's paper rather than the current one, so
+ * "theme paper" stays recognisable after a tone or another swatch has changed
+ * the page. A selected swatch is ringed and ticked; the tick uses the readable
+ * ink for that swatch, not a fixed white that disappears on cream.
+ */
+@Composable
+private fun PosterBackgroundSwatchRow(
+    themeBackground: Color,
+    selected: Long?,
+    onSelect: (Long?) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        PosterSurfaceSwatch(
+            color = themeBackground,
+            isSelected = selected == null,
+            onClick = { onSelect(null) },
+            label = "Theme paper",
+            modifier = Modifier.testTag("poster_background_auto")
+        )
+        PosterBackgroundSwatches.forEachIndexed { index, argb ->
+            PosterSurfaceSwatch(
+                color = Color(argb),
+                isSelected = selected == argb,
+                onClick = { onSelect(argb) },
+                label = "Poster background colour ${index + 1}",
+                modifier = Modifier.testTag("poster_background_$index")
+            )
+        }
+    }
+}
+
+@Composable
+private fun PosterSurfaceSwatch(
+    color: Color,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .size(44.dp)
+            .semantics {
+                selected = isSelected
+                contentDescription = label
+                role = Role.RadioButton
+            },
+        shape = CircleShape,
+        color = color,
+        border = BorderStroke(
+            width = if (isSelected) 2.dp else 1.dp,
+            color = if (isSelected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+            }
+        )
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            if (isSelected) {
+                Icon(
+                    imageVector = AppVectorIcons.Done,
+                    contentDescription = null,
+                    tint = readableInk(color),
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }

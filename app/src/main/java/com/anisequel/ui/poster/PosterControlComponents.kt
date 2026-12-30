@@ -136,6 +136,7 @@ internal fun PercentSlider(
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     steps: Int,
+    resetValue: Float = 1f,
     onChange: (Float) -> Unit
 ) {
     val slider = rememberBoundSliderState(value = value, steps = steps, trackRange = range)
@@ -160,10 +161,10 @@ internal fun PercentSlider(
         // Disabled rather than absent: a button that appears on the first drag
         // narrows the slider under the reader's thumb, mid-gesture.
         TextButton(
-            onClick = { onChange(1f) },
+            onClick = { onChange(resetValue) },
             // Same float tolerance as the Text tab's reset: a snapped slider
-            // value can sit a hair off 1 while already reading 100%.
-            enabled = abs(value - 1f) > 0.0005f,
+            // value can sit a hair off its reset point while already reading it.
+            enabled = abs(value - resetValue) > 0.0005f,
             contentPadding = PaddingValues(horizontal = 10.dp)
         ) { Text("Reset") }
     }

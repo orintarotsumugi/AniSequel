@@ -35,7 +35,7 @@ data class PosterArtwork(
 
 /** A spoke of the poster's informational wheel, resolved once. */
 internal class PosterFacts(composition: PosterComposition) {
-    val theme: PosterThemeSpec = posterThemeSpec(composition.design.theme, composition.content.accentArgb)
+    val theme: PosterThemeSpec = posterThemeSpec(composition.design, composition.content.accentArgb)
     val palette: PosterPaletteSpec get() = theme.palette
 
     private val content = composition.content

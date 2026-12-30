@@ -168,7 +168,8 @@ internal fun WrapUpExportSheet(
             }
         )
     }
-    val preview = rememberWrapUpPreview(card, options)
+    val covers = rememberWrapUpCoverBitmaps(card, options)
+    val preview = rememberWrapUpPreview(card, options, covers)
     val templates = WrapUpExportTemplate.entries
     val pagerState = rememberPagerState(
         initialPage = options.template.ordinal
@@ -248,7 +249,7 @@ internal fun WrapUpExportSheet(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "${options.format.pixelLabel} · PNG",
+                        text = "${options.outputPixelLabel} · PNG",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
@@ -306,9 +307,10 @@ internal fun WrapUpExportSheet(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                     )
                     Text(
-                        text = "Pick a template, format and sections. Swipe the preview " +
-                            "to switch templates; the exported ${options.format.pixelLabel} " +
-                            "PNG is drawn offline with no covers or network needed.",
+                        text = "Pick a template, format, resolution, colours, section " +
+                            "order and row covers. Swipe the preview to switch templates; " +
+                            "the exported ${options.outputPixelLabel} PNG pulls only the " +
+                            "real AniList covers the enabled sections will draw.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -339,7 +341,8 @@ internal fun WrapUpExportSheet(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "${options.template.label} · ${options.format.label}",
+                                text = "${options.template.label} · ${options.format.label} · " +
+                                    "${options.resolution.label} output",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -689,7 +692,8 @@ private class WrapUpPreviewHolder {
 @Composable
 private fun rememberWrapUpPreview(
     card: WrapUpShareCard,
-    options: WrapUpExportOptions
+    options: WrapUpExportOptions,
+    covers: Map<String, Bitmap>
 ): WrapUpPreviewState {
     val holder = remember(card) { WrapUpPreviewHolder() }
     DisposableEffect(holder) {
@@ -705,12 +709,18 @@ private fun rememberWrapUpPreview(
             }
         )
     }
-    LaunchedEffect(card, options, holder) {
+    // Keep the interactive preview at Full HD even when Save/Share is set to
+    // 4K: a 2160px draft re-rendered on every tap costs four times the pixels
+    // for a thumbnail that is displayed at a fraction of that width.
+    val previewOptions = remember(options) {
+        options.copy(resolution = WrapUpExportResolution.FULL_HD)
+    }
+    LaunchedEffect(card, previewOptions, covers, holder) {
         if (holder.disposed) return@LaunchedEffect
         if (holder.bitmap == null) state = WrapUpPreviewState.Loading
         val rendered = try {
             withContext(Dispatchers.Default) {
-                renderWrapUpBitmap(card, options)
+                renderWrapUpBitmap(card, previewOptions, covers)
             }
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -900,11 +910,13 @@ private class WrapUpExportSession(
         onError(null)
         scope.launch {
             var bitmap: Bitmap? = null
+            var covers: Map<String, Bitmap> = emptyMap()
             var successMessage: String? = null
             var failureMessage: String? = null
             var failed = false
             try {
-                bitmap = renderWrapUpBitmap(card, options)
+                covers = loadWrapUpCoverBitmaps(context, card, options)
+                bitmap = renderWrapUpBitmap(card, options, covers)
                 val delivered = try {
                     when (action) {
                         WrapUpExportAction.SAVE -> withContext(Dispatchers.IO) {
@@ -938,6 +950,7 @@ private class WrapUpExportSession(
                 failed = true
             } finally {
                 bitmap?.let { if (!it.isRecycled) it.recycle() }
+                covers.values.forEach { if (!it.isRecycled) it.recycle() }
                 inFlight = false
                 onBusy(false)
                 val message = successMessage

@@ -58,7 +58,7 @@ import com.anisequel.ui.components.expressive.ExpressiveShapes
 @Composable
 internal fun OutputTab(state: PosterExporterUiState, viewModel: PosterExporterViewModel) {
     val output = state.design.outputSize()
-    val palette = posterPalette(state.design.theme, state.content?.accentArgb)
+    val palette = posterPalette(state.design, state.content?.accentArgb)
     ControlSection(
         title = "Resolution",
         hint = "How many pixels the file is drawn at."

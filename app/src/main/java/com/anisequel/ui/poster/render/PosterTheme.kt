@@ -1,9 +1,12 @@
 package com.anisequel.ui.poster.render
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import com.anisequel.domain.color.Contrast
+import com.anisequel.domain.poster.PosterDesign
 import com.anisequel.domain.poster.PosterTheme
+import com.anisequel.domain.poster.PosterTone
 import com.anisequel.ui.theme.DynamicThemeBuilder
 import kotlin.math.abs
 
@@ -60,7 +63,35 @@ data class PosterTypeSpec(
  * legible for the given paper. Every other ink is the theme's own, so a poster
  * is legible next to any app's background rather than only AniSequel's.
  */
-fun posterThemeSpec(theme: PosterTheme, accentArgb: Int?): PosterThemeSpec {
+fun posterThemeSpec(design: PosterDesign, accentArgb: Int?): PosterThemeSpec =
+    posterThemeSpec(
+        theme = design.theme,
+        accentArgb = accentArgb,
+        tone = design.tone,
+        backgroundArgb = design.backgroundArgb
+    )
+
+/**
+ * Resolves a theme with the reader's tone and paper overrides applied.
+ *
+ * The no-argument default path returns the theme's own palette untouched, so an
+ * existing design keeps the exact colours it was drawn with. Any override goes
+ * through [withSurface], which re-derives ink and accent from the new paper for
+ * the same reason the tier exporter does: a fixed ink on a flipped paper is how
+ * an unreadable export is born.
+ */
+fun posterThemeSpec(
+    theme: PosterTheme,
+    accentArgb: Int?,
+    tone: PosterTone = PosterTone.ORIGINAL,
+    backgroundArgb: Long? = null
+): PosterThemeSpec {
+    val base = basePosterThemeSpec(theme, accentArgb)
+    if (tone == PosterTone.ORIGINAL && backgroundArgb == null) return base
+    return base.withSurface(tone, backgroundArgb)
+}
+
+private fun basePosterThemeSpec(theme: PosterTheme, accentArgb: Int?): PosterThemeSpec {
     val seed = accentArgb?.let { Color(it) }
     val palette = when (theme) {
         PosterTheme.MINIMAL -> {
@@ -183,6 +214,56 @@ fun posterThemeSpec(theme: PosterTheme, accentArgb: Int?): PosterThemeSpec {
     }
     return PosterThemeSpec(id = theme, palette = palette, type = typeSpecFor(theme))
 }
+
+/**
+ * Re-derives the theme's palette for an overridden paper.
+ *
+ * The theme still owns the type, the ornament and the accent's starting hue; only
+ * the surface and the roles that depend on its polarity move. Ink is whichever of
+ * the two poster inks measures better on the paper, muted ink is the same ink
+ * pulled toward the paper, and the accent is nudged until it clears 4.5:1 on the
+ * paper it will actually be printed beside.
+ */
+private fun PosterThemeSpec.withSurface(tone: PosterTone, backgroundArgb: Long?): PosterThemeSpec {
+    val source = backgroundArgb?.let { Color(it) } ?: palette.paper
+    val paper = when (tone) {
+        PosterTone.ORIGINAL -> source
+        PosterTone.LIGHT -> mixColors(source, Color.White, 0.88f)
+        PosterTone.DARK -> mixColors(source, Color(0xFF14110F), 0.86f)
+        PosterTone.PURE_BLACK -> Color.Black
+    }
+    val isDark = paper.luminance() < 0.5f
+    val ink = readableInk(paper)
+    // Mix toward the pole that reads on this paper: white on a dark page, the
+    // page's own ink on a light one. Checking against the fixed dark ink instead
+    // let a lighter dark swatch stop the accent before it cleared 4.5:1 on the
+    // paper it is actually printed beside.
+    val accent = ensureOnPaper(palette.accent, paper, if (isDark) Color.White else ink)
+    return copy(
+        palette = palette.copy(
+            paper = paper,
+            ink = ink,
+            inkMuted = mixColors(ink, paper, 0.42f),
+            accent = accent,
+            accentInk = readableInk(accent),
+            panel = if (isDark) {
+                mixColors(paper, Color.White, 0.07f)
+            } else {
+                mixColors(paper, ink, 0.06f)
+            },
+            hairline = ink.copy(alpha = if (isDark) 0.18f else 0.16f),
+            isDark = isDark
+        )
+    )
+}
+
+/** The tinted stop shared by the renderer and the preview for a gradient page. */
+fun posterBackgroundGradientStop(paper: Color, ink: Color, strength: Float): Color =
+    mixColors(paper, ink, 0.06f + strength.coerceIn(0f, 1f) * 0.26f)
+
+/** The corner colour of a vignette page. */
+fun posterBackgroundVignetteEdge(paper: Color, ink: Color, strength: Float): Color =
+    mixColors(paper, ink, 0.10f + strength.coerceIn(0f, 1f) * 0.34f)
 
 /**
  * The type a theme is set in.
@@ -417,3 +498,7 @@ fun mixColors(from: Color, to: Color, amount: Float): Color {
 /** The palette alone, for the preview's frame and the theme picker. */
 fun posterPalette(theme: PosterTheme, accentArgb: Int?): PosterPaletteSpec =
     posterThemeSpec(theme, accentArgb).palette
+
+/** The palette alone, including the design's tone and paper overrides. */
+fun posterPalette(design: PosterDesign, accentArgb: Int?): PosterPaletteSpec =
+    posterThemeSpec(design, accentArgb).palette

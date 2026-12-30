@@ -1,7 +1,9 @@
 package com.anisequel.data.model
 
+import com.anisequel.domain.poster.DEFAULT_POSTER_BACKGROUND_STRENGTH
 import com.anisequel.domain.poster.DEFAULT_POSTER_ELEMENTS
 import com.anisequel.domain.poster.PosterAlignment
+import com.anisequel.domain.poster.PosterBackgroundMode
 import com.anisequel.domain.poster.PosterCustomText
 import com.anisequel.domain.poster.PosterDensity
 import com.anisequel.domain.poster.PosterDesign
@@ -16,6 +18,7 @@ import com.anisequel.domain.poster.PosterSynopsisLength
 import com.anisequel.domain.poster.PosterSynopsisSignal
 import com.anisequel.domain.poster.PosterTemplate
 import com.anisequel.domain.poster.PosterTheme
+import com.anisequel.domain.poster.PosterTone
 import com.squareup.moshi.JsonClass
 
 /**
@@ -43,7 +46,11 @@ data class StoredPosterDesign(
     val resolution: String = PosterExportResolution.STANDARD.name,
     val width: Int = PosterDimensionPreset.PORTRAIT.width,
     val height: Int = PosterDimensionPreset.PORTRAIT.height,
-    val visible: List<String>? = null
+    val visible: List<String>? = null,
+    val tone: String = PosterTone.ORIGINAL.name,
+    val backgroundMode: String = PosterBackgroundMode.SOLID.name,
+    val backgroundStrength: Float = DEFAULT_POSTER_BACKGROUND_STRENGTH,
+    val backgroundArgb: Long? = null
 ) {
     fun toDesign(): PosterDesign {
         val decodedPreset = PosterDimensionPreset.entries
@@ -72,7 +79,14 @@ data class StoredPosterDesign(
                 .firstOrNull { it.name == resolution } ?: PosterExportResolution.STANDARD,
             width = width.takeIf { it > 0 } ?: decodedPreset.width,
             height = height.takeIf { it > 0 } ?: decodedPreset.height,
-            visibleElements = decodedVisible
+            visibleElements = decodedVisible,
+            tone = PosterTone.entries.firstOrNull { it.name == tone } ?: PosterTone.ORIGINAL,
+            backgroundMode = PosterBackgroundMode.entries
+                .firstOrNull { it.name == backgroundMode } ?: PosterBackgroundMode.SOLID,
+            backgroundStrength = backgroundStrength
+                .takeIf { it.isFinite() }
+                ?: DEFAULT_POSTER_BACKGROUND_STRENGTH,
+            backgroundArgb = backgroundArgb
         ).normalized()
     }
 
@@ -94,7 +108,11 @@ data class StoredPosterDesign(
             // 4K rather than as 4K written into the text fields.
             width = design.width,
             height = design.height,
-            visible = design.visibleElements.map { it.name }
+            visible = design.visibleElements.map { it.name },
+            tone = design.tone.name,
+            backgroundMode = design.backgroundMode.name,
+            backgroundStrength = design.backgroundStrength,
+            backgroundArgb = design.backgroundArgb
         )
     }
 }

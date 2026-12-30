@@ -769,7 +769,7 @@ class PosterStudioLayoutTest {
         val code = source("app/src/main/java/com/anisequel/ui/poster/PosterDesignControls.kt")
         assertTrue(
             "the design tab no longer resolves the selected theme's spec",
-            code.contains("posterThemeSpec(state.design.theme, accent)")
+            code.contains("posterThemeSpec(state.design, accent)")
         )
         assertTrue(
             "the theme detail card no longer derives its composition traits from the spec",
