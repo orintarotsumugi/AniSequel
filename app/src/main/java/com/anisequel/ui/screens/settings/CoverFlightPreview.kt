@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,11 +53,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.anisequel.data.repository.MotionStudioSettings
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.detail.CoverFlightCurve
 import com.anisequel.ui.components.detail.CoverFlightVisuals
 import com.anisequel.ui.components.detail.coverFlightCurveFor
 import com.anisequel.ui.components.detail.coverFlightEdgeBlurPx
@@ -167,11 +170,7 @@ internal fun CoverFlightPreview(
     }
 
     val scheme = MaterialTheme.colorScheme
-    val tint = scheme.primary
     val stageShape = MaterialTheme.shapes.large
-    val originShape = RoundedCornerShape(10.dp)
-    val targetShape = RoundedCornerShape(18.dp)
-    val resolvedTitle = coverTitle ?: "Cover"
 
     Column(modifier = modifier.fillMaxWidth()) {
         Surface(
@@ -186,246 +185,13 @@ internal fun CoverFlightPreview(
                 ) { onReplay() }
                 .testTag("motion_studio_cover_preview")
         ) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(286.dp)
-            ) {
-                val localDensity = LocalDensity.current
-                val stageW = with(localDensity) { maxWidth.toPx() }
-                val stageH = with(localDensity) { maxHeight.toPx() }
-
-                // Library card origin: left side, centred slightly low.
-                val originW = minOf(stageW * 0.20f, stageH * 0.42f / 1.42f)
-                    .coerceAtLeast(1f)
-                val originH = originW * 1.42f
-                val originLeft = stageW * 0.06f
-                val originTop = stageH * 0.50f - originH / 2f
-                val originRect = Rect(
-                    left = originLeft,
-                    top = originTop,
-                    right = originLeft + originW,
-                    bottom = originTop + originH
-                )
-
-                // Info page panel, with its hero frame as the landing rectangle.
-                val infoLeft = stageW * 0.34f
-                val infoTop = stageH * 0.08f
-                val infoRight = stageW * 0.96f
-                val infoBottom = stageH * 0.94f
-                val infoRect = Rect(infoLeft, infoTop, infoRight, infoBottom)
-                val targetW = minOf(
-                    (infoRight - infoLeft) * 0.34f,
-                    (infoBottom - infoTop) * 0.42f / 1.42f
-                ).coerceAtLeast(1f)
-                val targetH = targetW * 1.42f
-                val targetCenterX = (infoLeft + infoRight) / 2f
-                val targetTop = infoTop + (infoBottom - infoTop) * 0.20f
-                val targetRect = Rect(
-                    left = targetCenterX - targetW / 2f,
-                    top = targetTop,
-                    right = targetCenterX + targetW / 2f,
-                    bottom = targetTop + targetH
-                )
-
-                // The Library card surface behind the pressed cover, plus a strip
-                // under it for the title lines the real card carries.
-                val pad = with(localDensity) { 8.dp.toPx() }
-                val cardRect = Rect(
-                    left = originRect.left - pad,
-                    top = originRect.top - pad,
-                    right = originRect.right + pad,
-                    bottom = originRect.bottom + pad + with(localDensity) { 24.dp.toPx() }
-                )
-                val originCornerPx = with(localDensity) { 10.dp.toPx() }
-
-                // A soft page background rather than flat grey, so the two mini pages
-                // and the flying cover read as layers over the app.
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    scheme.surfaceContainerHigh,
-                                    scheme.surfaceContainer
-                                )
-                            )
-                        )
-                )
-
-                // The Info page opens behind the flight: it slides in slightly and
-                // fades up with the flight progress, so p=1 is the page the cover
-                // lands on. The panel is clipped; the hero placeholder is separate so
-                // it can sit exactly at targetRect.
-                InfoPageMini(
-                    panel = infoRect,
-                    progress = frame,
-                    modifier = Modifier.testTag("motion_studio_info_page")
-                )
-                HeroPlaceholder(
-                    rect = targetRect,
-                    progress = frame,
-                    shape = targetShape,
-                    coverUrl = coverUrl,
-                    coverTitle = resolvedTitle,
-                    modifier = Modifier.testTag("motion_studio_info_hero")
-                )
-
-                LibraryCardMini(
-                    card = cardRect,
-                    cover = originRect,
-                    modifier = Modifier.testTag("motion_studio_library_card")
-                )
-
-                // The path guide: sampled from the real coverTravelRect so curve edits
-                // bend the dashed line itself, not just the copy. Drawn behind the
-                // copy over the two pages.
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .drawBehind {
-                            val guide = Path()
-                            for (index in 0..48) {
-                                val p = index / 48f
-                                val centre = coverTravelRect(originRect, targetRect, p, curve).center
-                                if (index == 0) {
-                                    guide.moveTo(centre.x, centre.y)
-                                } else {
-                                    guide.lineTo(centre.x, centre.y)
-                                }
-                            }
-                            drawPath(
-                                path = guide,
-                                color = tint.copy(alpha = 0.42f),
-                                style = Stroke(
-                                    width = 1.5.dp.toPx(),
-                                    pathEffect = PathEffect.dashPathEffect(
-                                        floatArrayOf(7.dp.toPx(), 5.dp.toPx())
-                                    ),
-                                    cap = androidx.compose.ui.graphics.StrokeCap.Round
-                                )
-                            )
-                            drawRect(
-                                color = tint.copy(alpha = 0.55f),
-                                topLeft = Offset(originRect.left, originRect.top),
-                                size = originRect.size,
-                                style = Stroke(width = 1.5.dp.toPx())
-                            )
-                            drawRect(
-                                color = tint.copy(alpha = 0.55f),
-                                topLeft = Offset(targetRect.left, targetRect.top),
-                                size = targetRect.size,
-                                style = Stroke(width = 1.5.dp.toPx())
-                            )
-                        }
-                )
-
-                // The real flying copy.
-                Box(
-                    modifier = Modifier
-                        .coverTravelBounds(
-                            origin = originRect,
-                            target = targetRect,
-                            progress = frame,
-                            curve = curve
-                        )
-                        .coverFlightTrail(
-                            origin = originRect,
-                            target = targetRect,
-                            progress = frame,
-                            curve = curve,
-                            color = tint,
-                            startShape = originShape,
-                            startCornerPx = originCornerPx,
-                            targetShape = targetShape,
-                            enabled = true,
-                            trailStrength = visuals.trailStrength
-                        )
-                        .graphicsLayer {
-                            val p = frame().coerceIn(0f, 1f)
-                            val scale = curve.scaleAt(p)
-                            scaleX = scale
-                            scaleY = scale
-                            rotationX = curve.pitchAt(p)
-                            rotationY = curve.yawAt(p)
-                            rotationZ = curve.rotationAt(p)
-                            cameraDistance = 16f * density
-                            shadowElevation =
-                                12.dp.toPx() * sin(PI * p).toFloat() * visuals.shadowStrength
-                            ambientShadowColor = tint
-                            spotShadowColor = Color.Black
-                            val blur = coverFlightEdgeBlurPx(visuals.edgeBlur, p, density)
-                            renderEffect = if (blur > 0f) {
-                                BlurEffect(blur, blur, TileMode.Clamp)
-                            } else {
-                                null
-                            }
-                            shape = flightShape(originShape, originCornerPx, targetShape, p)
-                            clip = true
-                        }
-                        .background(tint)
-                        .coverFlightVisuals(
-                            progress = frame,
-                            visuals = visuals,
-                            bloomColor = tint
-                        )
-                        .testTag("motion_studio_flight_copy")
-                ) {
-                    PreviewCover(
-                        coverUrl = coverUrl,
-                        title = resolvedTitle,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-
-                // Explicit scene caption: the preview is the title page opening, not a
-                // generic cover moving between two boxes.
-                Surface(
-                    shape = ExpressiveShapes.pill,
-                    color = scheme.surface.copy(alpha = 0.92f),
-                    border = BorderStroke(1.dp, AniSequelTheme.emphasis.divider),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = 12.dp, top = 12.dp)
-                        .testTag("motion_studio_cover_caption")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = AppVectorIcons.Info,
-                            contentDescription = null,
-                            tint = scheme.primary,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Opening the Info page",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = scheme.onSurface
-                        )
-                    }
-                }
-
-                // A tiny "Library" tag above the origin card makes the source clear
-                // even when the copy has already left it.
-                Text(
-                    text = "Library",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .offset {
-                            IntOffset(
-                                cardRect.left.roundToInt(),
-                                (cardRect.top - 18.dp.toPx()).roundToInt()
-                            )
-                        }
-                        .testTag("motion_studio_library_label")
-                )
-            }
+            CoverFlightStage(
+                frame = frame,
+                visuals = visuals,
+                curve = curve,
+                coverUrl = coverUrl,
+                coverTitle = coverTitle
+            )
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -438,6 +204,334 @@ internal fun CoverFlightPreview(
             }
         )
     }
+}
+
+/** Geometry of the miniature Library card, Info page and landing hero. */
+private data class CoverFlightRects(
+    val origin: Rect,
+    val target: Rect,
+    val info: Rect,
+    val card: Rect
+)
+
+/** Places the two mini pages and the cover rectangles inside the preview stage. */
+private fun coverFlightStageRects(
+    stageWidth: Float,
+    stageHeight: Float,
+    density: Density
+): CoverFlightRects {
+    // Library card origin: left side, centred slightly low.
+    val originW = minOf(stageWidth * 0.20f, stageHeight * 0.42f / 1.42f)
+        .coerceAtLeast(1f)
+    val originH = originW * 1.42f
+    val originLeft = stageWidth * 0.06f
+    val originTop = stageHeight * 0.50f - originH / 2f
+    val originRect = Rect(
+        left = originLeft,
+        top = originTop,
+        right = originLeft + originW,
+        bottom = originTop + originH
+    )
+
+    // Info page panel, with its hero frame as the landing rectangle.
+    val infoLeft = stageWidth * 0.34f
+    val infoTop = stageHeight * 0.08f
+    val infoRight = stageWidth * 0.96f
+    val infoBottom = stageHeight * 0.94f
+    val infoRect = Rect(infoLeft, infoTop, infoRight, infoBottom)
+    val targetW = minOf(
+        (infoRight - infoLeft) * 0.34f,
+        (infoBottom - infoTop) * 0.42f / 1.42f
+    ).coerceAtLeast(1f)
+    val targetH = targetW * 1.42f
+    val targetCenterX = (infoLeft + infoRight) / 2f
+    val targetTop = infoTop + (infoBottom - infoTop) * 0.20f
+    val targetRect = Rect(
+        left = targetCenterX - targetW / 2f,
+        top = targetTop,
+        right = targetCenterX + targetW / 2f,
+        bottom = targetTop + targetH
+    )
+
+    // The Library card surface behind the pressed cover, plus a strip under it
+    // for the title lines the real card carries.
+    val pad = with(density) { 8.dp.toPx() }
+    val titleStrip = with(density) { 24.dp.toPx() }
+    val cardRect = Rect(
+        left = originRect.left - pad,
+        top = originRect.top - pad,
+        right = originRect.right + pad,
+        bottom = originRect.bottom + pad + titleStrip
+    )
+    return CoverFlightRects(
+        origin = originRect,
+        target = targetRect,
+        info = infoRect,
+        card = cardRect
+    )
+}
+
+/** The stage scene itself, split from the preview controls to keep it readable. */
+@Composable
+private fun CoverFlightStage(
+    frame: () -> Float,
+    visuals: CoverFlightVisuals,
+    curve: CoverFlightCurve,
+    coverUrl: String?,
+    coverTitle: String?
+) {
+    val scheme = MaterialTheme.colorScheme
+    val originShape = RoundedCornerShape(10.dp)
+    val targetShape = RoundedCornerShape(18.dp)
+    val resolvedTitle = coverTitle ?: "Cover"
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(286.dp)
+    ) {
+        val density = LocalDensity.current
+        val rects = coverFlightStageRects(
+            stageWidth = with(density) { maxWidth.toPx() },
+            stageHeight = with(density) { maxHeight.toPx() },
+            density = density
+        )
+
+        // A soft page background rather than flat grey, so the two mini pages
+        // and the flying cover read as layers over the app.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            scheme.surfaceContainerHigh,
+                            scheme.surfaceContainer
+                        )
+                    )
+                )
+        )
+
+        // The Info page opens behind the flight: it slides in slightly and
+        // fades up with the flight progress, so p=1 is the page the cover
+        // lands on. The panel is clipped; the hero placeholder is separate so
+        // it can sit exactly at the landing rectangle.
+        InfoPageMini(
+            panel = rects.info,
+            progress = frame,
+            modifier = Modifier.testTag("motion_studio_info_page")
+        )
+        HeroPlaceholder(
+            rect = rects.target,
+            progress = frame,
+            shape = targetShape,
+            coverUrl = coverUrl,
+            coverTitle = resolvedTitle,
+            modifier = Modifier.testTag("motion_studio_info_hero")
+        )
+        LibraryCardMini(
+            card = rects.card,
+            cover = rects.origin,
+            modifier = Modifier.testTag("motion_studio_library_card")
+        )
+        CoverFlightPathGuide(
+            origin = rects.origin,
+            target = rects.target,
+            curve = curve,
+            tint = scheme.primary
+        )
+        FlyingCoverCopy(
+            origin = rects.origin,
+            target = rects.target,
+            originShape = originShape,
+            targetShape = targetShape,
+            curve = curve,
+            visuals = visuals,
+            tint = scheme.primary,
+            frame = frame,
+            coverUrl = coverUrl,
+            coverTitle = resolvedTitle
+        )
+        CoverFlightCaption()
+        LibraryTag(card = rects.card)
+    }
+}
+
+/**
+ * The path guide: sampled from the real [coverTravelRect] so curve edits bend
+ * the dashed line itself, not just the copy.
+ */
+@Composable
+private fun CoverFlightPathGuide(
+    origin: Rect,
+    target: Rect,
+    curve: CoverFlightCurve,
+    tint: Color
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawBehind {
+                val guide = Path()
+                for (index in 0..48) {
+                    val p = index / 48f
+                    val centre = coverTravelRect(origin, target, p, curve).center
+                    if (index == 0) {
+                        guide.moveTo(centre.x, centre.y)
+                    } else {
+                        guide.lineTo(centre.x, centre.y)
+                    }
+                }
+                drawPath(
+                    path = guide,
+                    color = tint.copy(alpha = 0.42f),
+                    style = Stroke(
+                        width = 1.5.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(
+                            floatArrayOf(7.dp.toPx(), 5.dp.toPx())
+                        ),
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round
+                    )
+                )
+                drawRect(
+                    color = tint.copy(alpha = 0.55f),
+                    topLeft = Offset(origin.left, origin.top),
+                    size = origin.size,
+                    style = Stroke(width = 1.5.dp.toPx())
+                )
+                drawRect(
+                    color = tint.copy(alpha = 0.55f),
+                    topLeft = Offset(target.left, target.top),
+                    size = target.size,
+                    style = Stroke(width = 1.5.dp.toPx())
+                )
+            }
+    )
+}
+
+/** The real flying copy, sharing the app's modifiers and draw-phase transforms. */
+@Composable
+private fun FlyingCoverCopy(
+    origin: Rect,
+    target: Rect,
+    originShape: RoundedCornerShape,
+    targetShape: RoundedCornerShape,
+    curve: CoverFlightCurve,
+    visuals: CoverFlightVisuals,
+    tint: Color,
+    frame: () -> Float,
+    coverUrl: String?,
+    coverTitle: String
+) {
+    val originCornerPx = with(LocalDensity.current) { 10.dp.toPx() }
+    Box(
+        modifier = Modifier
+            .coverTravelBounds(
+                origin = origin,
+                target = target,
+                progress = frame,
+                curve = curve
+            )
+            .coverFlightTrail(
+                origin = origin,
+                target = target,
+                progress = frame,
+                curve = curve,
+                color = tint,
+                startShape = originShape,
+                startCornerPx = originCornerPx,
+                targetShape = targetShape,
+                enabled = true,
+                trailStrength = visuals.trailStrength
+            )
+            .graphicsLayer {
+                val p = frame().coerceIn(0f, 1f)
+                val scale = curve.scaleAt(p)
+                scaleX = scale
+                scaleY = scale
+                rotationX = curve.pitchAt(p)
+                rotationY = curve.yawAt(p)
+                rotationZ = curve.rotationAt(p)
+                cameraDistance = 16f * density
+                shadowElevation =
+                    12.dp.toPx() * sin(PI * p).toFloat() * visuals.shadowStrength
+                ambientShadowColor = tint
+                spotShadowColor = Color.Black
+                val blur = coverFlightEdgeBlurPx(visuals.edgeBlur, p, density)
+                renderEffect = if (blur > 0f) {
+                    BlurEffect(blur, blur, TileMode.Clamp)
+                } else {
+                    null
+                }
+                shape = flightShape(originShape, originCornerPx, targetShape, p)
+                clip = true
+            }
+            .background(tint)
+            .coverFlightVisuals(
+                progress = frame,
+                visuals = visuals,
+                bloomColor = tint
+            )
+            .testTag("motion_studio_flight_copy")
+    ) {
+        PreviewCover(
+            coverUrl = coverUrl,
+            title = coverTitle,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+/** Explicit scene caption: the preview is the title page opening. */
+@Composable
+private fun BoxScope.CoverFlightCaption() {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = ExpressiveShapes.pill,
+        color = scheme.surface.copy(alpha = 0.92f),
+        border = BorderStroke(1.dp, AniSequelTheme.emphasis.divider),
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .padding(start = 12.dp, top = 12.dp)
+            .testTag("motion_studio_cover_caption")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = AppVectorIcons.Info,
+                contentDescription = null,
+                tint = scheme.primary,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "Opening the Info page",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurface
+            )
+        }
+    }
+}
+
+/** A tiny "Library" tag above the origin card makes the source clear. */
+@Composable
+private fun BoxScope.LibraryTag(card: Rect) {
+    val scheme = MaterialTheme.colorScheme
+    Text(
+        text = "Library",
+        style = MaterialTheme.typography.labelSmall,
+        color = scheme.onSurfaceVariant,
+        modifier = Modifier
+            .offset {
+                IntOffset(
+                    card.left.roundToInt(),
+                    (card.top - 18.dp.toPx()).roundToInt()
+                )
+            }
+            .testTag("motion_studio_library_label")
+    )
 }
 
 /**

@@ -260,6 +260,16 @@ android {
     dex {
       useLegacyPackaging = true
     }
+    jniLibs {
+      // androidx.graphics and datastore ship prebuilt .so files with no debug
+      // symbols to strip, and AGP's strip task logs "Unable to strip the
+      // following libraries" on every release build. These patterns declare
+      // them intentionally kept so the warning is not raised for clean inputs.
+      keepDebugSymbols += listOf(
+        "**/libandroidx.graphics.path.so",
+        "**/libdatastore_shared_counter.so"
+      )
+    }
     resources {
       excludes += listOf(
         "/META-INF/{AL2.0,LGPL2.1}",
