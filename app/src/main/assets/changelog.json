@@ -1,6 +1,27 @@
 {
   "versions": [
     {
+      "version": "3.7.2",
+      "entries": [
+        {
+          "title": "Cover flight preview plays your own cover",
+          "detail": "The Motion studio live preview now draws the first cover from your list through the real Library-to-Info flight, and the landing hero and library card share the same artwork. When no cover is available or the request fails, the locally painted fallback remains underneath instead of leaving an empty frame."
+        },
+        {
+          "title": "Scrub the cover flight frame by frame",
+          "detail": "A new Scrub the flight slider under the live preview freezes the flight at any point from start to finish, so bow, tilt, trail, blur, bloom and fold can be seen at their strongest. The held frame still updates while editing sliders, and tapping the stage or Replay resumes the flight."
+        },
+        {
+          "title": "Page transition preview replays on tap",
+          "detail": "The miniature Settings scene now replies to a tap with the full close-then-open replay, shows a third hub row and a fourth Motion studio row so the shelf matches the real page, and names the active transition, open speed and close speed below the stage."
+        },
+        {
+          "title": "Motion studio cards show their selected choice",
+          "detail": "Collapsed Page transitions and Cover flight cards keep a summary pill naming the active transition style or cover preset, so the accordion can be read without expanding every card."
+        }
+      ]
+    },
+    {
       "version": "3.7.1",
       "entries": [
         {

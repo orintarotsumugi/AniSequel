@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.repository.CoverFlightPreset
@@ -77,6 +80,8 @@ import kotlin.math.roundToInt
 @Composable
 internal fun MotionStudioTab(
     themePreferences: ThemePreferences,
+    previewCoverUrl: String? = null,
+    previewCoverTitle: String? = null,
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -115,7 +120,9 @@ internal fun MotionStudioTab(
             draft = draft,
             run = previewRun,
             onReplay = replay,
-            onReset = { commit(MotionStudioSettings.DEFAULT) }
+            onReset = { commit(MotionStudioSettings.DEFAULT) },
+            coverUrl = previewCoverUrl,
+            coverTitle = previewCoverTitle
         )
 
         PageTransitionsCard(
@@ -163,7 +170,9 @@ private fun LivePreviewCard(
     draft: MotionStudioSettings,
     run: Int,
     onReplay: () -> Unit,
-    onReset: () -> Unit
+    onReset: () -> Unit,
+    coverUrl: String?,
+    coverTitle: String?
 ) {
     SectionCard(
         title = "Live preview",
@@ -173,7 +182,9 @@ private fun LivePreviewCard(
         CoverFlightPreview(
             settings = draft,
             run = run,
-            onReplay = onReplay
+            onReplay = onReplay,
+            coverUrl = coverUrl,
+            coverTitle = coverTitle
         )
         Spacer(modifier = Modifier.height(8.dp))
         Row(
@@ -247,6 +258,7 @@ private fun PageTransitionsCard(
         title = "Page transitions",
         icon = AppVectorIcons.Tune,
         subtitle = "How Settings pages open and close, and the springs behind them",
+        badge = { StudioValueBadge(draft.uiTransition.displayName) },
         expanded = expanded,
         onToggleExpanded = onToggleExpanded
     ) {
@@ -358,6 +370,7 @@ private fun CoverFlightCard(
         title = "Cover flight",
         icon = AppVectorIcons.ViewGrid,
         subtitle = "The path one cover takes between a card and the page or viewer",
+        badge = { StudioValueBadge(draft.coverPreset.displayName) },
         expanded = expanded,
         onToggleExpanded = onToggleExpanded
     ) {
@@ -634,6 +647,25 @@ private fun SmoothnessCard(
                 "the copy flat; the preset turns it on.",
             onValueChange = { onDraft(draft.copy(foldDepth = it)) },
             onCommit = { onCommit(draft) }
+        )
+    }
+}
+
+/** A compact summary pill for a collapsed studio card header. */
+@Composable
+private fun StudioValueBadge(label: String) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
         )
     }
 }

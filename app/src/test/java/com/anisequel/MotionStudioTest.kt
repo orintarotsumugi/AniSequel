@@ -334,6 +334,64 @@ class MotionStudioTest {
     }
 
     @Test
+    fun `cover flight preview draws the reader's cover over the painted fallback`() {
+        val content = code(settingsDir + "SettingsPageContent.kt")
+        assertTrue(
+            "Motion studio does not receive the first cover from the reader's list",
+            content.contains("motionPreviewEntry?.media?.let { cardPosterUrl(it) }") &&
+                content.contains("previewCoverUrl = motionPreviewEntry?.media?.let { cardPosterUrl(it) }")
+        )
+        val tab = code(settingsDir + "MotionStudioTab.kt")
+        assertTrue(
+            "Motion studio does not forward the cover to the live preview",
+            tab.contains("coverUrl = previewCoverUrl") &&
+                tab.contains("coverTitle = previewCoverTitle")
+        )
+        val preview = code(settingsDir + "CoverFlightPreview.kt")
+        listOf(
+            "AsyncImage(",
+            "ContentScale.Crop",
+            "PreviewCover(",
+            "CoverArtwork("
+        ).forEach { symbol ->
+            assertTrue(
+                "the cover preview lost \"$symbol\"",
+                preview.contains(symbol)
+            )
+        }
+    }
+
+    @Test
+    fun `the preview stages can hold a frame and replay on tap`() {
+        val preview = code(settingsDir + "CoverFlightPreview.kt")
+        listOf(
+            "rememberBoundSliderState(",
+            "heldFrame",
+            "onValueChange = onFrameChange",
+            "motion_studio_cover_scrub",
+            "Holding frame"
+        ).forEach { symbol ->
+            assertTrue(
+                "the cover preview lost \"$symbol\" from its frame scrubber",
+                preview.contains(symbol)
+            )
+        }
+        val transition = code(settingsDir + "PageTransitionPreview.kt")
+        listOf(
+            "mutableIntStateOf(0)",
+            "localReplay",
+            "onClickLabel = \"Replay the page transition\"",
+            "Tap to replay",
+            "transitionSpeedLabel(settings.uiCloseSpeed)"
+        ).forEach { symbol ->
+            assertTrue(
+                "the page preview lost \"$symbol\" from its tap replay",
+                transition.contains(symbol)
+            )
+        }
+    }
+
+    @Test
     fun `draft settings reach the transition and spring helpers explicitly`() {
         val transitions = code(settingsDir + "SettingsTransitions.kt")
         assertTrue(
