@@ -194,11 +194,27 @@ internal fun Modifier.coverFlightVisuals(
     bloomColor: Color = Color.White
 ): Modifier = drawWithContent {
     drawContent()
-    if (visuals.foldDepth <= 0f && visuals.cornerBloom <= 0f) return@drawWithContent
     val p = progress().coerceIn(0f, 1f)
     if (p == 0f || p == 1f) return@drawWithContent
     val envelope = sin(PI * p).toFloat().coerceIn(0f, 1f)
     if (envelope <= 0f) return@drawWithContent
+    // A soft specular sweep crosses the cover once while it is in the air. It is
+    // drawn here rather than in one flight so the card, hero hand-off, viewer and
+    // studio preview all catch the same light; zero at both ends keeps the
+    // hand-off pixel-identical.
+    val sweepCenter = size.width * (-0.35f + 1.7f * p)
+    val sweepHalf = size.width * 0.32f
+    drawRect(
+        brush = Brush.linearGradient(
+            colors = listOf(
+                Color.Transparent,
+                Color.White.copy(alpha = 0.10f * envelope),
+                Color.Transparent
+            ),
+            start = Offset(sweepCenter - sweepHalf, 0f),
+            end = Offset(sweepCenter + sweepHalf, size.height * 0.55f)
+        )
+    )
     if (visuals.foldDepth > 0f) {
         val strength = visuals.foldDepth * envelope
         val creaseStart = Offset(size.width * 0.62f, 0f)

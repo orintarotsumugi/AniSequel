@@ -178,7 +178,7 @@ private fun UpdatePromptDialog(
         Surface(
             modifier = Modifier
                 .updateEntrance(entrance)
-                .sizeIn(minWidth = 280.dp, maxWidth = 520.dp)
+                .sizeIn(minWidth = 280.dp, maxWidth = 600.dp)
                 .fillMaxWidth()
                 .testTag("update_prompt"),
             shape = ExpressiveShapes.extraLarge,
@@ -192,7 +192,7 @@ private fun UpdatePromptDialog(
                         // Bounded and scrollable so a six-entry release cannot
                         // push the action row off a short screen, while the
                         // action row itself stays pinned below the scroll.
-                        .heightIn(max = 460.dp)
+                        .heightIn(max = 540.dp)
                         .verticalScroll(rememberScrollState())
                         .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp)
                 ) {
@@ -323,7 +323,7 @@ private fun UpdatePromptBody(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 240.dp)
+                .heightIn(max = 280.dp)
                 .verticalScroll(rememberScrollState())
                 .testTag("update_prompt_notes")
         ) {

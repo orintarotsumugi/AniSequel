@@ -618,6 +618,20 @@ internal object SettingsSearch {
         )
         add(
             searchResult(
+                id = "joke_golden",
+                sectionName = JokeSection.PERSONA.name,
+                page = SettingsPage.JOKES,
+                title = "Golden jokes",
+                subtitle = "Harsh opt-in lines and how often they appear",
+                eyebrow = "Jokes",
+                icon = AppVectorIcons.Star,
+                keywords = "golden harsh profanity insult rate rare occasional " +
+                    "frequent occurrence frequency warning",
+                priority = 15
+            )
+        )
+        add(
+            searchResult(
                 id = "joke_style",
                 sectionName = JokeSection.TEXT_EFFECT.name,
                 page = SettingsPage.JOKES,

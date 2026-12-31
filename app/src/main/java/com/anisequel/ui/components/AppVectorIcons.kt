@@ -160,6 +160,10 @@ object AppVectorIcons {
     // accident when a third page wants a lawn.
     val Seasonal = AppExtraVectors.SeasonalSky
     val Play = Icons.Default.PlayArrow
+    // The trailer card's circular play action. Material's PlayArrow is slightly
+    // left-weighted and the old 3dp start padding pushed it right, off-centre;
+    // this is the same filled triangle with its centroid on the frame's centre.
+    val PlayAction = AppCustomVectors.PlayAction
 
     /**
      * The mark beside a *chapter* count, where [Play] sits beside an episode count.

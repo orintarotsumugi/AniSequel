@@ -58,23 +58,26 @@ import kotlin.random.Random
 /**
  * How long the page may take to lay out its hero before the flight gives up.
  *
- * A duration, not a frame count: four frames is 67ms on a 60Hz phone and 33ms on
- * a 120Hz one, and the high-refresh case is exactly where a cold first layout can
- * miss the budget and skip the flight entirely.
+ * The wait returns as soon as the hero reports its rectangle; this is only the
+ * ceiling for a cold first layout. It used to be four frames - 67ms at 60Hz and
+ * 33ms at 120Hz - which the high-refresh panel could miss, abandoning the flight
+ * and cutting straight to the page. A couple of hundred milliseconds covers a
+ * cold layout without ever delaying a warm one.
  */
-private const val TARGET_WAIT_MILLIS = 67L
+private const val TARGET_WAIT_MILLIS = 200L
 
 /**
  * How long the copy gets to decode its picture before the flight is called off.
  *
- * A poster the reader just tapped is usually in Coil's disk cache, so this is a
- * handful of frames; the cap exists for the cold case - a first open after a
- * process start, or a slow disk - where waiting would turn "the cover flies" into
- * "the page takes a moment to open". 100ms is below the threshold where a tap
- * starts to feel unanswered. It used to be six frames, which halved on a 120Hz
- * panel and abandoned the very flight this wait exists to protect.
+ * A poster the reader just tapped is usually in Coil's disk cache, so this still
+ * returns in a handful of frames; the cap exists for the cold case - a first open
+ * after a process start, or a slow disk - where waiting would turn "the cover
+ * flies" into "the page takes a moment to open". It used to be six frames, then
+ * 100ms, both of which could expire before a cold decode landed and make the page
+ * snap in without its poster moving; 220ms is long enough to let the flight happen
+ * while still staying under the point where the tap reads as unanswered.
  */
-private const val COPY_WAIT_MILLIS = 100L
+private const val COPY_WAIT_MILLIS = 220L
 
 /**
  * The poster rectangle a press started from, remembered across the window gap.

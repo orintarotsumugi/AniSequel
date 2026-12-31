@@ -2,6 +2,7 @@ package com.anisequel.ui.components
 
 import com.anisequel.domain.jokes.GOLDEN_JOKE_ROLLS
 import com.anisequel.domain.jokes.JokeDraw
+import com.anisequel.domain.jokes.JokeGoldenRate
 import com.anisequel.domain.jokes.JokeTone
 import kotlin.random.Random
 
@@ -199,24 +200,30 @@ object AppJokes {
     ).text
 
     /**
-     * Draws an ordinary line or, once in [GOLDEN_JOKE_ROLLS], an opt-in golden one.
+     * Draws an ordinary line or, once in [JokeGoldenRate.rolls], an opt-in golden one.
      *
      * The roll happens here rather than in the composable host so the probability
-     * is one testable rule. Golden lines are outside the shuffle bag: they are a
-     * surprise layer, not a sixth tone that can starve the reader's chosen pool.
+     * is one testable rule. Golden lines are a surprise layer rather than a sixth
+     * tone, so they do not consume the reader's chosen pool. They still cycle
+     * through [seen] among themselves: the old code picked uniformly from the
+     * whole golden list, which let the same insult arrive twice in a row even
+     * though the ordinary bag had a seam guard.
      */
     fun drawJoke(
         seen: MutableSet<String>,
         last: String,
         tones: Set<JokeTone> = JokeTone.entries.toSet(),
         allowGolden: Boolean = false,
+        goldenRate: JokeGoldenRate = JokeGoldenRate.DEFAULT,
         random: Random = Random.Default
     ): JokeDraw {
-        if (allowGolden && isGoldenRoll(random.nextInt(GOLDEN_JOKE_ROLLS))) {
-            return JokeDraw(
-                text = goldenLines[random.nextInt(goldenLines.size)],
-                isGolden = true
-            )
+        if (allowGolden && isGoldenRoll(random.nextInt(goldenRate.rolls), goldenRate.rolls)) {
+            val unseenGolden = goldenLines.filterNot { it in seen }
+            if (unseenGolden.isEmpty()) seen.removeAll(goldenLines.toSet())
+            val candidates = unseenGolden.ifEmpty { goldenLines }
+            val drawn = candidates[random.nextInt(candidates.size)]
+            seen += drawn
+            return JokeDraw(text = drawn, isGolden = true)
         }
         val candidates = poolFor(tones)
         if (candidates.all { it.text in seen }) {
@@ -228,8 +235,9 @@ object AppJokes {
         return JokeDraw(text = drawn)
     }
 
-    /** Kept separate so a seeded test can pin the exact one-in-a-thousand rule. */
-    fun isGoldenRoll(roll: Int): Boolean = roll == 0
+    /** Kept separate so a seeded test can pin the exact one-in-N rule. */
+    fun isGoldenRoll(roll: Int, rolls: Int = GOLDEN_JOKE_ROLLS): Boolean =
+        rolls > 0 && roll == 0
 
     /**
      * One line that is not in [seen], or a fresh pick once the pool is spent.

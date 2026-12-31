@@ -91,7 +91,7 @@ data class AiringLine(
      * "1d 02:30:12", "02:20:12", "06:52" or "00:00".
      *
      * Kept beside the minute sentence rather than replacing it: card and grid
-     * labels still read the prose form, while the dedicated next-episode strip
+     * labels still read the prose form, while the Info stats card countdown row
      * ticks every second without changing any existing sentence contract.
      */
     val adaptiveCountdown: String = countdown

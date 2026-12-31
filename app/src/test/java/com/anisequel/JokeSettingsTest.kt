@@ -2,6 +2,7 @@ package com.anisequel
 
 import com.anisequel.domain.jokes.JokeDwell
 import com.anisequel.domain.jokes.JokeFrequency
+import com.anisequel.domain.jokes.JokeGoldenRate
 import com.anisequel.domain.jokes.JokeMoment
 import com.anisequel.domain.jokes.JokePosition
 import com.anisequel.domain.jokes.JokeScope
@@ -151,6 +152,7 @@ class JokeSettingsTest {
         assertEquals(JokePosition.TOP, JokePosition.fromStorage(null))
         assertEquals(JokeScope.EVERYWHERE, JokeScope.fromStorage("somewhere-new"))
         assertEquals(JokeDwell.STANDARD, JokeDwell.fromStorage("forever-and-a-day"))
+        assertEquals(JokeGoldenRate.DEFAULT, JokeGoldenRate.fromStorage("always"))
         assertEquals(emptySet<JokeTone>(), JokeTone.fromStorage(setOf("vibes", "craft-ish")))
         assertEquals(emptySet<JokeMoment>(), JokeMoment.fromStorage(setOf("whenever")))
     }
@@ -168,6 +170,9 @@ class JokeSettingsTest {
         }
         JokeDwell.entries.forEach {
             assertEquals(it, JokeDwell.fromStorage(it.storageValue))
+        }
+        JokeGoldenRate.entries.forEach {
+            assertEquals(it, JokeGoldenRate.fromStorage(it.storageValue))
         }
         JokeTone.entries.forEach { tone ->
             assertEquals(setOf(tone), JokeTone.fromStorage(setOf(tone.storageValue)))
@@ -208,6 +213,7 @@ class JokeSettingsTest {
         // reader wait for a sentence they did not ask to be typed.
         assertEquals(com.anisequel.domain.jokes.JokeTextEffect.NONE, defaults.textEffect)
         assertFalse(defaults.goldenJokesEnabled)
+        assertEquals(JokeGoldenRate.RARE, defaults.goldenRate)
         // And so is the compact pill: the full one is what the feature documents.
         assertFalse(defaults.compact)
     }
@@ -225,6 +231,15 @@ class JokeSettingsTest {
         assertNull(
             JokeSettings(dwell = JokeDwell.UNTIL_DISMISSED)
                 .visibleMillisFor(isGolden = true)
+        )
+        assertTrue(
+            "golden lines must outstay the longest timed ordinary dwell",
+            com.anisequel.domain.jokes.GOLDEN_JOKE_VISIBLE_MILLIS >
+                JokeDwell.LONG.visibleMillis!!
+        )
+        assertTrue(
+            "the shipped golden dwell should be comfortably longer than before",
+            com.anisequel.domain.jokes.GOLDEN_JOKE_VISIBLE_MILLIS >= 20_000L
         )
     }
 

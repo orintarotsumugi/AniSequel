@@ -1,6 +1,35 @@
 {
   "versions": [
     {
+      "version": "3.7.6",
+      "entries": [
+        {
+          "title": "Golden jokes get harsher, longer and adjustable",
+          "detail": "The opt-in golden pool grew from 28 to 57 sharper, ruder lines, and golden toasts now stay on screen for 20 seconds by default instead of 14. A new How often control under Ani-chan lets readers choose Rare (the original 1 in 1,000), Occasional (1 in 250) or Frequent (1 in 50), and the warning copy shows the selected rate."
+        },
+        {
+          "title": "Joke system fixes and Settings cleanup",
+          "detail": "Golden lines now cycle through a shuffle bag of their own so the same insult cannot arrive twice in a row, and the golden roll has one tested rule shared by the host and the draw. The Settings search finds the golden controls by harsh, profanity, rate and frequency keywords, and the preview and reset controls moved to their own file to bring the joke tab back under the project size ceiling."
+        },
+        {
+          "title": "Cover flights stay smooth and get a richer lift",
+          "detail": "The full-screen cover reveal now pins its image request to the landing frame instead of letting Coil re-request on every travelling layout, and the title-page flight waits longer for a cold hero layout or decode before giving up. Flights pick up a stronger seeded lift, a tinted carry shadow and a subtle specular sweep shared by Home cards, the title hero, the viewer and the Motion studio preview."
+        },
+        {
+          "title": "Live next-episode countdown returns to the Info stats card",
+          "detail": "The live second-precision countdown is back inside the single stats card under the score, popularity, favourites and length, so one surface carries the summary and the next airing. The separate next-episode strip was removed, the card stays visible for airing-only anime, and the details grid still skips its duplicate countdown row."
+        },
+        {
+          "title": "Info top bar copies the AniList link and the icons are redrawn",
+          "detail": "The title page's top-bar web search action is now Copy AniList link, with the same Link copied confirmation pill as the title copy gesture, including in the narrow-screen overflow menu. The hero and docked close X was redrawn as a larger, evenly inset Material 3 style cross, and the trailer card's play mark is a purpose-drawn triangle centred in its disc instead of the padded Material arrow that sat off-centre."
+        },
+        {
+          "title": "Details page editor gains progress bars and a cleaner layout",
+          "detail": "The Details page editor now offers the same Wave, Simple bar and Rocket progress styles as holding a progress card, with a live preview that updates immediately and applies to the page behind the editor. Reset restores the default Wave style along with the page appearance. The editor was reorganised into Page artwork, Progress and Page sections cards with one bottom Done action, a wrapped chip row for large text, and the Info close control no longer carries the white border and shadow that read as a glow around the X."
+        }
+      ]
+    },
+    {
       "version": "3.7.5",
       "entries": [
         {

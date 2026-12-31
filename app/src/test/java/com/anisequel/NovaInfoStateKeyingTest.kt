@@ -138,6 +138,22 @@ class NovaInfoStateKeyingTest {
     }
 
     @Test
+    fun `the hero copies the AniList link instead of searching the web`() {
+        assertTrue(
+            "the hero no longer offers the copy-link action",
+            hero.contains("onCopyLink") &&
+                hero.contains("copyAniListLink(context, currentPageUrl.value)") &&
+                hero.contains("AppVectorIcons.CopyLink")
+        )
+        assertFalse(
+            "the old web-search action is still wired into the hero",
+            hero.contains("Search the web") ||
+                hero.contains("webSearchUrl") ||
+                hero.contains("onSearch")
+        )
+    }
+
+    @Test
     fun `the hero overflow menu resets when the title changes`() {
         assertTrue(
             "the hero must pass the media namespace into its top controls",

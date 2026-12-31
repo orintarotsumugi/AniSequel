@@ -66,7 +66,7 @@ object AiringCountdown {
     }
 
     /**
-     * The timer the live next-episode strip prints, in AniSync's adaptive
+     * The timer the Info stats card countdown row prints, in AniSync's adaptive
      * D:HH:MM:SS / HH:MM:SS / MM:SS form: "1d 02:30:12", "02:20:12", "06:52",
      * "00:12", or "00:00" once the airing has arrived.
      */

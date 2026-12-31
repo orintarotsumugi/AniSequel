@@ -12,6 +12,7 @@ import com.anisequel.domain.jokes.DEFAULT_SPEAKER_NAME
 import com.anisequel.domain.jokes.DEFAULT_STAMP
 import com.anisequel.domain.jokes.JokeDwell
 import com.anisequel.domain.jokes.JokeFrequency
+import com.anisequel.domain.jokes.JokeGoldenRate
 import com.anisequel.domain.jokes.JokeMoment
 import com.anisequel.domain.jokes.JokePosition
 import com.anisequel.domain.jokes.JokeScope
@@ -59,6 +60,7 @@ class JokePreferences(private val context: Context) {
         val STAMP = stringPreferencesKey("jokes_stamp")
         val TEXT_EFFECT = stringPreferencesKey("jokes_text_effect")
         val GOLDEN_ENABLED = booleanPreferencesKey("jokes_golden_enabled")
+        val GOLDEN_RATE = stringPreferencesKey("jokes_golden_rate")
         val COMPACT = booleanPreferencesKey("jokes_compact")
     }
 
@@ -81,6 +83,7 @@ class JokePreferences(private val context: Context) {
             stamp = preferences[Keys.STAMP] ?: DEFAULT_STAMP,
             textEffect = JokeTextEffect.fromStorage(preferences[Keys.TEXT_EFFECT]),
             goldenJokesEnabled = preferences[Keys.GOLDEN_ENABLED] ?: false,
+            goldenRate = JokeGoldenRate.fromStorage(preferences[Keys.GOLDEN_RATE]),
             compact = preferences[Keys.COMPACT] ?: false
         )
     }
@@ -147,6 +150,12 @@ class JokePreferences(private val context: Context) {
     suspend fun setGoldenJokesEnabled(enabled: Boolean) {
         context.jokeDataStore.edit { preferences ->
             preferences[Keys.GOLDEN_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setGoldenRate(rate: JokeGoldenRate) {
+        context.jokeDataStore.edit { preferences ->
+            preferences[Keys.GOLDEN_RATE] = rate.storageValue
         }
     }
 
@@ -244,6 +253,7 @@ class JokePreferences(private val context: Context) {
             preferences.remove(Keys.STAMP)
             preferences.remove(Keys.TEXT_EFFECT)
             preferences.remove(Keys.GOLDEN_ENABLED)
+            preferences.remove(Keys.GOLDEN_RATE)
             preferences.remove(Keys.COMPACT)
         }
     }

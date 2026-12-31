@@ -72,4 +72,20 @@ class TrailerHandoffTest {
         assertTrue("a browser must be the second attempt", browser > youtube)
         assertTrue("a Google search must be the last answer", google > browser)
     }
+
+    @Test
+    fun `the trailer play action is centred without a start padding`() {
+        val card = source(
+            "app/src/main/java/com/anisequel/ui/components/detail/info/NovaTrailerCard.kt"
+        )
+
+        assertTrue(
+            "the trailer card must use the centred PlayAction glyph in its play disc",
+            card.contains("AppVectorIcons.PlayAction")
+        )
+        assertFalse(
+            "the old start padding widened the icon box and pushed the play glyph off centre",
+            card.contains("padding(start = if (videoId != null)")
+        )
+    }
 }

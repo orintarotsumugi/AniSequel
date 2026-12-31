@@ -30,7 +30,7 @@ internal val settingsPageKeywords = mapOf(
     SettingsPage.APP_LOGO to "logo icon picture photo image custom app icon launcher " +
         "classic ink paper blue home screen shortcut crop circle square avatar",
     SettingsPage.JOKES to "ani chan jokes pill humour humor top bottom edge " +
-        "everywhere scope position placement",
+        "everywhere scope position placement golden harsh profanity rare frequent",
     SettingsPage.SEASONAL to "snow petals leaves seasonal sky animation " +
         "density speed quality particles",
     SettingsPage.LIBRARY to "dashboard refresh arriving list grid search bar " +
@@ -91,7 +91,7 @@ internal val typeSectionKeywords = mapOf(
 
 internal val jokeSectionKeywords = mapOf(
     JokeSection.PERSONA to "ani chan name stamp badge persona switch golden " +
-        "speaker identity",
+        "speaker identity harsh profanity rate rare occasional frequent how often",
     JokeSection.TEXT_EFFECT to "line style effect reveal typewriter compact " +
         "sample words arrive",
     JokeSection.PACE to "frequency pace dwell how often how long stay seconds " +
