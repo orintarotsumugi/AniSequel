@@ -158,11 +158,10 @@ internal fun DrawScope.drawShareTopRated(
                 style = Stroke(width = 2f)
             )
         }
-        val art = row.coverUrl?.let { covers[it] }
-        val showCover = options.showTopRatedCovers && art != null
-        if (showCover && art != null) {
+        val cover = row.coverUrl?.let { covers[it] }?.takeIf { options.showTopRatedCovers }
+        if (cover != null) {
             drawShareCoverBitmap(
-                bitmap = art,
+                bitmap = cover,
                 left = SHARE_MARGIN + 10f,
                 top = cursor + 3f,
                 width = 64f,
@@ -189,7 +188,7 @@ internal fun DrawScope.drawShareTopRated(
             )
         }
         val trailingWidth = if (row.trailing != null) 118f else 22f
-        val textX = if (showCover) SHARE_MARGIN + 86f else SHARE_MARGIN + 82f
+        val textX = if (cover != null) SHARE_MARGIN + 86f else SHARE_MARGIN + 82f
         val textWidth = SHARE_MARGIN + SHARE_CONTENT_WIDTH - textX - trailingWidth
         val titlePaint = sharePaint(26f, palette.onSurface, bold = true)
         val metaPaint = sharePaint(20f, palette.muted)

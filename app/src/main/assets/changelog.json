@@ -1,6 +1,19 @@
 {
   "versions": [
     {
+      "version": "3.7.3",
+      "entries": [
+        {
+          "title": "Build warnings and redundant safe calls cleared",
+          "detail": "The Kotlin compile is warning-free again: the Wrap-Up share renderers check each cover once instead of repeating a null test, the AniList account options error row drops an Elvis fallback that could never trigger, and the test JVM enables native access so Robolectric runs without JDK warnings."
+        },
+        {
+          "title": "Unit tests run in parallel forks",
+          "detail": "Gradle now runs the JVM unit tests in two parallel workers, overlapping Robolectric's per-class setup and cutting the warm test step while each fork keeps its own sandbox."
+        }
+      ]
+    },
+    {
       "version": "3.7.2",
       "entries": [
         {
