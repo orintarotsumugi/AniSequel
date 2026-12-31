@@ -28,8 +28,12 @@ class NotificationLivenessTest {
         source("app/src/main/java/com/anisequel/data/notifications/NotificationCheckWorker.kt")
     private val centre =
         source("app/src/main/java/com/anisequel/ui/screens/notifications/NotificationCenterScreen.kt")
-    private val settings =
+    private val settingsPage =
         source("app/src/main/java/com/anisequel/ui/screens/settings/NotificationSettingsPage.kt")
+    private val settingsCard =
+        source("app/src/main/java/com/anisequel/ui/screens/settings/NotificationAlertPreferencesCard.kt")
+    private val settings
+        get() = settingsPage + "\n" + settingsCard
 
     @Test
     fun `a run that cannot read a session leaves the schedule alone`() {
@@ -194,6 +198,65 @@ class NotificationLivenessTest {
         assertTrue(
             "the schedule chips are not drawn at all",
             settings.contains("NotificationAlertPreferences.INTERVAL_CHOICES.forEach")
+        )
+    }
+
+    @Test
+    fun `a permission handoff finishes the pending enable instead of dropping it`() {
+        assertTrue(
+            "returning from system settings no longer evaluates the pending enable",
+            settingsPage.contains("awaitingSettingsGrant && settingsHandoffPaused")
+        )
+        assertTrue(
+            "a grant made in system settings cannot finish the enable the master switch asked for",
+            settingsPage.contains(
+                "fresh == SystemNotifications.ChannelStatus.ALLOWED && enableAfterGrant ->"
+            )
+        )
+        assertTrue(
+            "granting the permission while alerts are already on no longer wakes the blocked check",
+            settingsPage.contains("} else if (enabled) {") &&
+                settingsPage.contains("NotificationAlertsScheduler.checkNow(context)")
+        )
+        val permanentDenialBranch = settingsPage
+            .substringAfter("Android will not show the permission dialog again")
+            .substringBefore("openSettingsForPendingEnable()")
+        assertTrue(
+            "the permanent-denial callback no longer hands off to Settings",
+            settingsPage.contains("openSettingsForPendingEnable()")
+        )
+        assertFalse(
+            "the permanent-denial callback clears enableAfterGrant before opening settings",
+            permanentDenialBranch.contains("enableAfterGrant = false")
+        )
+    }
+
+    @Test
+    fun `a cold-start account switch clears the previous account's tray`() {
+        val wiring = source(
+            "app/src/main/java/com/anisequel/ui/navigation/NotificationAlertWiring.kt"
+        )
+        assertTrue(
+            "the effect trusts only its in-memory lastAccount, which resets to null after process death",
+            wiring.contains("store.lastRecordedAccountId()")
+        )
+        assertTrue(
+            "a persisted account mismatch is not passed to the tray-clearing decision",
+            wiring.contains("NotificationSessionBinding.shouldClearPostedAlerts(")
+        )
+    }
+
+    @Test
+    fun `alert settings expose a history reset and warn when every category is off`() {
+        assertTrue(
+            "settings cannot reset a stuck delivery cursor",
+            settingsPage.contains("alertStore.resetDeliveryState(viewer.id)") &&
+                settingsCard.contains("onResetDelivery")
+        )
+        assertTrue(
+            "all categories off is allowed silently even though no alert can post",
+            settingsPage.contains("anyCategoryEnabled = alerts.anyCategoryEnabled") &&
+                settingsCard.contains("if (!anyCategoryEnabled)")
         )
     }
 

@@ -77,17 +77,26 @@ internal fun NotificationAlertSchedulingEffect(
         }
         val account = viewerId ?: return@LaunchedEffect
         val token = authState.token
-        // Record the account before waiting on DataStore: a periodic worker may
-        // run in that window, and the cursor it reads must belong to the session
-        // whose token it is holding. The fingerprint lets the worker refuse a
-        // stored id left behind by a different token/account. Scheduling itself
-        // still waits for the saved preference, so the placeholder cannot cancel
-        // an existing schedule.
-        store.recordActiveAccount(account, NotificationSessionBinding.fingerprint(token))
-        if (lastAccount != null && lastAccount != account) {
+        // Compare both the in-process account and the persisted one. The
+        // persisted value is what notices an account switch that happened while
+        // the process was dead: `lastAccount` starts null on every cold start,
+        // so a stale tray used to survive and its tap payload could mark the new
+        // account's notification ids read. Clear before recording so a process
+        // death between the two retries the cleanup instead of forgetting it.
+        val recordedAccount = store.lastRecordedAccountId()
+        if (NotificationSessionBinding.shouldClearPostedAlerts(
+                lastAccountInProcess = lastAccount,
+                storedAccountId = recordedAccount,
+                currentAccountId = account
+            )
+        ) {
             NotificationAlerts.cancelAll(context)
         }
         lastAccount = account
+        // The fingerprint lets the worker refuse a stored id left behind by a
+        // different token/account. Scheduling itself still waits for the saved
+        // preference, so the placeholder cannot cancel an existing schedule.
+        store.recordActiveAccount(account, NotificationSessionBinding.fingerprint(token))
         val preferences = settings ?: return@LaunchedEffect
         if (preferences.enabled) {
             NotificationAlertsScheduler.ensureScheduled(context, preferences.intervalMinutes)

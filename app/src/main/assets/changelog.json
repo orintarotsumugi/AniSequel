@@ -1,6 +1,23 @@
 {
   "versions": [
     {
+      "version": "3.7.4",
+      "entries": [
+        {
+          "title": "Permission grants now finish enabling background alerts",
+          "detail": "A permanently denied permission dialog now keeps the pending enable across the Android settings hand-off, so returning with permission granted turns background alerts on instead of leaving them off. Granting permission while alerts are already enabled also wakes the waiting check immediately rather than waiting for the next periodic run."
+        },
+        {
+          "title": "Account switches clear the previous account's tray",
+          "detail": "The alert tray is cleared using the persisted active account as well as the in-memory one, so switching accounts while the app was closed no longer leaves the old account's notifications behind for a tap to mark the wrong rows read."
+        },
+        {
+          "title": "Notification settings add alert history reset and category warning",
+          "detail": "Background alerts now offer a confirmed Reset alert history action that forgets the account's delivery cursor and clears posted tray alerts before the next silent baseline. A warning appears when every event category is off, because checks would then advance without posting anything, and the background-alert card is split into its own file to keep the settings page focused."
+        }
+      ]
+    },
+    {
       "version": "3.7.3",
       "entries": [
         {
