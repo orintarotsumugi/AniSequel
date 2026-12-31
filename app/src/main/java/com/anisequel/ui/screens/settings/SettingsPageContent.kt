@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import com.anisequel.data.changelog.ChangelogRepository
 import com.anisequel.data.model.MediaListEntryItem
 import com.anisequel.data.model.ViewerProfile
+import com.anisequel.data.model.displayName
 import com.anisequel.data.notifications.NotificationAlertStore
 import com.anisequel.data.repository.AniListRepository
 import com.anisequel.data.repository.AppLockPreferences
@@ -19,6 +20,7 @@ import com.anisequel.data.repository.QuickAddPreferences
 import com.anisequel.data.repository.RefreshIntervalPreferences
 import com.anisequel.data.repository.SeasonalPreferences
 import com.anisequel.data.repository.ThemePreferences
+import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.viewmodel.AuthViewModel
 import kotlin.enums.enumEntries
 
@@ -75,6 +77,7 @@ internal fun SettingsPageContent(
     /** Optional so previews and tests without a session still render the page. */
     aniListRepository: AniListRepository? = null
 ) {
+    val motionPreviewEntry = cardPreviewEntries.firstOrNull()
     when (page) {
         // The account page is reached from the hero card rather than a shelf row, so
         // it does not own a header - `SettingsScreen` draws "AniList account" above
@@ -109,7 +112,11 @@ internal fun SettingsPageContent(
             initialSection = targetSection.toSection<InterfaceSection>(),
             onInitialSectionConsumed = onTargetConsumed
         )
-        SettingsPage.MOTION -> MotionStudioTab(themePreferences = themePreferences)
+        SettingsPage.MOTION -> MotionStudioTab(
+            themePreferences = themePreferences,
+            previewCoverUrl = motionPreviewEntry?.media?.let { cardPosterUrl(it) },
+            previewCoverTitle = motionPreviewEntry?.media?.displayName
+        )
         SettingsPage.TYPE_AND_DISPLAY -> TypeDisplayTab(
             themePreferences = themePreferences,
             interfacePreferences = interfacePreferences,

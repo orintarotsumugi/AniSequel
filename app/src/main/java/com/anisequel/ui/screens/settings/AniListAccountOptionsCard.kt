@@ -178,7 +178,7 @@ private fun AccountOptionsBody(
         )
         options == null && loadError != null -> {
             Text(
-                text = loadError ?: "Couldn't load your AniList settings.",
+                text = loadError,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error
             )

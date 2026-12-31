@@ -6,8 +6,8 @@
  * from gradle.properties here - they are asserted to match by
  * `VersionBaselineTest`, which is what keeps the two copies honest.
  */
-val BASELINE_VERSION_NAME = "3.7.1"
-val BASELINE_VERSION_CODE = 1441
+val BASELINE_VERSION_NAME = "3.7.3"
+val BASELINE_VERSION_CODE = 1443
 
 plugins {
   alias(libs.plugins.android.application)
@@ -260,6 +260,16 @@ android {
     dex {
       useLegacyPackaging = true
     }
+    jniLibs {
+      // androidx.graphics and datastore ship prebuilt .so files with no debug
+      // symbols to strip, and AGP's strip task logs "Unable to strip the
+      // following libraries" on every release build. These patterns declare
+      // them intentionally kept so the warning is not raised for clean inputs.
+      keepDebugSymbols += listOf(
+        "**/libandroidx.graphics.path.so",
+        "**/libdatastore_shared_counter.so"
+      )
+    }
     resources {
       excludes += listOf(
         "/META-INF/{AL2.0,LGPL2.1}",
@@ -267,6 +277,24 @@ android {
         "/META-INF/io.netty.versions.properties"
       )
     }
+  }
+}
+
+// JVM unit tests are independent classes with their own Robolectric sandbox, so
+// two forked workers overlap the framework setup instead of running the 400+
+// classes in a single serial worker. Four forks matched org.gradle.workers.max
+// but oversubscribed the four-core runner and ran the suite slower (46s against
+// 30s measured), so the second fork is deliberate; two JVMs fit beside the 6 GB
+// Gradle daemon on the 16 GB runner.
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+  maxParallelForks = 2
+  // Robolectric loads its native runtime through System.load; JDK 24+ warns
+  // unless native access is granted and its legacy Unsafe use is explicitly
+  // allowed. The Unsafe flag is newer than JDK 21, so only pass it on JDKs that
+  // know it - CI runs the test JVM on 21.
+  jvmArgs("--enable-native-access=ALL-UNNAMED")
+  if (org.gradle.api.JavaVersion.current().isCompatibleWith(org.gradle.api.JavaVersion.VERSION_24)) {
+    jvmArgs("--sun-misc-unsafe-memory-access=allow")
   }
 }
 

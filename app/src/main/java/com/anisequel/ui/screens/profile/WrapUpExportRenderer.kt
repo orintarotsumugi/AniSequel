@@ -611,11 +611,10 @@ internal fun DrawScope.drawShareTitles(
                 style = Stroke(width = 2f)
             )
         }
-        val art = row.coverUrl?.let { covers[it] }
-        val showCover = options.showTitleCovers && art != null
-        if (showCover && art != null) {
+        val cover = row.coverUrl?.let { covers[it] }?.takeIf { options.showTitleCovers }
+        if (cover != null) {
             drawShareCoverBitmap(
-                bitmap = art,
+                bitmap = cover,
                 left = SHARE_MARGIN + 10f,
                 top = cursor + 3f,
                 width = 64f,
@@ -644,7 +643,7 @@ internal fun DrawScope.drawShareTitles(
         val titlePaint = sharePaint(26f, palette.onSurface, bold = true)
         val metaPaint = sharePaint(20f, palette.muted)
         val trailingWidth = if (row.trailing != null) 118f else 22f
-        val textX = if (showCover) SHARE_MARGIN + 86f else SHARE_MARGIN + 82f
+        val textX = if (cover != null) SHARE_MARGIN + 86f else SHARE_MARGIN + 82f
         val textWidth = SHARE_MARGIN + SHARE_CONTENT_WIDTH - textX - trailingWidth
         val titleY = if (row.meta.isBlank()) cursor + 28f else cursor + 15f
         drawShareFittedText(row.title, textX, titleY, titlePaint, textWidth)

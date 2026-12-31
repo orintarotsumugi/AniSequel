@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -66,6 +67,9 @@ internal fun PageTransitionPreview(
 ) {
     val resumed = rememberIsResumed()
     var page by remember { mutableStateOf<Int?>(null) }
+    // Tapping the scene replays the push/pop on its own, without asking the card
+    // above to bump the shared run counter - the stage is a control, not a poster.
+    var localReplay by remember { mutableIntStateOf(0) }
 
     // Replay both directions when a committed answer or a draft edit arrives.
     // Closing first means an open page shows the new close speed on the way out,
@@ -73,6 +77,7 @@ internal fun PageTransitionPreview(
     // already on the shelf it simply pushes.
     LaunchedEffect(
         run,
+        localReplay,
         settings.uiTransition,
         settings.uiOpenSpeed,
         settings.uiCloseSpeed,
@@ -92,32 +97,61 @@ internal fun PageTransitionPreview(
 
     val shape = MaterialTheme.shapes.large
     val scheme = MaterialTheme.colorScheme
-    Surface(
-        shape = shape,
-        color = scheme.surface,
-        border = BorderStroke(1.dp, AniSequelTheme.emphasis.divider),
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .testTag("motion_studio_page_transition_demo")
-    ) {
-        GuardedAnimatedContent(
-            targetState = page,
-            transitionSpec = { settingsLevelTransition(settings) },
-            label = "motion_studio_page_transition_scene",
+    Column(modifier = modifier.fillMaxWidth()) {
+        Surface(
+            shape = shape,
+            color = scheme.surface,
+            border = BorderStroke(1.dp, AniSequelTheme.emphasis.divider),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(260.dp)
-                .background(scheme.surface)
-        ) { target ->
-            if (target == null) {
-                SettingsHubPreview(onOpen = { page = 0 })
-            } else {
-                MotionStudioPagePreview(
-                    settings = settings,
-                    onBack = { page = null }
-                )
+                .clip(shape)
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = "Replay the page transition"
+                ) { localReplay++ }
+                .testTag("motion_studio_page_transition_demo")
+        ) {
+            GuardedAnimatedContent(
+                targetState = page,
+                transitionSpec = { settingsLevelTransition(settings) },
+                label = "motion_studio_page_transition_scene",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(280.dp)
+                    .background(scheme.surface)
+            ) { target ->
+                if (target == null) {
+                    SettingsHubPreview(onOpen = { page = 0 })
+                } else {
+                    MotionStudioPagePreview(
+                        settings = settings,
+                        onBack = { page = null }
+                    )
+                }
             }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Tap to replay",
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant
+            )
+            Text(
+                text = "${settings.uiTransition.displayName} · " +
+                    "${transitionSpeedLabel(settings.uiOpenSpeed)} open · " +
+                    "${transitionSpeedLabel(settings.uiCloseSpeed)} close",
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 8.dp)
+            )
         }
     }
 }
@@ -163,6 +197,16 @@ private fun SettingsHubPreview(onOpen: () -> Unit) {
                     subtitle = "Live preview and motion settings",
                     index = 1,
                     onClick = onOpen
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 66.dp),
+                    color = AniSequelTheme.emphasis.divider
+                )
+                HubPreviewRow(
+                    icon = AppVectorIcons.SectionAppearance,
+                    title = "Appearance",
+                    subtitle = "Colours, cover themes and backgrounds",
+                    index = 2
                 )
             }
         }
@@ -288,6 +332,12 @@ private fun MotionStudioPagePreview(
                 title = "Cover flight",
                 detail = settings.coverPreset.displayName,
                 index = 2
+            )
+            PreviewSectionRow(
+                icon = AppVectorIcons.SectionAppearance,
+                title = "Smoothness",
+                detail = "Shadow, trail, blur, glow and fold",
+                index = 3
             )
         }
     }
