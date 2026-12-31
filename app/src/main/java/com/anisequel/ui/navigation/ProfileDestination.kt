@@ -265,6 +265,15 @@ fun ProfileDestination(
      */
     initialActivityId: Int? = null,
     /**
+     * Opens an activity as a standalone card when the feed cannot reach it.
+     *
+     * The notification route supplies this; every other profile route leaves it
+     * null, which keeps the old comment-sheet fallback for callers that have no
+     * activity-post destination. Passed from the route rather than built here
+     * because only the route knows how to pop the profile it came from.
+     */
+    onOpenActivityPost: ((Int) -> Unit)? = null,
+    /**
      * Opens the reader's own Library page scoped to a media type.
      *
      * The own-profile header count tiles ask for this: the reader's own list
@@ -446,6 +455,7 @@ fun ProfileDestination(
         initialTab = initialTab,
         initialSegment = initialSegment,
         initialActivityId = initialActivityId,
+        onOpenActivityPost = onOpenActivityPost,
         // The same key the ViewModels are built on, handed to the screen so its saved
         // tab is scoped per profile too - see `UserProfileScreen`.
         viewModelKey = viewModelKey

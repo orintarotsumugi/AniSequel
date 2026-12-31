@@ -88,6 +88,19 @@ class PersonProfileHost internal constructor(
         session.suspended = null
         session.appearanceOriginKey = null
     }
+    /**
+     * Opens one character directly, for a standalone route that starts on a person
+     * rather than on a title. Does nothing when this host has no repository.
+     */
+    fun openCharacter(id: Int, name: String? = null) {
+        if (enabled) store.openCharacter(id, name)
+    }
+
+    /** Opens one staff member directly, on the same terms as [openCharacter]. */
+    fun openStaff(id: Int, name: String? = null) {
+        if (enabled) store.openStaff(id, name)
+    }
+
     /** Handed to `SequelDetailSheet`. Null draws captions; see the class KDoc. */
     val onOpenCharacter: ((Int) -> Unit)? =
         if (enabled) store::openCharacter else null
@@ -118,6 +131,15 @@ class PersonProfileHost internal constructor(
     @Composable
     fun Sheet(
         originKey: String?,
+        /**
+         * Called after the sheet has closed itself, for a host that is a route of
+         * its own and has to leave the page rather than just hide the sheet.
+         *
+         * Defaulted so the three screens that host the sheet over a title keep
+         * their existing call shape; inserted before the trailing lambda for the
+         * same reason.
+         */
+        onDismiss: () -> Unit = {},
         onOpenAppearance: (ProfileAppearance) -> Unit
     ) {
         // Compared against `Closed` rather than null-checked: the state is not
@@ -127,7 +149,10 @@ class PersonProfileHost internal constructor(
 
         PersonProfileSheet(
             state = state,
-            onDismiss = { store.close() },
+            onDismiss = {
+                store.close()
+                onDismiss()
+            },
             onRetry = { store.retry() },
             // Straight through, and null when this host has no repository - which is
             // what draws the "Voiced by" rows as captions rather than as controls that

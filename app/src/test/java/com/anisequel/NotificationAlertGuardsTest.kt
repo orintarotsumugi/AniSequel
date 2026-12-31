@@ -87,6 +87,24 @@ class NotificationAlertGuardsTest {
     }
 
     @Test
+    fun `a tray from another or unknown account is cleared before the new session starts`() {
+        // First sign-in with nothing recorded: any owned tray entry is stale.
+        assertTrue(NotificationSessionBinding.shouldClearPostedAlerts(null, null, 7))
+
+        // Cold start on the same account keeps its alerts.
+        assertFalse(NotificationSessionBinding.shouldClearPostedAlerts(null, 7, 7))
+
+        // Cold start after an account switch clears the old account's alerts.
+        assertTrue(NotificationSessionBinding.shouldClearPostedAlerts(null, 7, 8))
+
+        // Same-account token refresh is not an account switch.
+        assertFalse(NotificationSessionBinding.shouldClearPostedAlerts(7, 7, 7))
+
+        // In-process switch is still caught even if the store has not caught up.
+        assertTrue(NotificationSessionBinding.shouldClearPostedAlerts(7, null, 8))
+    }
+
+    @Test
     fun `the active account is accepted only for the token it was recorded with`() {
         val first = NotificationSessionBinding.fingerprint("token-one")
         val second = NotificationSessionBinding.fingerprint("token-two")

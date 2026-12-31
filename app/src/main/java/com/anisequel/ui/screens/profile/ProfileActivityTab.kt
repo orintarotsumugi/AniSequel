@@ -174,6 +174,11 @@ fun ProfileActivityTab(
      * only when the feed cannot reach it does the caller fall back to the thread.
      */
     focusActivityId: Int? = null,
+    /**
+     * Opens the post as a standalone activity card when the feed cannot reach it.
+     * Null keeps the historical comment-sheet fallback.
+     */
+    onOpenActivityPost: ((Int) -> Unit)? = null,
     nowEpochSecond: Long = rememberNowEpochSecond()
 ) {
     // Fetched on first composition, so opening the tab is what costs the request -
@@ -233,6 +238,7 @@ fun ProfileActivityTab(
         listState = listState,
         onLoadNextPage = source.onLoadNextPage,
         onOpenComments = source.onOpenComments,
+        onOpenActivityPost = onOpenActivityPost,
         onFocused = { glowActivityId.value = it }
     )
 
@@ -446,6 +452,7 @@ private fun FocusActivityEffect(
     listState: LazyListState,
     onLoadNextPage: () -> Unit,
     onOpenComments: (Int, Int) -> Unit,
+    onOpenActivityPost: ((Int) -> Unit)?,
     /** Called once the feed has actually been brought to the activity. */
     onFocused: (Int) -> Unit
 ) {
@@ -467,7 +474,14 @@ private fun FocusActivityEffect(
             }
 
             is FocusStep.OpenThread -> {
-                onOpenComments(step.activityId, 0)
+                // A notification route supplies the standalone post route: an
+                // activity alert should open the activity, not its comments.
+                val openPost = onOpenActivityPost
+                if (openPost != null) {
+                    openPost(step.activityId)
+                } else {
+                    onOpenComments(step.activityId, 0)
+                }
                 focusedActivity.value = true
             }
 

@@ -1,6 +1,5 @@
 package com.anisequel
 
-import com.anisequel.ui.components.openExternalUrlOrCopy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -105,14 +104,25 @@ class ExternalLinkTest {
                 Regex("""openExternalUrl\(context""").containsMatchIn(source)
             )
             assertTrue(
-                "$name should be using `openExternalUrlOrCopy`:\n$source",
+                "$name should route through `rememberNovaLinkClick`:\n$source",
+                source.contains("rememberNovaLinkClick(")
+            )
+            assertFalse(
+                "$name bypasses the AniList-aware handler by calling the plain fallback " +
+                    "directly:\n$source",
                 source.contains("openExternalUrlOrCopy(")
             )
-            assertTrue(
-                "$name must import the name it uses:\n$source",
-                source.contains("import com.anisequel.ui.components.openExternalUrlOrCopy")
-            )
         }
+        val handler = markdownSource("NovaLinkHandler")
+        assertTrue(
+            "the shared Markdown link handler must keep the external/copy fallback " +
+                "for hosts the app does not route:\n$handler",
+            handler.contains("openExternalUrlOrCopy(context, url)")
+        )
+        assertTrue(
+            "and it must import the fallback it calls:\n$handler",
+            handler.contains("import com.anisequel.ui.components.openExternalUrlOrCopy")
+        )
     }
 
     /**

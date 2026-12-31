@@ -1,7 +1,7 @@
 {
-  "version": "3.7.3",
-  "version_code": 1443,
-  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.7.3",
-  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.7.3/anisequel-universal.apk",
-  "notes": "- Build warnings and redundant safe calls cleared: The Kotlin compile is warning-free again: the Wrap-Up share renderers check each cover once instead of repeating a null test, the AniList account options error row drops an Elvis fallback that could never trigger, the cover flight preview is split into focused composables to clear CodeFactor's complexity warning, and the test JVM enables native access so Robolectric runs without JDK warnings.\n- Unit tests run in parallel forks: Gradle now runs the JVM unit tests in two parallel workers, overlapping Robolectric's per-class setup and cutting the warm test step while each fork keeps its own sandbox.\n- Release packaging warning silenced: The release build now marks androidx.graphics.path and datastore shared counter libraries as intentionally kept debug symbols, so AGP stops warning that it cannot strip those prebuilt native libraries on every build."
+  "version": "3.7.5",
+  "version_code": 1445,
+  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.7.5",
+  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.7.5/anisequel-universal.apk",
+  "notes": "- Activity notifications now open the activity: Tapping an activity alert lands on the post card, or its place in the activity feed when the row is loaded, instead of jumping straight into the comment sheet. Comments and likers open from the card's own controls, and a standalone activity page replaces the profile destination so Back returns to where the notification was opened.\n- AniList links open in the app: Anime, manga, character, staff, studio and user links in profile bios, comments, activity posts and other Markdown now open their in-app pages instead of the browser, with a standalone character and staff profile route for links that have no title underneath them. Non-AniList links keep the existing external-open and copy fallback."
 }

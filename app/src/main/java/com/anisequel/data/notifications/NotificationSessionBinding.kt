@@ -28,4 +28,26 @@ internal object NotificationSessionBinding {
         if (storedAccountId == null || storedFingerprint.isNullOrBlank()) return null
         return storedAccountId.takeIf { storedFingerprint == currentFingerprint }
     }
+
+    /**
+     * Whether the tray must be cleared before [currentAccountId] becomes the
+     * active account.
+     *
+     * [lastAccountInProcess] catches a switch while the app stayed alive;
+     * [storedAccountId] catches one that happened while the process was dead,
+     * where the composition-only value starts null and used to leave the old
+     * account's notifications in the tray. A tap on one of those would mark its
+     * ids read on the new account. When nothing has been recorded yet any owned
+     * tray entry is untrustworthy for the same reason, so it is cleared too.
+     */
+    fun shouldClearPostedAlerts(
+        lastAccountInProcess: Int?,
+        storedAccountId: Int?,
+        currentAccountId: Int
+    ): Boolean {
+        if (lastAccountInProcess != null && lastAccountInProcess != currentAccountId) {
+            return true
+        }
+        return storedAccountId == null || storedAccountId != currentAccountId
+    }
 }

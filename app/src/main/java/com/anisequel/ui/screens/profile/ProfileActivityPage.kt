@@ -119,6 +119,11 @@ fun ProfileActivityPage(
      * segment as well.
      */
     initialActivityId: Int? = null,
+    /**
+     * Opens a notification's activity as a standalone card when the own feed
+     * cannot reach it; null keeps the comment-sheet fallback.
+     */
+    onOpenActivityPost: ((Int) -> Unit)? = null,
     calendar: ActivityCalendar?,
     wrapUp: ActivityWrapUp? = null,
     onOpenWrapUp: (() -> Unit)? = null,
@@ -383,6 +388,7 @@ fun ProfileActivityPage(
                     listState = activityListState,
                     viewerId = viewerId,
                     focusActivityId = initialActivityId,
+                    onOpenActivityPost = onOpenActivityPost,
                     onOpenDetail = onOpenDetail
                 )
             }

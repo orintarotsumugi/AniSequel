@@ -20,8 +20,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -574,7 +574,9 @@ private fun SectionHeader(
             modifier = Modifier.semantics { heading() }
         )
         Spacer(Modifier.width(8.dp))
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        // A full capsule rather than a circle: the count can grow to two or
+        // three digits, and a circle only stays round until that happens.
+        Surface(shape = ExpressiveShapes.full, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Text(
                 text = "$count",
                 style = MaterialTheme.typography.labelSmall,

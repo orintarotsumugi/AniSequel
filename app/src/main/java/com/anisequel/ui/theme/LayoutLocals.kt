@@ -269,3 +269,15 @@ val LocalCustomRefreshGif = compositionLocalOf { CustomRefreshGifConfig() }
  */
 val LocalOpenUserProfile = staticCompositionLocalOf<(Int, String) -> Unit> { { _, _ -> } }
 
+/**
+ * Opens an AniList entity link on its in-app page, returning false when the URL
+ * is not one this app knows how to route.
+ *
+ * Provided once at the root beside [LocalOpenUserProfile] so every Markdown
+ * surface - bios, comments, activity posts, synopses, person biographies - handles
+ * AniList links the same way without threading a callback through each renderer.
+ * The default declines the link, which leaves previews and standalone previews on
+ * the ordinary external-link fallback.
+ */
+val LocalAniListLinkOpener = staticCompositionLocalOf<(String) -> Boolean> { { false } }
+

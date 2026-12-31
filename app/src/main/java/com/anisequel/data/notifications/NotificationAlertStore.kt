@@ -126,6 +126,18 @@ class NotificationAlertStore(private val context: Context) : NotificationCursorS
         )
     }
 
+    /**
+     * The account id written by the last signed-in session, without checking
+     * which token it belonged to.
+     *
+     * Used only to notice that a different account is opening the app in a new
+     * process: the in-memory previous-account value is gone after process death,
+     * and the old account's tray entries must still be cleared before their tap
+     * payload can mark rows read on the new account.
+     */
+    suspend fun lastRecordedAccountId(): Int? =
+        context.notificationAlertDataStore.data.first()[Keys.ACTIVE_ACCOUNT]
+
     suspend fun recordActiveAccount(accountId: Int, tokenFingerprint: String) {
         context.notificationAlertDataStore.edit {
             it[Keys.ACTIVE_ACCOUNT] = accountId
@@ -150,6 +162,25 @@ class NotificationAlertStore(private val context: Context) : NotificationCursorS
 
     fun deliveryState(accountId: Int): Flow<NotificationDeliveryState> =
         context.notificationAlertDataStore.data.map { stored -> stored.toDeliveryState(accountId) }
+
+    /**
+     * Forgets one account's delivery cursor so the next check establishes a
+     * fresh silent baseline.
+     *
+     * Only the cursor keys are removed. The switches, interval and other
+     * account's history stay as they are; this is the recovery for a cursor the
+     * reader believes is stuck, not a sign-out.
+     */
+    suspend fun resetDeliveryState(accountId: Int) {
+        context.notificationAlertDataStore.edit { stored ->
+            stored.remove(Keys.baseline(accountId))
+            stored.remove(Keys.cursor(accountId))
+            stored.remove(Keys.deliveredIds(accountId))
+            stored.remove(Keys.checkedAt(accountId))
+            stored.remove(Keys.alertCount(accountId))
+            stored.remove(Keys.resumePage(accountId))
+        }
+    }
 
     override suspend fun load(accountId: Int): NotificationDeliveryState =
         context.notificationAlertDataStore.data.first().toDeliveryState(accountId)

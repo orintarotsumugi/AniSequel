@@ -1921,7 +1921,14 @@ object GraphQLQueries {
               media {
                 id
                 type
-                title { userPreferred }
+                format
+                episodes
+                chapters
+                volumes
+                title { english romaji native }
+                coverImage { extraLarge large color }
+                bannerImage
+                siteUrl
               }
               replies {
                 id

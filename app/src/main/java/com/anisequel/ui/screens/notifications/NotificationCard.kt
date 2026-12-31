@@ -244,16 +244,12 @@ private fun MediaNotificationBody(
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TypeGlyph(group.representative.kind, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(7.dp))
-                Text(
-                    text = group.representative.kind.categoryLabel().uppercase(Locale.ROOT),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                CategoryBadge(
+                    kind = group.representative.kind,
+                    unread = group.isUnread
                 )
                 Spacer(Modifier.weight(1f))
-                UnreadDot(group.isUnread)
+                UnreadBadge(group.isUnread)
             }
             Spacer(Modifier.height(5.dp))
             Text(
@@ -305,11 +301,9 @@ private fun SocialNotificationBody(
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = group.representative.kind.categoryLabel().uppercase(Locale.ROOT),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                    CategoryBadge(
+                        kind = group.representative.kind,
+                        unread = group.isUnread
                     )
                     if (group.actorCount > 1) {
                         Spacer(Modifier.width(7.dp))
@@ -331,7 +325,7 @@ private fun SocialNotificationBody(
                 )
             }
             Spacer(Modifier.width(8.dp))
-            UnreadDot(group.isUnread)
+            UnreadBadge(group.isUnread)
         }
         val mediaTitle = group.mediaTitle()
         if (!mediaTitle.isNullOrBlank()) {
@@ -610,15 +604,68 @@ internal fun ActorAvatar(
     }
 }
 
+/**
+ * The category, drawn as a tonal capsule rather than a bare label.
+ *
+ * Unread rows get a primary-container badge so the category reads as part of the
+ * unread treatment; read rows fall back to the neutral highest container so they
+ * still carry the same glyph-and-label shape without competing with the headline.
+ */
 @Composable
-private fun UnreadDot(unread: Boolean) {
-    if (!unread) return
-    Box(
+private fun CategoryBadge(kind: NotificationKind, unread: Boolean) {
+    val container = if (unread) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHighest
+    }
+    val content = if (unread) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(
         modifier = Modifier
-            .size(9.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary)
-    )
+            .clip(ExpressiveShapes.full)
+            .background(container)
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TypeGlyph(kind = kind, tint = content, size = 14.dp)
+        Spacer(Modifier.width(5.dp))
+        Text(
+            text = kind.categoryLabel().uppercase(Locale.ROOT),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = content,
+            maxLines = 1
+        )
+    }
+}
+
+/**
+ * The unread marker as a full capsule rather than a dot.
+ *
+ * A 9dp dot beside a long headline was easy to miss on a tonal surface. The
+ * capsule matches the "New" section heading's vocabulary and uses the same
+ * percentage-based `full` shape as the header's unread pill, so it stays a capsule
+ * at any font scale.
+ */
+@Composable
+private fun UnreadBadge(unread: Boolean) {
+    if (!unread) return
+    Surface(
+        shape = ExpressiveShapes.full,
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary
+    ) {
+        Text(
+            text = "NEW",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
+    }
 }
 
 @Composable

@@ -12,8 +12,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +38,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.model.ViewerProfile
@@ -105,11 +105,16 @@ internal fun NotificationSettingsPage(
     val scope = rememberCoroutineScope()
     var confirmReset by rememberSaveable(viewer?.id) { mutableStateOf(false) }
     var didReset by rememberSaveable(viewer?.id) { mutableStateOf(false) }
+    var confirmResetAlerts by rememberSaveable(viewer?.id) { mutableStateOf(false) }
+    var didResetAlerts by rememberSaveable(viewer?.id) { mutableStateOf(false) }
     // The confirmation describes one reset for the current tracking state.
     // Turning tracking off or switching accounts must not leave the old
     // "Read history reset" line under a control it no longer describes.
     LaunchedEffect(preferences.trackingEnabled, viewer?.id) {
         didReset = false
+    }
+    LaunchedEffect(viewer?.id) {
+        didResetAlerts = false
     }
 
     val enabler = rememberAlertEnabler(
@@ -292,6 +297,9 @@ internal fun NotificationSettingsPage(
                 follows = alerts.follows,
                 mediaUpdates = alerts.mediaUpdates,
                 submissions = alerts.submissions,
+                anyCategoryEnabled = alerts.anyCategoryEnabled,
+                canResetDelivery = viewer != null && delivery.baselineEstablished,
+                resetDone = didResetAlerts,
                 androidAllowed = status == SystemNotifications.ChannelStatus.ALLOWED,
                 onToggleEnabled = { enabled ->
                     if (enabled) {
@@ -322,7 +330,8 @@ internal fun NotificationSettingsPage(
                         "Checking AniList now. New events will post as Android alerts.",
                         Toast.LENGTH_LONG
                     ).show()
-                }
+                },
+                onResetDelivery = { confirmResetAlerts = true }
             )
         }
 
@@ -414,6 +423,42 @@ internal fun NotificationSettingsPage(
             }
         )
     }
+
+    if (confirmResetAlerts && viewer != null) {
+        AlertDialog(
+            onDismissRequest = { confirmResetAlerts = false },
+            title = { Text("Reset alert history?") },
+            text = {
+                Text(
+                    "This clears the delivery cursor for ${viewer.name} and removes posted " +
+                        "alerts from the tray. The next check starts a new silent baseline. " +
+                        "Your alert categories, interval and Android permission are kept."
+                )
+            },
+            confirmButton = {
+                SettingsButton(
+                    text = "Reset",
+                    variant = SettingsButtonVariant.Text,
+                    onClick = {
+                        confirmResetAlerts = false
+                        scope.launch {
+                            alertStore.resetDeliveryState(viewer.id)
+                            NotificationAlerts.cancelAll(context)
+                            didResetAlerts = true
+                        }
+                    },
+                    contentColor = MaterialTheme.colorScheme.error
+                )
+            },
+            dismissButton = {
+                SettingsButton(
+                    text = "Cancel",
+                    variant = SettingsButtonVariant.Text,
+                    onClick = { confirmResetAlerts = false }
+                )
+            }
+        )
+    }
 }
 
 /**
@@ -434,10 +479,24 @@ private fun rememberAlertEnabler(
 ): AlertEnablerState {
     val statusState = remember(context) { mutableStateOf(SystemNotifications.channelStatus(context)) }
     var lastStatus by remember(context) { mutableStateOf(statusState.value) }
+    // Set when the master switch starts a permission request or a system
+    // settings hand-off. A denial that is only temporary clears it; a permanent
+    // denial keeps it across Settings, because the reader already asked for
+    // alerts to be on and granting the permission there used to leave them off.
     var enableAfterGrant by rememberSaveable { mutableStateOf(false) }
+    // True only while the reader is away in Android settings because this
+    // screen sent them there. `settingsHandoffPaused` proves the app actually
+    // paused for that screen; without it an ordering where the permission
+    // dialog's result resumes first would consume the pending flag before the
+    // settings screen even opened.
+    var awaitingSettingsGrant by rememberSaveable { mutableStateOf(false) }
+    var settingsHandoffPaused by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     val enableAlerts: () -> Unit = {
+        enableAfterGrant = false
+        awaitingSettingsGrant = false
+        settingsHandoffPaused = false
         scope.launch {
             alertStore.setEnabled(true)
             NotificationAlertsScheduler.ensureScheduled(context, intervalMinutes)
@@ -447,14 +506,49 @@ private fun rememberAlertEnabler(
         }
     }
 
+    val openSettingsForPendingEnable: () -> Unit = {
+        awaitingSettingsGrant = true
+        if (!SystemNotifications.openSystemSettings(context)) {
+            awaitingSettingsGrant = false
+            enableAfterGrant = false
+            Toast.makeText(
+                context,
+                "This device has no notification settings page.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
+        if (awaitingSettingsGrant) settingsHandoffPaused = true
+    }
+
     // Only an Activity result can tell us the dialog was answered; coming back
     // from the system settings page is an `onResume` with no callback at all.
     // Both paths refresh the badge from the platform, because the platform is
-    // the only authority on a permission it owns.
+    // the only authority on a permission it owns. Keyed on `enabled` so the
+    // effect always holds the current master-switch value.
     LifecycleResumeEffect(enabled) {
         val fresh = SystemNotifications.channelStatus(context)
         statusState.value = fresh
-        if (lastStatus != SystemNotifications.ChannelStatus.ALLOWED &&
+        if (awaitingSettingsGrant && settingsHandoffPaused) {
+            awaitingSettingsGrant = false
+            settingsHandoffPaused = false
+            when {
+                fresh == SystemNotifications.ChannelStatus.ALLOWED && enableAfterGrant -> {
+                    // The master-switch attempt that opened Settings can finish.
+                    enableAlerts()
+                }
+                fresh == SystemNotifications.ChannelStatus.ALLOWED && enabled -> {
+                    // The reader fixed the permission after opening settings
+                    // from the card while alerts were already on; the worker was
+                    // skipping every check while Android blocked the post, so
+                    // catch up now rather than waiting a whole period.
+                    NotificationAlertsScheduler.checkNow(context)
+                }
+                else -> enableAfterGrant = false
+            }
+        } else if (lastStatus != SystemNotifications.ChannelStatus.ALLOWED &&
             fresh == SystemNotifications.ChannelStatus.ALLOWED &&
             enabled
         ) {
@@ -476,31 +570,28 @@ private fun rememberAlertEnabler(
         lastStatus = statusState.value
         if (granted) {
             if (enableAfterGrant) {
-                enableAfterGrant = false
                 enableAlerts()
+            } else if (enabled) {
+                // Background alerts were already on while Android blocked the
+                // post. Updating lastStatus above used to suppress the resume
+                // catch-up without starting this check, leaving a granted
+                // permission waiting for the next periodic run.
+                NotificationAlertsScheduler.checkNow(context)
             }
         } else {
-            enableAfterGrant = false
             // Android reports `shouldShowRequestPermissionRationale` as false
             // both before the first request and after the reader has refused
             // twice. This callback only runs after a request, so false here is
             // the permanent state: launching the dialog again would do nothing,
             // and the old branch left the reader with a toast and no way in.
-            val activity = context.findActivity()
-            val canAskAgain = activity == null || ActivityCompat.shouldShowRequestPermissionRationale(
-                activity,
-                Manifest.permission.POST_NOTIFICATIONS
+            handleDeniedNotificationPermission(
+                context = context,
+                onTemporaryDenial = { enableAfterGrant = false },
+                // Do not clear enableAfterGrant: the reader is being sent to the
+                // only screen that can grant it, and returning with permission
+                // granted must finish the enable they asked for.
+                onPermanentDenial = { openSettingsForPendingEnable() }
             )
-            Toast.makeText(
-                context,
-                if (canAskAgain) {
-                    "Notifications stay off. You can allow them later in system settings."
-                } else {
-                    "Android will not show the permission dialog again. Opening system settings."
-                },
-                Toast.LENGTH_LONG
-            ).show()
-            if (!canAskAgain) SystemNotifications.openSystemSettings(context)
         }
     }
 
@@ -523,7 +614,8 @@ private fun rememberAlertEnabler(
                     "Android is blocking AniSequel alerts. Allow them in system settings first.",
                     Toast.LENGTH_LONG
                 ).show()
-                SystemNotifications.openSystemSettings(context)
+                enableAfterGrant = true
+                openSettingsForPendingEnable()
             }
         }
     }
@@ -532,9 +624,48 @@ private fun rememberAlertEnabler(
         status = statusState,
         enable = enable,
         allow = {
+            // The Android card's Allow button is permission-only. Clear any
+            // abandoned pending enable first so granting here cannot flip the
+            // background-alert switch behind the reader's back.
+            enableAfterGrant = false
+            awaitingSettingsGrant = false
+            settingsHandoffPaused = false
             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     )
+}
+
+/**
+ * Tells the reader what a refused permission prompt means and routes a permanent
+ * refusal to Settings. Kept out of [rememberAlertEnabler] so the composable
+ * stays within the project's complexity limit; the branch decision and its two
+ * notices have no state beyond the callback.
+ */
+private fun handleDeniedNotificationPermission(
+    context: Context,
+    onTemporaryDenial: () -> Unit,
+    onPermanentDenial: () -> Unit
+) {
+    val activity = context.findActivity()
+    val canAskAgain = activity == null || ActivityCompat.shouldShowRequestPermissionRationale(
+        activity,
+        Manifest.permission.POST_NOTIFICATIONS
+    )
+    if (canAskAgain) {
+        onTemporaryDenial()
+        Toast.makeText(
+            context,
+            "Notifications stay off. You can allow them later in system settings.",
+            Toast.LENGTH_LONG
+        ).show()
+    } else {
+        Toast.makeText(
+            context,
+            "Android will not show the permission dialog again. Opening system settings.",
+            Toast.LENGTH_LONG
+        ).show()
+        onPermanentDenial()
+    }
 }
 
 private class AlertEnablerState(
@@ -543,196 +674,8 @@ private class AlertEnablerState(
     val allow: () -> Unit
 )
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BackgroundAlertsCard(
-    enabled: Boolean,
-    enabledForAccount: Boolean,
-    delivery: NotificationDeliveryState,
-    accountName: String?,
-    intervalMinutes: Int,
-    airing: Boolean,
-    likes: Boolean,
-    replies: Boolean,
-    mentions: Boolean,
-    messages: Boolean,
-    follows: Boolean,
-    mediaUpdates: Boolean,
-    submissions: Boolean,
-    androidAllowed: Boolean,
-    onToggleEnabled: (Boolean) -> Unit,
-    onInterval: (Int) -> Unit,
-    onAiring: (Boolean) -> Unit,
-    onLikes: (Boolean) -> Unit,
-    onReplies: (Boolean) -> Unit,
-    onMentions: (Boolean) -> Unit,
-    onMessages: (Boolean) -> Unit,
-    onFollows: (Boolean) -> Unit,
-    onMediaUpdates: (Boolean) -> Unit,
-    onSubmissions: (Boolean) -> Unit,
-    onCheckNow: () -> Unit
-) {
-    SectionCard(
-        title = "Background alerts",
-        icon = AppVectorIcons.Notifications,
-        subtitle = "System notifications for new AniList events. Off by default; Android checks on a schedule while the app is closed.",
-        badge = { StatusBadge(active = enabled, onLabel = "On", offLabel = "Off") }
-    ) {
-        SwitchRow(
-            title = "Alert me in the background",
-            subtitle = if (enabledForAccount) {
-                "AniList has no push stream, so AniSequel asks for new activity periodically. Android may delay a check for battery saving, and a check needs a connection."
-            } else {
-                "Sign in to enable background alerts for your account."
-            },
-            checked = enabled,
-            enabled = enabledForAccount,
-            onCheckedChange = onToggleEnabled,
-            modifier = Modifier.testTag("notification_background_master")
-        )
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = "Check every",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(Modifier.height(6.dp))
-        // The schedule and the categories are stored preferences, not effects: a
-        // reader can choose them before turning the master switch on, and the
-        // choice is what the first check uses. Hiding or disabling them while the
-        // switch was off made the page look broken to anyone configuring it first.
-        // FlowRow rather than a horizontal scroll: every interval is visible at
-        // once, the same way the motion and style pickers wrap, and no choice
-        // hides past the right edge looking disabled.
-        FlowRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("notification_interval_row"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            NotificationAlertPreferences.INTERVAL_CHOICES.forEach { minutes ->
-                SettingsChoiceChip(
-                    label = intervalLabel(minutes),
-                    selected = intervalMinutes == minutes,
-                    onClick = { onInterval(minutes) },
-                    testTag = "notification_interval_${minutes}",
-                    onClickLabel = "Check every ${intervalLabel(minutes)}"
-                )
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "Android's minimum is 15 minutes. Longer intervals save battery and spend fewer AniList requests.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(10.dp))
-        DeliveryStatusLine(
-            enabled = enabled,
-            accountName = accountName,
-            delivery = delivery,
-            androidAllowed = androidAllowed
-        )
-        Spacer(Modifier.height(8.dp))
-        SettingsButton(
-            text = "Check for new events now",
-            onClick = onCheckNow,
-            enabled = enabled && enabledForAccount && androidAllowed,
-            fillWidth = true,
-            modifier = Modifier.testTag("notification_check_now")
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = "This runs the same detection and delivery pipeline as the background check: " +
-                "it establishes a silent baseline the first time, then posts only genuinely new events.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Spacer(Modifier.height(12.dp))
-        HorizontalDivider()
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "Events that may post",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "Off categories never post, and their events still move the delivery cursor so turning one back on cannot unload a backlog.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(8.dp))
-        SwitchRow(
-            title = "Airing",
-            subtitle = "A new episode of an anime you follow.",
-            checked = airing,
-            enabled = enabledForAccount,
-            onCheckedChange = onAiring
-        )
-        Spacer(Modifier.height(8.dp))
-        SwitchRow(
-            title = "Activity likes",
-            subtitle = "Likes on your activity, replies and thread comments.",
-            checked = likes,
-            enabled = enabledForAccount,
-            onCheckedChange = onLikes
-        )
-        Spacer(Modifier.height(8.dp))
-        SwitchRow(
-            title = "Replies",
-            subtitle = "Replies to your activity, or to a thread you follow.",
-            checked = replies,
-            enabled = enabledForAccount,
-            onCheckedChange = onReplies
-        )
-        Spacer(Modifier.height(8.dp))
-        SwitchRow(
-            title = "Mentions",
-            subtitle = "Activity posts and thread comments that name you.",
-            checked = mentions,
-            enabled = enabledForAccount,
-            onCheckedChange = onMentions
-        )
-        Spacer(Modifier.height(8.dp))
-        SwitchRow(
-            title = "Messages",
-            subtitle = "A message AniList reports as a notification.",
-            checked = messages,
-            enabled = enabledForAccount,
-            onCheckedChange = onMessages
-        )
-        Spacer(Modifier.height(8.dp))
-        SwitchRow(
-            title = "Follows",
-            subtitle = "A new follower.",
-            checked = follows,
-            enabled = enabledForAccount,
-            onCheckedChange = onFollows
-        )
-        Spacer(Modifier.height(8.dp))
-        SwitchRow(
-            title = "Media updates",
-            subtitle = "Related titles, data changes, merges and deletions.",
-            checked = mediaUpdates,
-            enabled = enabledForAccount,
-            onCheckedChange = onMediaUpdates
-        )
-        Spacer(Modifier.height(8.dp))
-        SwitchRow(
-            title = "Submission updates",
-            subtitle = "A result on a media submission you sent.",
-            checked = submissions,
-            enabled = enabledForAccount,
-            onCheckedChange = onSubmissions
-        )
-    }
-}
-
-@Composable
-private fun DeliveryStatusLine(
+internal fun DeliveryStatusLine(
     enabled: Boolean,
     accountName: String?,
     delivery: NotificationDeliveryState,
@@ -888,7 +831,7 @@ private fun permissionDetail(status: SystemNotifications.ChannelStatus): String 
         "The app is allowed, but the \"AniSequel alerts\" channel has been set to Silent or Off. Open the system page and raise it back to Default."
 }
 
-private fun intervalLabel(minutes: Int): String = when {
+internal fun intervalLabel(minutes: Int): String = when {
     minutes < 60 -> "$minutes min"
     minutes % 60 == 0 -> "${minutes / 60} h"
     else -> "$minutes min"

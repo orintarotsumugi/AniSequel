@@ -27,6 +27,7 @@ import androidx.navigation.compose.rememberNavController
 import com.anisequel.data.changelog.ChangelogRepository
 import com.anisequel.data.network.BetterPostersApi
 import com.anisequel.domain.jokes.JokeSettings
+import com.anisequel.domain.links.AniListLink
 import com.anisequel.domain.card.MediaCardStyle
 import com.anisequel.ui.components.cards.ListRatingVisibility
 import com.anisequel.ui.components.cards.LocalBetterPosters
@@ -90,6 +91,7 @@ import com.anisequel.ui.theme.LocalMainBarLift
 import com.anisequel.ui.theme.LocalNovaHomeSectionOrder
 import com.anisequel.ui.theme.LocalShowHomeGreeting
 import com.anisequel.ui.theme.LocalOpenUserProfile
+import com.anisequel.ui.theme.LocalAniListLinkOpener
 import com.anisequel.ui.theme.LocalContinueRailStyle
 import com.anisequel.ui.theme.LocalShowContinueRail
 import com.anisequel.ui.theme.LocalWatchOrderEnabled
@@ -126,6 +128,7 @@ object AppRoutes {
     const val NOTIFICATIONS = "notifications"
     const val NOTIFICATION_MEDIA = "notifications/media/{mediaId}?type={type}"
     const val NOTIFICATION_ACTIVITY = "notifications/activity/{activityId}"
+    const val NOTIFICATION_ACTIVITY_POST = "notifications/activity_post/{activityId}"
     const val NOTIFICATION_THREAD = "notifications/thread/{threadId}?comment={comment}"
     const val NOTIFICATION_MEDIA_ID_ARG = "mediaId"
     const val NOTIFICATION_MEDIA_TYPE_ARG = "type"
@@ -181,9 +184,17 @@ object AppRoutes {
     fun notificationMedia(mediaId: Int, type: String?) =
         "notifications/media/$mediaId?type=${Uri.encode(type.orEmpty())}"
 
-    /** One activity's comment thread, opened from a notification row. */
+    /** One activity's feed context, opened from a notification row. */
     fun notificationActivity(activityId: Int) =
         "notifications/activity/$activityId"
+
+    /**
+     * One activity as a standalone card, used when the profile feed cannot reach
+     * the post a notification named. Back from here returns to the inbox (or
+     * wherever the notification was tapped), not to the empty feed.
+     */
+    fun notificationActivityPost(activityId: Int) =
+        "notifications/activity_post/$activityId"
 
     /**
      * One forum thread, optionally pointed at the comment the notification named.
@@ -1063,6 +1074,21 @@ fun AppNavigation(
                     navController.navigateSingle(ProfileRoutes.byId(userId, name))
                 }
             },
+            // The same door for AniList links inside Markdown: an anime, manga,
+            // person, studio or user URL opens the app's own page instead of
+            // handing the reader to the browser. Anything else declines and
+            // falls through to the existing external-link/copy path.
+            LocalAniListLinkOpener provides remember(navController) {
+                { url: String ->
+                    val link = AniListLink.parse(url)
+                    if (link == null) {
+                        false
+                    } else {
+                        navController.navigateSingle(routeForAniListLink(link))
+                        true
+                    }
+                }
+            },
             LocalRecommendationServices provides recommendationServices,
             LocalMainBarLift provides animatedBarLift,
             LocalConfirmPlanningAdd provides quickAddSettings.confirmAdds,
@@ -1249,6 +1275,11 @@ fun AppNavigation(
                         sharedEntryEditor = sharedEntryEditor
                     )
 
+                    personProfileDestinations(
+                        navController = navController,
+                        aniListRepository = aniListRepository
+                    )
+
                     otherDestinations(
                         navController = navController,
                         signedIn = authenticated != null,
@@ -1373,7 +1404,9 @@ internal fun String?.isMainChromeRoute(): Boolean =
  this == AppRoutes.NOTIFICATIONS ||
  this == AppRoutes.NOTIFICATION_MEDIA ||
  this == AppRoutes.NOTIFICATION_ACTIVITY ||
+ this == AppRoutes.NOTIFICATION_ACTIVITY_POST ||
  this == AppRoutes.NOTIFICATION_THREAD ||
+ this == PersonProfileRoutes.ROUTE ||
  this == AppRoutes.OTHER ||
  this == AppRoutes.SCHEDULE ||
  this == AppRoutes.NEXT_UP
