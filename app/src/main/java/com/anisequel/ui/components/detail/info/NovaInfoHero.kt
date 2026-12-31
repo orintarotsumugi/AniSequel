@@ -173,11 +173,10 @@ internal fun NovaInfoHero(
 ) {
     val context = LocalContext.current
     val immersive = LocalImmersiveMode.current
-    var posterBounds by remember(media.namespaceKey) { mutableStateOf<Rect?>(null) }
-    // The measured poster's corner radius, in px, from the shape it is drawn with.
-    // A relative/percentage corner needs the poster's real size, which is why this
-    // is read from the positioned poster instead of evaluated against `Size.Zero`.
-    var posterCornerPx by remember(media.namespaceKey) { mutableStateOf<Float?>(null) }
+    // Plain fields, not state: onGloballyPositioned runs on every scroll frame and
+    // storing the poster's rect in a MutableState recomposed the whole hero while
+    // the reader scrolled. The click reads the latest values from the holder.
+    val posterFrame = remember(media.namespaceKey) { HeroPosterFrame() }
     // The banner hero's hold-to-copy shortcut, kept: the title is the one thing a
     // reader takes out of this page, and the full name sheet in Extras is the
     // discoverable path rather than a replacement for the gesture.
@@ -206,7 +205,9 @@ internal fun NovaInfoHero(
         copyVisible = false
     }
     val heroPosterShape = MaterialTheme.shapes.large
-    val openCover: () -> Unit = { onOpenCover(posterBounds, posterCornerPx, heroPosterShape) }
+    val openCover: () -> Unit = {
+        onOpenCover(posterFrame.bounds, posterFrame.cornerPx, heroPosterShape)
+    }
     // The backdrop's tap target draws no ripple - inking a rectangle over the
     // artwork is the thing the banner hero deliberately avoids - but it still
     // needs an interaction source to be a well-formed clickable.
@@ -368,8 +369,8 @@ internal fun NovaInfoHero(
                 altTitle = altTitle,
                 statusLabel = statusLabel,
                 onOpenCover = openCover,
-                onPosterBounds = { posterBounds = it },
-                onPosterCorner = { posterCornerPx = it },
+                onPosterBounds = { posterFrame.bounds = it },
+                onPosterCorner = { posterFrame.cornerPx = it },
                 onCopyTitle = {
                     copyTitle(context, currentTitle.value)
                     copiedLabel = "Title copied"
@@ -647,6 +648,17 @@ private fun HeroOverflowItem(
             onClick()
         }
     )
+}
+
+/**
+ * The hero poster's last measured rectangle and corner radius in px.
+ *
+ * A plain holder because this is written from onGloballyPositioned on every scroll
+ * frame; see the call site in [NovaInfoHero].
+ */
+private class HeroPosterFrame {
+    var bounds: Rect? = null
+    var cornerPx: Float? = null
 }
 
 /** The hero's favourite, on the shared glass. */

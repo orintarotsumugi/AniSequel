@@ -65,9 +65,19 @@ internal class DetailRecommendationPagingState {
      * a row that has already paged past it.
      */
     fun seed(hasNextPage: Boolean) {
-        if (seeded) return
-        this.hasNextPage = hasNextPage
-        seeded = true
+        if (!seeded) {
+            this.hasNextPage = hasNextPage
+            seeded = true
+            return
+        }
+        // A summary node's connection can arrive with hasNextPage=false and the
+        // detail fill later replace it with a real second page. Until the row has
+        // actually appended a page, the latest first-page flag is still the
+        // authoritative one. Once pages exist, a refresh must not undo paging.
+        if (extraPages.isEmpty() && !isLoadingMore) {
+            this.hasNextPage = hasNextPage
+            if (!hasNextPage) loadFailed = false
+        }
     }
 
     /** Claims the single in-flight paging slot; false if one is already running or none remains. */

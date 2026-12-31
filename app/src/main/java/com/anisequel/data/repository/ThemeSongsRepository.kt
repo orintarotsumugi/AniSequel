@@ -12,6 +12,7 @@ import com.anisequel.data.network.AnimeThemesFetchReport
 import com.squareup.moshi.JsonClass
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -306,7 +307,16 @@ class ThemeSongsRepository(
 
         val shared = synchronized(inFlight) {
             inFlight.getOrPut(key) {
-                scope.async { api.themes(mediaId) }
+                // Lazy so the completion cleanup is attached after the deferred is
+                // in the map: a caller cancelled while awaiting used to skip the
+                // post-await removal, leaving a finished/failed fetch in flight
+                // forever and defeating a later forceRefresh.
+                scope.async(start = CoroutineStart.LAZY) { api.themes(mediaId) }.also { created ->
+                    created.invokeOnCompletion {
+                        synchronized(inFlight) { if (inFlight[key] === created) inFlight.remove(key) }
+                    }
+                    created.start()
+                }
             }
         }
         val fetched = try {
@@ -316,10 +326,8 @@ class ThemeSongsRepository(
             // running for any other surface waiting on the same title.
             throw cancelled
         } catch (e: Exception) {
-            synchronized(inFlight) { if (inFlight[key] === shared) inFlight.remove(key) }
             return existing?.copy(refreshFailed = true) ?: ThemeSongsFetch.Failure
         }
-        synchronized(inFlight) { if (inFlight[key] === shared) inFlight.remove(key) }
 
         val storedAt = nowMillis()
         return when (fetched) {

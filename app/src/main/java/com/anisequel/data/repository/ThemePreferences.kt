@@ -51,6 +51,9 @@ internal val Context.themeDataStore: DataStore<Preferences> by preferencesDataSt
  */
 class ThemePreferences(context: Context) {
 
+    /** Process-scoped writes that must outlive the screen that asked for them. */
+    private val persistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     /**
      * The application context, and every DataStore access through it.
      *
@@ -473,6 +476,32 @@ class ThemePreferences(context: Context) {
     suspend fun setShowInfoWatchTime(show: Boolean) {
         appContext.themeDataStore.edit { preferences ->
             preferences[Keys.INFO_SHOW_WATCH_TIME] = show
+        }
+    }
+
+    /**
+     * Writes the Info page's appearance fields in one DataStore edit, from a
+     * process-scoped coroutine.
+     *
+     * The appearance overlay used to launch each write from the sheet's own
+     * composition scope: closing the page immediately after tapping a chip
+     * cancelled the write before it reached disk, and Reset issued four separate
+     * edits so the page could redraw a half-reset combination. One edit is atomic
+     * for the reader and the scope outlives the sheet that asked for it.
+     */
+    internal fun writeInfoAppearance(
+        source: InfoBackdropSource? = null,
+        blur: InfoBackdropBlur? = null,
+        tint: InfoBackdropTint? = null,
+        showWatchTime: Boolean? = null
+    ) {
+        persistenceScope.launch {
+            appContext.themeDataStore.edit { preferences ->
+                source?.let { preferences[Keys.INFO_BACKDROP_SOURCE] = it.storageValue }
+                blur?.let { preferences[Keys.INFO_BACKDROP_BLUR] = it.storageValue }
+                tint?.let { preferences[Keys.INFO_BACKDROP_TINT] = it.storageValue }
+                showWatchTime?.let { preferences[Keys.INFO_SHOW_WATCH_TIME] = it }
+            }
         }
     }
 

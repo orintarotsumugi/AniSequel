@@ -37,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -119,7 +121,7 @@ internal fun InfoThemeSongsSection(
     // is still in the list. [resolveThemeKindFilter] resolves it against
     // what the page actually has.
     val resolvedFilter = resolveThemeKindFilter(filter, themes)
-    var detailTheme by remember(state.subjectKey) { mutableStateOf<AnimeTheme?>(null) }
+    var detailThemeId by remember(state.subjectKey) { mutableStateOf<String?>(null) }
     var showBrowser by remember(state.subjectKey) { mutableStateOf(false) }
     var playingSelection by remember(state.subjectKey) { mutableStateOf<ThemePlaybackSelection?>(null) }
 
@@ -157,25 +159,28 @@ internal fun InfoThemeSongsSection(
                 themes = themes,
                 resolvedFilter = resolvedFilter,
                 onFilterChange = { filter = it },
-                onOpen = { detailTheme = it },
+                onOpen = { detailThemeId = it.detailIdentity() },
                 onPlay = { playingSelection = it }
             )
             ThemeSongsState.NotApplicable -> Unit
         }
     }
 
-    detailTheme?.let { theme ->
-        ThemeSongDetailSheet(
-            theme = theme,
-            artworkUrl = state.artworkUrl,
-            episodeCount = state.episodeCount,
-            onPlay = { playingSelection = it },
-            onDismiss = { detailTheme = null }
-        )
+    detailThemeId?.let { id ->
+        themes.firstOrNull { it.detailIdentity() == id }?.let { theme ->
+            ThemeSongDetailSheet(
+                theme = theme,
+                artworkUrl = state.artworkUrl,
+                episodeCount = state.episodeCount,
+                onPlay = { playingSelection = it },
+                onDismiss = { detailThemeId = null }
+            )
+        }
     }
     if (showBrowser) {
         ThemeSongsBrowserSheet(
             themes = themes,
+            subjectKey = state.subjectKey,
             artworkUrl = state.artworkUrl,
             episodeCount = state.episodeCount,
             onPlay = { playingSelection = it },
@@ -313,10 +318,11 @@ private fun ThemeSongsRail(
     Text(
         text = "Themes from AnimeThemes.moe",
         style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .padding(horizontal = PAGE_INSET)
-            .clickable {
+            .clickable(role = Role.Button) {
                 openExternalUrlOrCopy(context, "https://animethemes.moe/")
             }
             .testTag("theme_songs_attribution")
@@ -565,8 +571,8 @@ internal fun ThemeFilterChip(
     )
     val countColor = rememberStateColor(
         active = selected,
-        whenInactive = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f),
-        whenActive = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
+        whenInactive = MaterialTheme.colorScheme.onSurfaceVariant,
+        whenActive = MaterialTheme.colorScheme.primary,
         animationSpec = ExpressiveMotion.FastEffects,
         label = "theme_chip_count"
     )
@@ -576,12 +582,13 @@ internal fun ThemeFilterChip(
         color = containerColor,
         border = BorderStroke(1.dp, borderColor),
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .bouncyPress(pressedScale = 0.94f, interactionSource = interactionSource)
             .selectable(
                 selected = selected,
                 interactionSource = interactionSource,
                 indication = null,
-                role = Role.Tab,
+                role = Role.Checkbox,
                 onClick = onClick
             )
             .testTag(testTag)
@@ -642,15 +649,21 @@ private fun ThemeSongCard(
     )
 
     Surface(
-        shape = ExpressiveShapes.morph(
-            from = ExpressiveShapes.medium,
-            to = ExpressiveShapes.large,
-            progress = cornerProgress.value
-        ),
+        shape = ExpressiveShapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .size(width = 212.dp, height = 124.dp)
+            // The morph is read in the draw phase: reading cornerProgress.value
+            // in composition re-ran the whole card layout on every spring frame.
+            .graphicsLayer {
+                shape = ExpressiveShapes.morph(
+                    from = ExpressiveShapes.medium,
+                    to = ExpressiveShapes.large,
+                    progress = cornerProgress.value
+                )
+                clip = true
+            }
             .bouncyPress(pressedScale = 0.96f, interactionSource = interactionSource)
             .clickable(
                 interactionSource = interactionSource,
@@ -659,10 +672,6 @@ private fun ThemeSongCard(
                 onClickLabel = "Open ${theme.kindLabel} details",
                 onClick = onOpen
             )
-            // One stop per card: without this, a card that cannot be played
-            // is read as two separate nodes — the OP1 badge and the song
-            // title. The play glyph keeps its own stop below.
-            .semantics(mergeDescendants = false) {}
             .testTag("theme_song_" + theme.label)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -723,7 +732,7 @@ private fun ThemeSongCard(
                     ) {
                         Icon(
                             imageVector = AppVectorIcons.TextSpoiler,
-                            contentDescription = "Spoiler",
+                            contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(13.dp)
                         )

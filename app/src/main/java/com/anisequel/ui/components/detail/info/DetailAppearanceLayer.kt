@@ -14,8 +14,6 @@ import com.anisequel.ui.theme.LocalProgressBarStyle
 import com.anisequel.ui.theme.LocalSetProgressBarStyle
 import com.anisequel.ui.theme.LocalSetWatchOrderEnabled
 import com.anisequel.ui.theme.LocalWatchOrderEnabled
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 
 /**
  * The title page's appearance editor, opened over the page it edits.
@@ -33,7 +31,6 @@ internal fun DetailAppearanceLayer(
     media: MediaNode,
     preferences: ThemePreferences,
     settings: ThemeSettings,
-    scope: CoroutineScope,
     onClose: () -> Unit
 ) {
     val showWatchOrder = LocalWatchOrderEnabled.current
@@ -49,28 +46,28 @@ internal fun DetailAppearanceLayer(
         showWatchTime = settings.showInfoWatchTime,
         showWatchOrder = showWatchOrder,
         onSelectSource = { chosen ->
-            scope.launch { preferences.setInfoBackdropSource(chosen) }
+            preferences.writeInfoAppearance(source = chosen)
         },
         onSelectBlur = { chosen ->
-            scope.launch { preferences.setInfoBackdropBlur(chosen) }
+            preferences.writeInfoAppearance(blur = chosen)
         },
         onSelectTint = { chosen ->
-            scope.launch { preferences.setInfoBackdropTint(chosen) }
+            preferences.writeInfoAppearance(tint = chosen)
         },
         onSelectProgressStyle = setProgressBarStyle,
         onShowWatchTimeChange = { show ->
-            scope.launch { preferences.setShowInfoWatchTime(show) }
+            preferences.writeInfoAppearance(showWatchTime = show)
         },
         onShowWatchOrderChange = { shown ->
             setWatchOrderEnabled(shown)
         },
         onReset = {
-            scope.launch {
-                preferences.setInfoBackdropSource(InfoBackdropSource.DEFAULT)
-                preferences.setInfoBackdropBlur(InfoBackdropBlur.DEFAULT)
-                preferences.setInfoBackdropTint(InfoBackdropTint.DEFAULT)
-                preferences.setShowInfoWatchTime(true)
-            }
+            preferences.writeInfoAppearance(
+                source = InfoBackdropSource.DEFAULT,
+                blur = InfoBackdropBlur.DEFAULT,
+                tint = InfoBackdropTint.DEFAULT,
+                showWatchTime = true
+            )
             setWatchOrderEnabled(true)
             setProgressBarStyle(ProgressBarStyle.DEFAULT)
         },

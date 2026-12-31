@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -313,12 +315,24 @@ private fun InfoExtraRow(
     subtitle: String,
     onClick: () -> Unit
 ) {
+    // One source for the press spring and the click: with the spring after the
+    // click and on its own fallback pointer node, the row ran two competing
+    // gesture pipelines, and an accessibility click moved neither.
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .minimumInteractiveComponentSize()
             .clip(MaterialTheme.shapes.medium)
-            .clickable(role = Role.Button, onClick = onClick)
-            .bouncyPress(pressedScale = 0.98f)
+            .bouncyPress(
+                pressedScale = 0.98f,
+                interactionSource = interactionSource
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                role = Role.Button,
+                onClick = onClick
+            )
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

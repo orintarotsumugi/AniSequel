@@ -542,7 +542,9 @@ internal fun NovaProgressCard(
             }
             StyledProgressBar(
                 progress = fraction,
-                entranceKey = media.type to media.id,
+                // namespaceKey, not type to id: a walk can cross the anime/manga
+                // boundary where the same id belongs to two different titles.
+                entranceKey = media.namespaceKey,
                 height = 38.dp,
                 progressColor = MaterialTheme.colorScheme.secondary,
                 trackColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.3f)

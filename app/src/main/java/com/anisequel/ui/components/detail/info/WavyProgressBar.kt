@@ -145,7 +145,10 @@ fun WavyProgressBar(
     // played, at the progress it is about to show for one that has, which is how a
     // bar restored from a scroll keeps the height it already had instead of rising
     // a second time.
-    val fill = remember(entranceKey) { Animatable(if (!animate || alreadyPlayed) target else 0f) }
+    val entranceOpen = remember(entranceKey) { LocalInfoEntranceOpen.current }
+    val fill = remember(entranceKey) {
+        Animatable(if (!animate || alreadyPlayed || !entranceOpen) target else 0f)
+    }
     // Unconditional, and it checks the flag's meaning rather than being wrapped in
     // `if (!played)`: a `LaunchedEffect` skipped on the played path would also never
     // see a *later* progress - the entry editor's own writes - and the bar would sit

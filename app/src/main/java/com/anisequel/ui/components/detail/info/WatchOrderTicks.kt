@@ -67,8 +67,11 @@ internal fun rememberWatchTicks(
         val key = node.namespaceKey
         if (key in tickingKeys || key in tickedKeys) return
         val markVerb = if (node.isManga) "read" else "watched"
+        // Claim the key synchronously: two rapid swipes can both get past the
+        // check above before the launched coroutine starts, and the second would
+        // save the same completion a second time.
+        tickingKeys += key
         tickScope.launch {
-            tickingKeys += key
             try {
                 val result = editor.save(watchCompletionEdit(node))
                 if (result.isSuccess) {
@@ -180,11 +183,16 @@ internal fun rememberWatchOrderLoad(
     subject: MediaNode
 ): Pair<WatchOrderData?, Boolean> {
     val loader = LocalWatchOrderLoader.current
+    // The graph depends on the subject's relations and the viewer's own entry,
+    // not only on its namespace: a detail refresh or entry edit arriving while
+    // Watch Order is open used to leave the header, neighbour standings and
+    // edges frozen on the launch-time summary.
+    val contentKey = subject.relations to subject.mediaListEntry
     var data by remember(subject.namespaceKey) {
         mutableStateOf<WatchOrderData?>(null)
     }
     var failed by remember(subject.namespaceKey) { mutableStateOf(false) }
-    LaunchedEffect(subject.namespaceKey, loader) {
+    LaunchedEffect(subject.namespaceKey, contentKey, loader) {
         data = null
         failed = false
         if (loader == null) {
