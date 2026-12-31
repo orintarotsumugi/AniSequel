@@ -104,7 +104,10 @@ Upstream references used for the adapted behaviour include
 `app/src/main/java/com/anisync/android/domain/stats/ActivityInsights.kt` and
 `app/src/main/java/com/anisync/android/domain/recap/RecapStory.kt`,
 `app/src/main/java/com/anisync/android/data/AppIconManager.kt`,
-`app/src/main/java/com/anisync/android/data/media/MediaHttp.kt`, plus
+`app/src/main/java/com/anisync/android/data/media/MediaHttp.kt`,
+`app/src/main/java/com/anisync/android/presentation/util/LocaleUtils.kt`,
+`app/src/main/java/com/anisync/android/presentation/details/components/MediaInformationSection.kt`,
+`app/src/main/java/com/anisync/android/presentation/details/components/TrackingCard.kt`, plus
 `app/src/main/java/com/anisync/android/presentation/share/studio/ShareStudioScreen.kt`,
 `StudioPanels.kt`, `StudioCapture.kt`, `ShareStudioUiState.kt`,
 `app/src/main/java/com/anisync/android/presentation/share/cards/ShareCardModels.kt`
@@ -141,6 +144,10 @@ tree.
 | `app/src/main/java/com/anisequel/ui/screens/settings/AniListAccountOptionsCard.kt` | New card adapted from AniSync's `presentation/settings/AniListOptionsScreen.kt` option labels, activity-merge presets and profile colours, with Dantotsu's `rowOrder` values from `settings/AnilistSettingsActivity.kt` and `connections/anilist/AnilistQueries.kt`. Reimplemented with AniSequel's `SectionCard`, `SwitchRow` and `SettingsChoiceChip`; no upstream composable code was copied. |
 | `app/src/main/java/com/anisequel/data/network/GraphQLQueries.kt` | Added `GET_ACCOUNT_OPTIONS` and `UPDATE_ACCOUNT_OPTIONS` following the selection and argument shape of AniSync's `Viewer.graphql` and `UpdateUserOptions.graphql`, with Dantotsu's `mediaListOptions { rowOrder }` field. Written as separate AniSequel queries so `GET_VIEWER` keeps its cached shape. |
 | `app/src/main/java/com/anisequel/ui/components/detail/info/ThemeSongAudioCache.kt` | Adopted `MediaHttp.USER_AGENT` (the Chrome-on-Android browser identity) and the HTTP/1.1 media-client decision from `data/media/MediaHttp.kt`, and reimplemented the download as a narrow Android cache for one AnimeThemes audio track: OkHttp with connect/read/call timeouts, rejection of non-success and `text/html` answers, SHA-256 cache names with the audio extension kept, an atomic `.part` write, coroutine-cancelled calls, and a local `File` handed to the platform `MediaPlayer`. Not a Media3/ExoPlayer data source and no ExoPlayer code was copied. |
+| `app/src/main/java/com/anisequel/data/model/AiringCountdown.kt` | Added `formatAdaptive`, `remainingSeconds` and `formatAdaptiveAt`, adapted from `formatCountdownAdaptive` in `presentation/util/LocaleUtils.kt` and the absolute-time `secondsLeft` resolution in `domain/MediaDetails.kt`. Changes: accepts a `Long`, clamps negatives to `00:00` before formatting, formats with `Locale.US` for stable digits, and resolves from AniSequel's absolute `upcomingAiring` time and schedule fallback. The existing minute-prose `format` is AniSequel's own and unchanged. |
+| `app/src/main/java/com/anisequel/data/model/MediaAiring.kt` | Added `AiringLine.adaptiveCountdown`, populated from `formatAdaptiveAt` beside AniSequel's existing minute sentence and episode detail; the field is optional and defaults to the prose so existing callers keep their string contract. |
+| `app/src/main/java/com/anisequel/ui/components/detail/info/InfoAiring.kt` | Adopted the one-second `rememberLiveCountdownSeconds` cadence from `MediaInformationSection.kt` and the per-second strip cadence from `TrackingCard.kt`. Changes: drives AniSequel's existing `rememberAiringLine` producer from the single gated clock (one per Info page), keeps the absolute-time `upcomingAiring` schedule fallback, and pauses on `rememberIsResumed`. |
+| `app/src/main/java/com/anisequel/ui/components/detail/info/NovaInfoCards.kt` | Added `NovaNextEpisodeStrip`, adapted from `NextEpisodeStrip` / `NextEpisodeCountdownText` in `TrackingCard.kt`. Changes: redrawn with AniSequel's Material 3 Expressive surface, capsule clock badge and typography, driven by the shared `rememberAiringLine` clock and `AiringLine.adaptiveCountdown`, and labelled with AniSequel's "Episode 12 of 131" detail rather than an episode integer alone. The strip owns the page's single countdown clock instead of living inside the stats card. |
 
 ## AniSync license text
 

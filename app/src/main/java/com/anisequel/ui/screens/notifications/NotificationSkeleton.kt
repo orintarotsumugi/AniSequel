@@ -64,20 +64,14 @@ internal fun SkeletonCard(media: Boolean, phase: State<Float>) {
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ShimmerBox(
-                            modifier = Modifier.size(15.dp),
-                            shape = CircleShape,
-                            phase = phase
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        ShimmerBox(
-                            modifier = Modifier.width(68.dp).height(12.dp),
-                            shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
+                            modifier = Modifier.width(92.dp).height(20.dp),
+                            shape = RoundedCornerShape(percent = 50),
                             phase = phase
                         )
                         Spacer(Modifier.weight(1f))
                         ShimmerBox(
-                            modifier = Modifier.size(9.dp),
-                            shape = CircleShape,
+                            modifier = Modifier.width(36.dp).height(16.dp),
+                            shape = RoundedCornerShape(percent = 50),
                             phase = phase
                         )
                     }
@@ -124,11 +118,11 @@ internal fun SkeletonCard(media: Boolean, phase: State<Float>) {
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         ShimmerBox(
-                            modifier = Modifier.width(62.dp).height(11.dp),
-                            shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
+                            modifier = Modifier.width(86.dp).height(18.dp),
+                            shape = RoundedCornerShape(percent = 50),
                             phase = phase
                         )
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(6.dp))
                         ShimmerBox(
                             modifier = Modifier.fillMaxWidth(0.90f).height(15.dp),
                             shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
@@ -143,8 +137,8 @@ internal fun SkeletonCard(media: Boolean, phase: State<Float>) {
                     }
                     Spacer(Modifier.width(8.dp))
                     ShimmerBox(
-                        modifier = Modifier.size(9.dp),
-                        shape = CircleShape,
+                        modifier = Modifier.width(36.dp).height(16.dp),
+                        shape = RoundedCornerShape(percent = 50),
                         phase = phase
                     )
                 }

@@ -1,5 +1,18 @@
 package com.anisequel.data.model
 
+/*
+ * The adaptive-countdown field on [AiringLine] is adapted from AniSync
+ * (https://github.com/Marco-9456/AniSync) by Marco-9456 / Mohammed.Aldakhil,
+ * specifically the absolute-time `secondsLeft` resolution in
+ * `domain/MediaDetails.kt` and `formatCountdownAdaptive` in
+ * `presentation/util/LocaleUtils.kt`. AniSync is licensed under the GNU General
+ * Public License Version 3 (GPLv3); this file is distributed under those terms.
+ * Changes: the second-precision string is carried beside AniSequel's existing
+ * minute prose as an optional field defaulting to that prose, and derives from
+ * AniSequel's `upcomingAiring` schedule fallback. See
+ * `THIRD_PARTY_NOTICES.md`.
+ */
+
 /**
  * Where the viewer is in a title, and when the next episode arrives.
  *
@@ -72,7 +85,16 @@ data class AiringLine(
     /** "12 of 131", "12", or null when the episode number is not known. */
     val episodeDetail: String?,
     /** "in 5h 20m", "in 2d 4h", or "now". */
-    val countdown: String
+    val countdown: String,
+    /**
+     * The same airing as a second-precision timer for the live strip:
+     * "1d 02:30:12", "02:20:12", "06:52" or "00:00".
+     *
+     * Kept beside the minute sentence rather than replacing it: card and grid
+     * labels still read the prose form, while the dedicated next-episode strip
+     * ticks every second without changing any existing sentence contract.
+     */
+    val adaptiveCountdown: String = countdown
 ) {
     /** "Episode 12 of 131 airs in 5h 20m" - the whole sentence. */
     val sentence: String
@@ -92,6 +114,7 @@ data class AiringLine(
 fun MediaNode.airingLineAt(nowMillis: Long = System.currentTimeMillis()): AiringLine? {
     val upcoming = upcomingAiring(nowMillis) ?: return null
     val countdown = AiringCountdown.format(upcoming.airingAtSeconds, nowMillis) ?: return null
+    val adaptive = AiringCountdown.formatAdaptiveAt(upcoming.airingAtSeconds, nowMillis) ?: return null
     val episode = upcoming.episode
     // Zero is how AniList spells "not announced yet", so it is not a total: the
     // unguarded label printed "Episode 12 of 0" on exactly those titles.
@@ -101,7 +124,7 @@ fun MediaNode.airingLineAt(nowMillis: Long = System.currentTimeMillis()): Airing
         total != null -> "$episode of $total"
         else -> episode.toString()
     }
-    return AiringLine(detail, countdown)
+    return AiringLine(detail, countdown, adaptive)
 }
 
 /** The next episode and when, whichever AniList field carried it. */

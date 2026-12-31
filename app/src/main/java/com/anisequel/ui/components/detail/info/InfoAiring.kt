@@ -1,5 +1,19 @@
 package com.anisequel.ui.components.detail.info
 
+/*
+ * The live countdown clock is adapted from AniSync
+ * (https://github.com/Marco-9456/AniSync) by Marco-9456 / Mohammed.Aldakhil,
+ * specifically `rememberLiveCountdownSeconds` in
+ * `app/src/main/java/com/anisync/android/presentation/details/components/MediaInformationSection.kt`
+ * and the per-second `NextEpisodeStrip` in `details/components/TrackingCard.kt`.
+ * AniSync is licensed under the GNU General Public License Version 3 (GPLv3);
+ * this file is distributed under those terms. Changes: ticks the existing
+ * `rememberAiringLine` producer (so minute prose and the second-precision strip
+ * share one gated clock), keeps AniSequel's absolute-time `upcomingAiring`
+ * schedule fallback, and pauses with `rememberIsResumed` instead of running
+ * while backgrounded. See `THIRD_PARTY_NOTICES.md`.
+ */
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -15,11 +29,14 @@ import kotlinx.coroutines.delay
 /**
  * How often the airing line is recomputed.
  *
- * A minute, because [com.anisequel.data.model.AiringCountdown] speaks in whole
- * days, hours and minutes: recomputing faster would redraw the card to print the
- * same string.
+ * A second, because the dedicated next-episode strip prints
+ * [com.anisequel.data.model.AiringCountdown.formatAdaptive]'s second-precision
+ * timer. The prose sentence in [com.anisequel.data.model.AiringLine.sentence]
+ * still changes only when its minute changes; sharing this one producer keeps
+ * the page to a single countdown clock rather than adding a second timer for
+ * the strip.
  */
-private const val COUNTDOWN_TICK_MILLIS = 60_000L
+private const val COUNTDOWN_TICK_MILLIS = 1_000L
 
 /**
  * The next episode and how long until it, recomputed while the reader is
@@ -53,10 +70,11 @@ private const val COUNTDOWN_TICK_MILLIS = 60_000L
  *
  * ## Why there is only ever one of these on the page
  *
- * The callers are gated so exactly one of them asks: the stats strip takes it for
- * every airing anime and tells the details card to skip its row. Two countdowns a
- * scroll apart would tick out of step and disagree by up to a minute, which reads
- * as a bug in whichever one the reader looked at second.
+ * The callers are gated so exactly one of them asks: the dedicated next-episode
+ * strip takes it for every airing anime and tells the details card to skip its row.
+ * Two countdowns a scroll apart would tick out of step and disagree by up to a
+ * second (or a minute in the prose sentence), which reads as a bug in whichever
+ * one the reader looked at second.
  *
  * Null means there is no scheduled airing. At the release boundary the shared
  * formatter briefly says "now", so the reader does not lose the episode line

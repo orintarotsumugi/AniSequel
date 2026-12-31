@@ -73,6 +73,26 @@ class AiringLineTest {
     }
 
     @Test
+    fun `the live strip prints an adaptive second-precision timer`() {
+        assertEquals("1d 02:30:12", AiringCountdown.formatAdaptive(95_412))
+        assertEquals("02:20:12", AiringCountdown.formatAdaptive(8_412))
+        assertEquals("06:52", AiringCountdown.formatAdaptive(412))
+        assertEquals("00:12", AiringCountdown.formatAdaptive(12))
+        // Past the airing time the strip sits at zero rather than counting up.
+        assertEquals("00:00", AiringCountdown.formatAdaptive(0))
+        assertEquals("00:00", AiringCountdown.formatAdaptive(-5))
+    }
+
+    @Test
+    fun `the airing line carries both the prose and adaptive timers`() {
+        val known = anime(episodes = 131, episode = 12)
+
+        val line = known.airingLineAt(now)!!
+        assertEquals("in 5h 20m", line.countdown)
+        assertEquals("05:20:00", line.adaptiveCountdown)
+    }
+
+    @Test
     fun `a whole unit is not padded with a zero`() {
         // "in 5h 0m" reads as a stopped clock; the zero unit is dropped instead.
         assertEquals("in 5h", AiringCountdown.format(seconds + 5 * 3600, now))

@@ -14,6 +14,14 @@
         {
           "title": "Notification settings add alert history reset and category warning",
           "detail": "Background alerts now offer a confirmed Reset alert history action that forgets the account's delivery cursor and clears posted tray alerts before the next silent baseline. A warning appears when every event category is off, because checks would then advance without posting anything, and the background-alert card is split into its own file to keep the settings page focused."
+        },
+        {
+          "title": "Next-episode countdown gets a live second-precision strip",
+          "detail": "The Info page now shows a dedicated next-episode strip under the title/tracker controls with an AniSync-style adaptive timer that ticks every second (days, hours, minutes and seconds) and shares the page's single resume-gated clock. The existing minute-prose airing sentence stays unchanged in cards and grids, and the strip is shown for any scheduled airing anime regardless of whether it is tracked or has an announced episode total."
+        },
+        {
+          "title": "Notification inbox cards get expressive badges and clearer unread marks",
+          "detail": "Notification cards now show each category in a tonal capsule with its glyph and label, and unread rows carry a full 'NEW' capsule badge instead of a small dot, using the same Material 3 Expressive full-shape treatment as the header unread pill. Skeleton rows, section count badges and the inbox header were updated to match."
         }
       ]
     },

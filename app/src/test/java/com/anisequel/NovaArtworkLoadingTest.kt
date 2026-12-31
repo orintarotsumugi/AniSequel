@@ -138,8 +138,15 @@ class NovaArtworkLoadingTest {
             code.contains("val airing = if (media.isManga) null else rememberAiringLine(media)")
         )
         assertTrue(
-            "the strip no longer prints the sentence the model builds",
-            code.contains("targetState = airing?.sentence.orEmpty()")
+            "the dedicated next-episode strip no longer prints the second-precision " +
+                "countdown the model builds",
+            code.contains("airing.adaptiveCountdown")
+        )
+        assertTrue(
+            "the next-episode strip is not wired into the page independently of the " +
+                "progress card, so an untracked or unannounced-length show loses it",
+            source(page).contains("visible = novaHasAiring(media)") &&
+                source(page).contains("NovaNextEpisodeStrip(")
         )
         assertTrue(
             "the page does not tell the details grid to skip its own airing row, so " +

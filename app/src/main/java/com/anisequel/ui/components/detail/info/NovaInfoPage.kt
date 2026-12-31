@@ -93,18 +93,19 @@ import kotlinx.coroutines.launch
  *
  * 1. hero - art, poster, title, status capsule
  * 2. the planning row, only for a title that is not on a list yet
- * 3. the four stats and the airing countdown
- * 4. the wavy progress card
- * 5. friends watching it
- * 6. synopsis
- * 7. details
- * 8. categories (genres and weighted tags)
- * 9. trailer
- * 10. where to watch, external links, themes
- * 11. names/producers, rankings
- * 12. cast, seasons, franchise relations, staff
- * 13. AniList's recommendations for this title, for anime and manga alike (when a host supplies the slot)
- * 14. extras
+ * 3. the dedicated next-episode countdown strip for an airing anime
+ * 4. the four stats
+ * 5. the wavy progress card
+ * 6. friends watching it
+ * 7. synopsis
+ * 8. details
+ * 9. categories (genres and weighted tags)
+ * 10. trailer
+ * 11. where to watch, external links, themes
+ * 12. names/producers, rankings
+ * 13. cast, seasons, franchise relations, staff
+ * 14. AniList's recommendations for this title, for anime and manga alike (when a host supplies the slot)
+ * 15. extras
  *
  * This is a decision page - "what is this, how is it rated, where am I in it"
  * comes before the prose, which is what the screenshots the redesign was drawn
@@ -616,6 +617,18 @@ private fun InfoSectionScope.novaPageItems(
             }
         }
 
+        // The live next-episode timer sits directly under the title/tracker
+        // controls, above the comparison numbers: it is the page's most perishable
+        // fact and the one a currently airing show is opened to read. It owns the
+        // page's single countdown clock, and the Details grid is told to skip its row.
+        cardItem(
+            key = "nova_next_episode",
+            entranceKey = revealKey,
+            visible = novaHasAiring(media)
+        ) {
+            NovaNextEpisodeStrip(media = media, modifier = it)
+        }
+
         // The strip keeps its slot while the detail is in flight. It used to be
         // gated only on the data, so a summary node without a score dropped the card
         // and every section below it sat one card higher - then the detail landed and
@@ -676,9 +689,9 @@ private fun InfoSectionScope.novaPageItems(
                 },
                 isDetailLoading = isDetailLoading,
                 onOpenStudio = onOpenStudio,
-                // The stats strip above states the next episode on this page, for
-                // every anime with one. Letting the grid draw it too would put the
-                // same ticking sentence twice on one scroll.
+                // The dedicated next-episode strip above states the next episode on
+                // this page, for every anime with one. Letting the grid draw it too
+                // would put the same ticking countdown twice on one scroll.
                 showAiring = false,
                 modifier = it
             )
