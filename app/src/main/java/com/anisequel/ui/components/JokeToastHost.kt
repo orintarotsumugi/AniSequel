@@ -130,7 +130,8 @@ fun JokeToastHost(
             seen = seen,
             last = joke,
             tones = settingsNow.activeTones,
-            allowGolden = settingsNow.goldenJokesEnabled
+            allowGolden = settingsNow.goldenJokesEnabled,
+            goldenRate = settingsNow.goldenRate
         )
         showLine(draw.text, draw.isGolden)
     }

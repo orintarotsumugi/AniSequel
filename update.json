@@ -1,7 +1,7 @@
 {
-  "version": "3.7.5",
-  "version_code": 1445,
-  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.7.5",
-  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.7.5/anisequel-universal.apk",
-  "notes": "- Activity notifications now open the activity: Tapping an activity alert lands on the post card, or its place in the activity feed when the row is loaded, instead of jumping straight into the comment sheet. Comments and likers open from the card's own controls, and a standalone activity page replaces the profile destination so Back returns to where the notification was opened.\n- AniList links open in the app: Anime, manga, character, staff, studio and user links in profile bios, comments, activity posts and other Markdown now open their in-app pages instead of the browser, with a standalone character and staff profile route for links that have no title underneath them. Non-AniList links keep the existing external-open and copy fallback."
+  "version": "3.7.6",
+  "version_code": 1446,
+  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.7.6",
+  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.7.6/anisequel-universal.apk",
+  "notes": "- Golden jokes get harsher, longer and adjustable: The opt-in golden pool grew from 28 to 57 sharper, ruder lines, and golden toasts now stay on screen for 20 seconds by default instead of 14. A new How often control under Ani-chan lets readers choose Rare (the original 1 in 1,000), Occasional (1 in 250) or Frequent (1 in 50), and the warning copy shows the selected rate.\n- Joke system fixes and Settings cleanup: Golden lines now cycle through a shuffle bag of their own so the same insult cannot arrive twice in a row, and the golden roll has one tested rule shared by the host and the draw. The Settings search finds the golden controls by harsh, profanity, rate and frequency keywords, and the preview and reset controls moved to their own file to bring the joke tab back under the project size ceiling."
 }

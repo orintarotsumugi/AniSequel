@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -134,6 +135,10 @@ internal fun CoverRevealOverlay(
                 // Longer lens than the layer default; see SheetCoverFlight.
                 cameraDistance = 16f * density
                 shadowElevation = 12.dp.toPx() * sin(PI * p).toFloat() * visuals.shadowStrength
+                // Match the card flight's tinted ambient halo so the shadow
+                // belongs to the artwork rather than reading as neutral grey.
+                ambientShadowColor = coverBg
+                spotShadowColor = Color.Black
                 val blur = coverFlightEdgeBlurPx(visuals.edgeBlur, p, density)
                 renderEffect = if (blur > 0f) {
                     BlurEffect(blur, blur, TileMode.Clamp)
@@ -150,10 +155,22 @@ internal fun CoverRevealOverlay(
         val imageUrl = url.takeIf { it.isNotBlank() }
         if (imageUrl != null) {
             val context = LocalContext.current
+            // Pin the decode to the viewer's measured target frame, exactly as
+            // `SheetCoverFlight` pins its copy to the card's rectangle. Without a
+            // size resolver Coil's `AsyncImagePainter` re-resolves the request
+            // against the draw size, and this Box is re-measured at the travelling
+            // rectangle every frame - so the unpinned request was torn down and
+            // re-issued as the cover grew, which is what stalled and snapped the
+            // viewer's flight. The target frame is also the size the pager's own
+            // request resolved to, so this is a memory-cache hit rather than a
+            // second decode.
+            val decodeWidth = target.width.roundToInt().coerceAtLeast(1)
+            val decodeHeight = target.height.roundToInt().coerceAtLeast(1)
             AsyncImage(
-                model = remember(imageUrl, context) {
+                model = remember(imageUrl, context, decodeWidth, decodeHeight) {
                     ImageRequest.Builder(context)
                         .data(imageUrl)
+                        .size(decodeWidth, decodeHeight)
                         // The overlay is the transition itself; crossfading here would
                         // fight the reveal spring and can show a brief double image.
                         .crossfade(false)

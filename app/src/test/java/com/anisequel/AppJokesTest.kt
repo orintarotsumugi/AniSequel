@@ -1,5 +1,6 @@
 package com.anisequel
 
+import com.anisequel.domain.jokes.JokeGoldenRate
 import com.anisequel.domain.jokes.JokeTone
 import com.anisequel.ui.components.AppJokes
 import kotlin.random.Random
@@ -251,7 +252,70 @@ class AppJokesTest {
         )
     }
 
+    @Test
+    fun `the golden rate controls how often golden draws happen`() {
+        assertEquals(
+            "the shipped golden rate must stay the original one in a thousand",
+            com.anisequel.domain.jokes.GOLDEN_JOKE_ROLLS,
+            JokeGoldenRate.DEFAULT.rolls
+        )
+        JokeGoldenRate.entries.forEach { rate ->
+            assertTrue("a golden rate with a non-positive denominator", rate.rolls > 0)
+            assertTrue(rate.chanceLabel.contains(rate.rolls.toString()))
+            assertTrue(AppJokes.isGoldenRoll(0, rate.rolls))
+            assertFalse(AppJokes.isGoldenRoll(rate.rolls - 1, rate.rolls))
+        }
+
+        val rolledAtFrequentZero = AppJokes.drawJoke(
+            seen = mutableSetOf(),
+            last = "",
+            allowGolden = true,
+            goldenRate = JokeGoldenRate.FREQUENT,
+            random = BoundRandom { bound -> if (bound == JokeGoldenRate.FREQUENT.rolls) 0 else 1 }
+        )
+        assertTrue("a zero roll at the chosen rate did not produce a golden line", rolledAtFrequentZero.isGolden)
+
+        val notGolden = AppJokes.drawJoke(
+            seen = mutableSetOf(),
+            last = "",
+            allowGolden = true,
+            goldenRate = JokeGoldenRate.FREQUENT,
+            random = BoundRandom { bound -> if (bound == JokeGoldenRate.FREQUENT.rolls) 1 else 1 }
+        )
+        assertFalse("a non-zero roll produced a golden line", notGolden.isGolden)
+    }
+
+    @Test
+    fun `golden lines do not repeat back to back`() {
+        val seen = mutableSetOf<String>()
+        val first = AppJokes.drawJoke(
+            seen = seen,
+            last = "",
+            allowGolden = true,
+            random = ZeroRandom
+        )
+        val second = AppJokes.drawJoke(
+            seen = seen,
+            last = first.text,
+            allowGolden = true,
+            random = ZeroRandom
+        )
+
+        assertTrue(first.isGolden)
+        assertTrue(second.isGolden)
+        assertNotEquals(
+            "the golden pool repeated the same line twice in a row",
+            first.text,
+            second.text
+        )
+    }
+
     private object ZeroRandom : Random() {
         override fun nextBits(bitCount: Int): Int = 0
+    }
+
+    private class BoundRandom(private val pick: (Int) -> Int) : Random() {
+        override fun nextBits(bitCount: Int): Int = 0
+        override fun nextInt(until: Int): Int = pick(until)
     }
 }

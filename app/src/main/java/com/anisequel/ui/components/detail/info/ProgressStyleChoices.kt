@@ -17,8 +17,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,74 +67,111 @@ internal fun ProgressStyleChoices(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ProgressBarStyle.entries.forEach { style ->
-                    val active = style == selected
-                    Surface(
-                        onClick = { onSelect(style) },
-                        shape = RoundedCornerShape(ExpressiveShapes.MediumCorner),
-                        color = if (active) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.56f)
+            ProgressStyleOptions(
+                selected = selected,
+                onSelect = onSelect
+            )
+        }
+    }
+}
+
+/**
+ * The three preview cards without their surrounding sheet.
+ *
+ * The hold-to-pick sheet wraps them with a title and a tonal panel; the Details
+ * page editor places the same row inside its own progress section, where a
+ * second card-inside-a-card would read as a nested dialog. Keeping the options
+ * in one composable means both places show identical previews and can never
+ * drift apart.
+ *
+ * [optionTagPrefix] is optional because only the editor's UI tests address a
+ * specific card by tag. The tag is passed through the chip's own `testTag`
+ * slot rather than a caller `Modifier`, because the chip applies its own tag
+ * last and would otherwise overwrite the caller's.
+ */
+@Composable
+internal fun ProgressStyleOptions(
+    selected: ProgressBarStyle,
+    onSelect: (ProgressBarStyle) -> Unit,
+    modifier: Modifier = Modifier,
+    optionTagPrefix: String? = null
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        ProgressBarStyle.entries.forEach { style ->
+            val active = style == selected
+            Surface(
+                onClick = { onSelect(style) },
+                shape = RoundedCornerShape(ExpressiveShapes.MediumCorner),
+                color = if (active) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.56f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainer
+                },
+                border = BorderStroke(
+                    width = if (active) 2.dp else 1.dp,
+                    color = if (active) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    }
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .then(
+                        if (optionTagPrefix != null) {
+                            Modifier.testTag("${optionTagPrefix}_${style.storageValue}")
                         } else {
-                            MaterialTheme.colorScheme.surfaceContainer
-                        },
-                        border = BorderStroke(
-                            width = if (active) 2.dp else 1.dp,
-                            color = if (active) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                            }
-                        ),
+                            Modifier
+                        }
+                    )
+                    .semantics {
+                        role = Role.RadioButton
+                        this.selected = active
+                    }
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .semantics { role = Role.RadioButton }
+                            .fillMaxWidth()
+                            .height(32.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(32.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                InfoProgressBar(
-                                    progress = 0.64f,
-                                    style = style,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    height = 30.dp,
-                                    entranceKey = style,
-                                    animate = false
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = style.displayName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (active) {
-                                    Box(modifier = Modifier.size(2.dp))
-                                    Icon(
-                                        imageVector = AppVectorIcons.Done,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                }
-                            }
+                        InfoProgressBar(
+                            progress = 0.64f,
+                            style = style,
+                            modifier = Modifier.fillMaxWidth(),
+                            height = 30.dp,
+                            entranceKey = style,
+                            animate = false
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = style.displayName,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (active) {
+                            Box(modifier = Modifier.size(2.dp))
+                            Icon(
+                                imageVector = AppVectorIcons.Done,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(12.dp)
+                            )
                         }
                     }
                 }

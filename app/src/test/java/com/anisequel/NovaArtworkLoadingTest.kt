@@ -1,6 +1,7 @@
 package com.anisequel
 
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -108,7 +109,8 @@ class NovaArtworkLoadingTest {
         assertTrue(
             "the stats item is gated on the data again, so it can appear late and " +
                 "push the rest of the page down",
-            source(page).contains("visible = novaHasStats(media) || isDetailLoading")
+            source(page).contains("visible = novaHasStats(media) || novaHasAiring(media) ||") &&
+                source(page).contains("isDetailLoading || estimatedWatchTime != null")
         )
         val code = source(cards)
         assertTrue(
@@ -138,15 +140,23 @@ class NovaArtworkLoadingTest {
             code.contains("val airing = if (media.isManga) null else rememberAiringLine(media)")
         )
         assertTrue(
-            "the dedicated next-episode strip no longer prints the second-precision " +
+            "the merged countdown no longer prints the second-precision " +
                 "countdown the model builds",
-            code.contains("airing.adaptiveCountdown")
+            code.contains(".adaptiveCountdown")
         )
         assertTrue(
-            "the next-episode strip is not wired into the page independently of the " +
-                "progress card, so an untracked or unannounced-length show loses it",
-            source(page).contains("visible = novaHasAiring(media)") &&
-                source(page).contains("NovaNextEpisodeStrip(")
+            "the countdown row is not inside the stats card surface",
+            code.contains("testTag(\"nova_info_countdown\")")
+        )
+        assertFalse(
+            "the separate next-episode strip came back instead of living in the stats card",
+            source(page).contains("NovaNextEpisodeStrip(") ||
+                code.contains("fun NovaNextEpisodeStrip(")
+        )
+        assertTrue(
+            "the stats item is not kept for an airing-only anime, so an untracked or " +
+                "unannounced-length show loses its countdown",
+            source(page).contains("visible = novaHasStats(media) || novaHasAiring(media) ||")
         )
         assertTrue(
             "the page does not tell the details grid to skip its own airing row, so " +

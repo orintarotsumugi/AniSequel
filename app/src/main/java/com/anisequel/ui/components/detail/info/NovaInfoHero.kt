@@ -1,6 +1,5 @@
 package com.anisequel.ui.components.detail.info
 
-import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -185,7 +184,11 @@ internal fun NovaInfoHero(
     // Keyed on the type as well as the id, like `posterBounds` above: following a
     // relation across the anime/manga boundary reaches a different title that can
     // share this number, and the left-behind confirmation must not follow it.
-    var titleCopied by remember(media.namespaceKey) { mutableStateOf(false) }
+    var copyVisible by remember(media.namespaceKey) { mutableStateOf(false) }
+    // The pill's wording is kept while it exits: clearing the state to hide it
+    // must not blank the text mid-fade. The copy action writes the label before
+    // bumping the counter, so the pill always carries the fact just copied.
+    var copiedLabel by remember(media.namespaceKey) { mutableStateOf("Title copied") }
     // Keyed on a count, not on the flag: copying again while the confirmation
     // is still up sets `true` to `true`, which relaunches nothing, so the
     // second copy's confirmation hid on the first copy's timer. The count
@@ -195,11 +198,12 @@ internal fun NovaInfoHero(
     // the list node for the detail node under a live hero, so read the title
     // through state rather than capturing it.
     val currentTitle = rememberUpdatedState(media.displayName)
+    val currentPageUrl = rememberUpdatedState(media.pageUrl)
     LaunchedEffect(copyCount) {
         if (copyCount == 0) return@LaunchedEffect
-        titleCopied = true
+        copyVisible = true
         delay(COPY_CONFIRMATION_MILLIS)
-        titleCopied = false
+        copyVisible = false
     }
     val heroPosterShape = MaterialTheme.shapes.large
     val openCover: () -> Unit = { onOpenCover(posterBounds, posterCornerPx, heroPosterShape) }
@@ -332,7 +336,11 @@ internal fun NovaInfoHero(
             isFavouriteEnabled = isFavouriteEnabled,
             onToggleFavourite = onToggleFavourite,
             onClose = onClose,
-            onSearch = { openExternalUrlOrCopy(context, webSearchUrl(media)) },
+            onCopyLink = {
+                copyAniListLink(context, currentPageUrl.value)
+                copiedLabel = "Link copied"
+                copyCount += 1
+            },
             onOpenAniList = { openExternalUrlOrCopy(context, media.pageUrl) },
             onOpenAppearance = onOpenAppearance,
             onOpenPoster = onOpenPoster
@@ -364,6 +372,7 @@ internal fun NovaInfoHero(
                 onPosterCorner = { posterCornerPx = it },
                 onCopyTitle = {
                     copyTitle(context, currentTitle.value)
+                    copiedLabel = "Title copied"
                     copyCount += 1
                 },
                 onOpenStudio = onOpenStudio
@@ -382,7 +391,7 @@ internal fun NovaInfoHero(
             }
         }
 
-        HeroCopyConfirmation(visible = titleCopied)
+        HeroCopyConfirmation(visible = copyVisible, message = copiedLabel)
 
     }
 }
@@ -405,13 +414,14 @@ internal fun NovaInfoHero(
  *
  * It is the only action in the group that changes the account, so it is the one a
  * reader looks for first, and it sits at the leading edge where the eye lands. The
- * other four keep their order and their behaviour.
+ * other actions keep their order and their behaviour; the leading action after the
+ * heart copies this title's AniList link, replacing the old web-search shortcut.
  *
  * ## Narrow screens
  *
  * Five actions and four hairlines need 244dp, and the close control owns the other
  * 72dp of the row. On a screen too narrow for both, the capsule keeps the heart and
- * folds search, AniList, poster and appearance into an overflow menu rather than
+ * folds copy link, AniList, poster and appearance into an overflow menu rather than
  * clipping a column off the end - the heart is never the action that is hidden,
  * and no working action is removed. The threshold is computed from the actions this
  * page actually has, because a read-only page has one fewer.
@@ -425,7 +435,7 @@ private fun BoxScope.HeroTopControls(
     isFavouriteEnabled: Boolean,
     onToggleFavourite: (() -> Unit)?,
     onClose: () -> Unit,
-    onSearch: () -> Unit,
+    onCopyLink: () -> Unit,
     onOpenAniList: () -> Unit,
     onOpenAppearance: (() -> Unit)?,
     onOpenPoster: (() -> Unit)?
@@ -438,7 +448,15 @@ private fun BoxScope.HeroTopControls(
             .padding(12.dp)
             .testTag("nova_detail_back")
     ) {
-        HeroChrome(shape = CircleShape) {
+        // The close control is a flat glass disc, not the action capsule's
+        // HeroChrome. The capsule's 1dp white border and 6dp shadow are tuned
+        // for a wide multi-action pill; on a 48dp circle over busy key art they
+        // read as a glowing ring around the X. Keeping the same black glass with
+        // no border or shadow separates the icon without the halo.
+        Surface(
+            shape = CircleShape,
+            color = HERO_CHROME
+        ) {
             HeroIconButton(
                 icon = AppVectorIcons.InfoClose,
                 label = "Close",
@@ -456,7 +474,7 @@ private fun BoxScope.HeroTopControls(
     ) {
         val actions = listOfNotNull(
             onToggleFavourite,
-            onSearch,
+            onCopyLink,
             onOpenAniList,
             onOpenPoster,
             onOpenAppearance
@@ -471,7 +489,7 @@ private fun BoxScope.HeroTopControls(
                 isFavouriteBusy = isFavouriteBusy,
                 isFavouriteEnabled = isFavouriteEnabled,
                 onToggleFavourite = onToggleFavourite,
-                onSearch = onSearch,
+                onCopyLink = onCopyLink,
                 onOpenAniList = onOpenAniList,
                 onOpenAppearance = onOpenAppearance,
                 onOpenPoster = onOpenPoster
@@ -492,9 +510,9 @@ private fun BoxScope.HeroTopControls(
                         HeroDivider(Color.White)
                     }
                     HeroIconButton(
-                        icon = AppVectorIcons.Search,
-                        label = "Search the web",
-                        onClick = onSearch
+                        icon = AppVectorIcons.CopyLink,
+                        label = "Copy AniList link",
+                        onClick = onCopyLink
                     )
                     HeroDivider(Color.White)
                     HeroIconButton(
@@ -538,7 +556,7 @@ private fun HeroCompactActions(
     isFavouriteBusy: Boolean,
     isFavouriteEnabled: Boolean,
     onToggleFavourite: (() -> Unit)?,
-    onSearch: () -> Unit,
+    onCopyLink: () -> Unit,
     onOpenAniList: () -> Unit,
     onOpenAppearance: (() -> Unit)?,
     onOpenPoster: (() -> Unit)?
@@ -572,9 +590,9 @@ private fun HeroCompactActions(
                     onDismissRequest = { menuOpen = false }
                 ) {
                     HeroOverflowItem(
-                        label = "Search the web",
-                        icon = AppVectorIcons.Search,
-                        onClick = onSearch,
+                        label = "Copy AniList link",
+                        icon = AppVectorIcons.CopyLink,
+                        onClick = onCopyLink,
                         onDismiss = { menuOpen = false }
                     )
                     HeroOverflowItem(
@@ -669,12 +687,6 @@ private fun HeroChrome(
     ) {
         content()
     }
-}
-
-private fun webSearchUrl(media: MediaNode): String {
-    val kind = if (media.isManga) "manga" else "anime"
-    val query = media.title?.displayTitle.orEmpty().ifBlank { media.id.toString() }
-    return "https://duckduckgo.com/?q=" + Uri.encode("$query $kind")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1000,7 +1012,7 @@ private fun HeroEntryPill(
  * the back control and the action capsule.
  */
 @Composable
-private fun BoxScope.HeroCopyConfirmation(visible: Boolean) {
+private fun BoxScope.HeroCopyConfirmation(visible: Boolean, message: String) {
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
@@ -1011,7 +1023,7 @@ private fun BoxScope.HeroCopyConfirmation(visible: Boolean) {
             .align(Alignment.BottomCenter)
             .padding(bottom = 86.dp)
     ) {
-        TitleCopiedPill()
+        TitleCopiedPill(message = message)
     }
 }
 

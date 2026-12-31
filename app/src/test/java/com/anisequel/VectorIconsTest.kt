@@ -163,6 +163,16 @@ class VectorIconsTest {
     }
 
     /**
+     * The trailer disc's play mark is its own centred glyph, not Material's
+     * PlayArrow with a padding fudge: that pushed the triangle off the circle.
+     */
+    @Test
+    fun `the trailer play action uses the centred custom glyph`() {
+        assertEquals("PlayAction", AppVectorIcons.PlayAction.name)
+        assertEquals("PlayAction", AppCustomVectors.PlayAction.name)
+    }
+
+    /**
      * Four settings/profile controls used to wear a Material glyph that named
      * another feature's picture: Help wore the manga book, About and Post wore a
      * quotation mark, Export wore a photo. This pins the replacements so a future

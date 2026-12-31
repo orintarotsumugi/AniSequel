@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,6 +57,7 @@ import com.anisequel.data.model.posterColor
 import com.anisequel.data.repository.InfoBackdropBlur
 import com.anisequel.data.repository.InfoBackdropSource
 import com.anisequel.data.repository.InfoBackdropTint
+import com.anisequel.domain.ui.ProgressBarStyle
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.BackdropFit
 import com.anisequel.ui.components.PannableBackdrop
@@ -100,11 +103,13 @@ internal fun InfoAppearanceEditor(
     source: InfoBackdropSource,
     blur: InfoBackdropBlur,
     tint: InfoBackdropTint,
+    progressStyle: ProgressBarStyle,
     showWatchTime: Boolean,
     showWatchOrder: Boolean,
     onSelectSource: (InfoBackdropSource) -> Unit,
     onSelectBlur: (InfoBackdropBlur) -> Unit,
     onSelectTint: (InfoBackdropTint) -> Unit,
+    onSelectProgressStyle: (ProgressBarStyle) -> Unit,
     onShowWatchTimeChange: (Boolean) -> Unit,
     onShowWatchOrderChange: (Boolean) -> Unit,
     onReset: () -> Unit,
@@ -131,7 +136,7 @@ internal fun InfoAppearanceEditor(
                     // pixels.
                     .statusBarsPadding()
                     .immersiveDisplayInsets(immersive)
-                    .padding(start = 10.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+                    .padding(start = 16.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
@@ -153,19 +158,13 @@ internal fun InfoAppearanceEditor(
                     Text(
                         text = "Details page",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.ExtraBold
                     )
                     Text(
-                        text = "Changes are saved as you pick them",
+                        text = "Changes save as you pick them",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-                TextButton(
-                    onClick = onClose,
-                    modifier = Modifier.testTag("info_appearance_done")
-                ) {
-                    Text("Done", fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -180,33 +179,48 @@ internal fun InfoAppearanceEditor(
                     .padding(bottom = if (immersive) 12.dp else 0.dp)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp)
+                    .padding(bottom = 28.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = AppVectorIcons.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = "LIVE PREVIEW",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "Live preview",
+                        style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
+                    Spacer(modifier = Modifier.weight(1f))
+                    Surface(
+                        shape = ExpressiveShapes.pill,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                    ) {
+                        Text(
+                            text = "Saves instantly",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 InfoAppearancePreview(
                     media = media,
                     source = source,
                     blur = blur,
-                    tint = tint
+                    tint = tint,
+                    progressStyle = progressStyle
                 )
 
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(24.dp))
+                AppearanceSectionHeading(
+                    title = "Page artwork",
+                    subtitle = "What stays behind the cards as you scroll."
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
                 AppearanceGroup(
                     title = "Backdrop",
                     subtitle = "Which artwork the page keeps behind its cards."
@@ -235,7 +249,7 @@ internal fun InfoAppearanceEditor(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 AppearanceGroup(
                     title = "Softness",
                     subtitle = if (backdropOn) {
@@ -254,7 +268,7 @@ internal fun InfoAppearanceEditor(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 AppearanceGroup(
                     title = "Colour tint",
                     subtitle = if (backdropOn) {
@@ -274,86 +288,81 @@ internal fun InfoAppearanceEditor(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(24.dp))
+                AppearanceSectionHeading(
+                    title = "Progress",
+                    subtitle = "Choose how watched-progress bars are drawn, here and on the page at once."
+                )
+                Spacer(modifier = Modifier.height(10.dp))
                 AppearanceGroup(
-                    title = "Estimated time watched",
-                    subtitle = "The watch-time line and its episode progress bar under the stats."
+                    title = "Progress bar style",
+                    subtitle = "Holding a progress card on the page opens the same choice later."
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("info_appearance_watch_time"),
-                        verticalAlignment = Alignment.CenterVertically
+                    ProgressStyleOptions(
+                        selected = progressStyle,
+                        onSelect = onSelectProgressStyle,
+                        optionTagPrefix = "info_appearance_progress"
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(ExpressiveShapes.MediumCorner),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (showWatchTime) "Shown" else "Hidden",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = if (showWatchTime) {
-                                    "Watched episodes times the runtime, with the share of the series."
-                                } else {
-                                    "The page keeps the rest of its stats and progress card."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = showWatchTime,
-                            onCheckedChange = onShowWatchTimeChange,
-                            modifier = Modifier
-                                .semantics {
-                                    contentDescription = "Estimated time watched"
-                                }
-                                .testTag("info_appearance_watch_time_switch")
+                        Text(
+                            text = progressStyle.blurb,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(24.dp))
+                AppearanceSectionHeading(
+                    title = "Page sections",
+                    subtitle = "Optional blocks that live inside the Details page."
+                )
+                Spacer(modifier = Modifier.height(10.dp))
                 AppearanceGroup(
-                    title = "Watch order",
-                    subtitle = "The Watch Order page and its tab in the title capsule."
+                    title = "Watch blocks",
+                    subtitle = "Everything else stays on the page."
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("info_appearance_watch_order"),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (showWatchOrder) "Shown" else "Hidden",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = if (showWatchOrder) {
-                                    "Watch Order opens from the title capsule and shows the full franchise sequence."
-                                } else {
-                                    "The Watch Order tab is hidden. Turn it back on here any time."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = showWatchOrder,
-                            onCheckedChange = onShowWatchOrderChange,
-                            modifier = Modifier
-                                .semantics { contentDescription = "Watch order" }
-                                .testTag("info_appearance_watch_order_switch")
-                        )
-                    }
+                    AppearanceSwitchRow(
+                        title = if (showWatchTime) "Shown" else "Hidden",
+                        subtitle = if (showWatchTime) {
+                            "Watched episodes times the runtime, with the share of the series."
+                        } else {
+                            "The page keeps the rest of its stats and progress card."
+                        },
+                        checked = showWatchTime,
+                        onCheckedChange = onShowWatchTimeChange,
+                        description = "Estimated time watched",
+                        rowTag = "info_appearance_watch_time",
+                        switchTag = "info_appearance_watch_time_switch"
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    AppearanceSwitchRow(
+                        title = if (showWatchOrder) "Shown" else "Hidden",
+                        subtitle = if (showWatchOrder) {
+                            "Watch Order opens from the title capsule and shows the full franchise sequence."
+                        } else {
+                            "The Watch Order tab is hidden. Turn it back on here any time."
+                        },
+                        checked = showWatchOrder,
+                        onCheckedChange = onShowWatchOrderChange,
+                        description = "Watch order",
+                        rowTag = "info_appearance_watch_order",
+                        switchTag = "info_appearance_watch_order_switch"
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(18.dp))
                 TextButton(
                     onClick = onReset,
-                    modifier = Modifier.testTag("info_appearance_reset")
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("info_appearance_reset")
                 ) {
                     Icon(
                         imageVector = AppVectorIcons.Restore,
@@ -361,10 +370,10 @@ internal fun InfoAppearanceEditor(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Reset this page to its default")
+                    Text("Reset this page to default")
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 ExpressivePrimaryButton(
                     text = "Done",
                     onClick = onClose,
@@ -386,7 +395,8 @@ private fun InfoAppearancePreview(
     media: MediaNode,
     source: InfoBackdropSource,
     blur: InfoBackdropBlur,
-    tint: InfoBackdropTint
+    tint: InfoBackdropTint,
+    progressStyle: ProgressBarStyle
 ) {
     // The preview draws the source the reader chose, not the AniList cover: a
     // preview that ignores the BetterPosters setting is a picture of an app the
@@ -567,10 +577,34 @@ private fun InfoAppearancePreview(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
-                            Text(
-                                text = "Synopsis",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Progress",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "64%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            // The real bar drawing at a fixed share with animation
+                            // off: changing the picker above must show the new
+                            // wave, bar or rocket instantly without replaying an
+                            // entrance inside the preview.
+                            InfoProgressBar(
+                                progress = 0.64f,
+                                style = progressStyle,
+                                modifier = Modifier.fillMaxWidth(),
+                                height = 32.dp,
+                                entranceKey = progressStyle,
+                                animate = false
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
@@ -579,7 +613,7 @@ private fun InfoAppearancePreview(
                                     "read, still the title's own colour.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 3,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -609,6 +643,25 @@ private fun PreviewChip(label: String, content: Color) {
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )
     }
+}
+
+/** A section heading outside the cards, so the page reads in three clear groups. */
+@Composable
+private fun AppearanceSectionHeading(
+    title: String,
+    subtitle: String
+) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.ExtraBold
+    )
+    Spacer(modifier = Modifier.height(2.dp))
+    Text(
+        text = subtitle,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 /** One labelled block of choices, with the same card language as the page. */
@@ -642,13 +695,60 @@ private fun AppearanceGroup(
 }
 
 /**
- * A wrapping-free row of single-choice chips.
+ * A label and description beside the switch that controls a page block.
  *
- * The lists here are three and two entries long, so a row is enough; a `FlowRow`
- * would wrap the third chip under the first two on a large font scale, which is
- * not wrong but makes the one-line answer to the question take two. `weight`
- * would stretch a two-option row into two huge targets, so the chips hug.
+ * The row tag and the switch tag both survive from the old inline rows; tests and
+ * the editor's own source assertions address them by name.
  */
+@Composable
+private fun AppearanceSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    description: String,
+    rowTag: String,
+    switchTag: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(rowTag),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier
+                .semantics { contentDescription = description }
+                .testTag(switchTag)
+        )
+    }
+}
+
+/**
+ * A wrapping row of single-choice chips.
+ *
+ * The lists are short and fit on one line at normal type size, so the row still
+ * reads as one answer. At a large font scale or narrow width, a fixed Row clipped
+ * the last chip; FlowRow drops it onto a second line instead. The chips hug
+ * rather than taking weight, because stretching a two-option row into two huge
+ * targets made the choice feel like a full-width segmented control.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChoiceRow(
     options: List<String>,
@@ -658,9 +758,9 @@ private fun ChoiceRow(
     enabled: Boolean = true,
     onSelect: (Int) -> Unit
 ) {
-    Row(
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         options.forEachIndexed { index, label ->
             ExpressiveStateChip(
@@ -670,7 +770,11 @@ private fun ChoiceRow(
                 minTouchTargetHeight = 48.dp,
                 role = Role.RadioButton,
                 onClickLabel = "Use $label",
-                modifier = Modifier.testTag("${testTagPrefix}_${storageKeys[index]}")
+                // Passed through the chip's own tag slot: the chip applies its
+                // own testTag after the caller's modifier, so Modifier.testTag
+                // here was being overwritten and the old tags never reached the
+                // semantics tree.
+                testTag = "${testTagPrefix}_${storageKeys[index]}"
             )
         }
     }

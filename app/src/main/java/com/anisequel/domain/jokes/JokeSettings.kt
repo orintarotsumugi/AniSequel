@@ -273,11 +273,46 @@ enum class JokeTextEffect(
     }
 }
 
-/** The denominator for the opt-in golden-joke roll. */
+/** The denominator for the default golden-joke roll; the other arms live in [JokeGoldenRate]. */
 const val GOLDEN_JOKE_ROLLS = 1_000
 
-/** Golden lines get a little more reading time than an ordinary toast. */
-const val GOLDEN_JOKE_VISIBLE_MILLIS = 14_000L
+/**
+ * How often the opt-in golden pool may interrupt an ordinary draw.
+ *
+ * The roll used to be a single private constant, so a reader who wanted to meet
+ * the harsher lines more (or less) often had no lever at all. The denominator is
+ * now a choice, with the original one-in-a-thousand arm as the default so an
+ * existing install sees no change until it asks for one.
+ *
+ * [rolls] is the denominator of "one in [rolls]" and is always positive; the
+ * settings screen displays the same number the draw uses, which is why it lives
+ * in the domain beside the timing rules rather than as a UI-only label.
+ */
+enum class JokeGoldenRate(
+    val storageValue: String,
+    val displayName: String,
+    val rolls: Int
+) {
+    RARE("rare", "Rare", GOLDEN_JOKE_ROLLS),
+    OCCASIONAL("occasional", "Occasional", 250),
+    FREQUENT("frequent", "Frequent", 50);
+
+    val chanceLabel: String get() = "About 1 in ${rolls} lines."
+
+    companion object {
+        val DEFAULT = RARE
+
+        /** An unknown stored value keeps the shipped rarity rather than throwing. */
+        fun fromStorage(value: String?): JokeGoldenRate =
+            entries.firstOrNull { it.storageValue == value } ?: DEFAULT
+    }
+}
+
+/**
+ * Golden lines outstay every timed ordinary dwell: they are longer and harsher,
+ * and at the old 14 seconds a reader was still reading when the pill left.
+ */
+const val GOLDEN_JOKE_VISIBLE_MILLIS = 20_000L
 
 /** The result of a draw, including the presentation contract for a golden line. */
 data class JokeDraw(val text: String, val isGolden: Boolean = false)
@@ -329,6 +364,8 @@ data class JokeSettings(
     val textEffect: JokeTextEffect = JokeTextEffect.DEFAULT,
     /** Opt-in because golden lines are intentionally harsh and may contain profanity. */
     val goldenJokesEnabled: Boolean = false,
+    /** How often the golden pool can replace an ordinary draw while it is enabled. */
+    val goldenRate: JokeGoldenRate = JokeGoldenRate.DEFAULT,
     /**
      * Draw the pill with the line and the heart only.
      *

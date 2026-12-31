@@ -228,6 +228,29 @@ class InfoBackdropWiringTest {
         )
     }
 
+    /**
+     * The overlay is laid out at the travelling rectangle every frame, and an
+     * unpinned Coil request re-resolves against that draw size - so it was torn
+     * down and re-issued while the artwork grew, stalling and snapping the flight.
+     * It has to ask for the landing frame's size up front.
+     */
+    @Test
+    fun `the viewer overlay pins its request to the landing frame`() {
+        val file = source(reveal)
+
+        assertTrue(
+            "the viewer's overlay requests the artwork without a stable decode size, " +
+                "so the travelling layout re-issues the request every frame",
+            file.contains("val decodeWidth = target.width.roundToInt().coerceAtLeast(1)") &&
+                file.contains("val decodeHeight = target.height.roundToInt().coerceAtLeast(1)") &&
+                file.contains(".size(decodeWidth, decodeHeight)")
+        )
+        assertFalse(
+            "the overlay's image request is remembered only on the URL and context",
+            file.contains("remember(imageUrl, context) {")
+        )
+    }
+
     private fun findProjectRoot(): File {
         val start = File(System.getProperty("user.dir") ?: ".")
         var candidate: File? = start

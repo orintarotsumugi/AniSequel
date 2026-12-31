@@ -183,15 +183,17 @@ internal fun NovaTrailerCard(
                         // means the trailer has no video here and the tap looks for
                         // one. The two are not the same promise.
                         imageVector = if (videoId != null) {
-                            AppVectorIcons.Play
+                            // A purpose-drawn Material-style triangle whose centroid is
+                            // on the viewport's centre. The old PlayArrow plus a 3dp
+                            // start padding widened its layout box and sat visibly off
+                            // centre to the right in the circle.
+                            AppVectorIcons.PlayAction
                         } else {
                             AppVectorIcons.Search
                         },
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier
-                            .padding(start = if (videoId != null) 3.dp else 0.dp)
-                            .size(26.dp)
+                        modifier = Modifier.size(26.dp)
                     )
                 }
             }

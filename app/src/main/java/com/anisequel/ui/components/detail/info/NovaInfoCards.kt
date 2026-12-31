@@ -1,22 +1,27 @@
 package com.anisequel.ui.components.detail.info
 
 /*
- * `NovaNextEpisodeStrip` is adapted from AniSync
+ * The countdown row inside `NovaStatsCard` is adapted from AniSync
  * (https://github.com/Marco-9456/AniSync) by Marco-9456 / Mohammed.Aldakhil,
  * specifically `NextEpisodeStrip` / `NextEpisodeCountdownText` in
  * `app/src/main/java/com/anisync/android/presentation/details/components/TrackingCard.kt`.
  * AniSync is licensed under the GNU General Public License Version 3 (GPLv3);
  * this file is distributed under those terms. Changes: redrawn in AniSequel's
- * Material 3 Expressive surface/badge style, driven by the shared
- * `rememberAiringLine` clock and `AiringLine.adaptiveCountdown`, and labelled
- * with the same episode detail the details grid uses ("12 of 131") rather than
- * an episode integer alone. See `THIRD_PARTY_NOTICES.md`.
+ * Material 3 Expressive surface/badge style and merged back into the single
+ * stats card under the comparison numbers (the separate strip was removed),
+ * driven by the shared `rememberAiringLine` clock and
+ * `AiringLine.adaptiveCountdown`, and labelled with the same episode detail the
+ * details grid uses ("12 of 131") rather than an episode integer alone. See
+ * `THIRD_PARTY_NOTICES.md`.
  */
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -188,10 +193,12 @@ internal fun novaLengthLabel(media: MediaNode): String = when {
  * headings, which is the duplication the details card's own KDoc argues against.
  * This card owns the four numbers; the details card owns the rest.
  *
- * The next-episode countdown moved out of this strip into
- * [NovaNextEpisodeStrip], directly under the title/tracker controls: a live
- * countdown is the page's most perishable fact and belongs above the comparison
- * numbers rather than inside their row.
+ * The live next-episode countdown sits under the four numbers in this same
+ * card, separated by a seam: it is the page's most perishable fact, and keeping
+ * it in the stats surface means the reader sees the score, length and airing
+ * together instead of reading a separate card for one sentence. It is driven by
+ * the page's single `rememberAiringLine` clock, and the details grid is told to
+ * skip its own airing row so the countdown never appears twice.
  */
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -252,12 +259,17 @@ internal fun NovaStatsCard(
     // app opens to one stop; this one is no longer the exception.
     val sheetState = rememberFullHeightSheetState()
     val stats = remember(media) { novaStatsFor(media) }
+    // Only anime carry `nextAiringEpisode`. The countdown is drawn here for any
+    // anime with an airing, independent of the progress card (which needs an
+    // announced episode total) and of tracking, and the details grid is told to
+    // skip its own row so there is still exactly one clock per page.
+    val airing = if (media.isManga) null else rememberAiringLine(media)
     // Loading and *empty*: a summary node that already carries some numbers keeps
     // them on screen while the rest arrives, rather than replacing live data with
     // shimmer it already has.
     val hasWatchTime = estimatedWatchTime != null
-    val placeholder = isLoading && stats.isEmpty() && !hasWatchTime
-    if (stats.isEmpty() && !placeholder && !hasWatchTime) return
+    val placeholder = isLoading && stats.isEmpty() && airing == null && !hasWatchTime
+    if (stats.isEmpty() && airing == null && !placeholder && !hasWatchTime) return
 
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -298,6 +310,90 @@ internal fun NovaStatsCard(
                                 entranceKey = media.namespaceKey,
                                 onClick = { selectedStat = stat.label }
                             )
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = airing != null,
+                enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
+                    expandVertically(animationSpec = ExpressiveMotion.FastSpatialSize),
+                exit = fadeOut(animationSpec = ExpressiveMotion.FastEffects) +
+                    shrinkVertically(animationSpec = ExpressiveMotion.FastSpatialSize)
+            ) {
+                val currentAiring = airing ?: return@AnimatedVisibility
+                val episodeLabel =
+                    currentAiring.episodeDetail?.let { "Episode $it" } ?: "Next episode"
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // A divider rather than a second card: the countdown belongs to
+                    // the stats surface, and a seam inside one surface is a weaker
+                    // boundary than a second card around a single sentence.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(
+                                MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.18f)
+                            )
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("nova_info_countdown"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(ExpressiveShapes.full)
+                                .background(
+                                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = AppVectorIcons.Schedule,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = episodeLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(
+                                    alpha = 0.74f
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "Airs in",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(
+                                        alpha = 0.74f
+                                    )
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = currentAiring.adaptiveCountdown,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }
@@ -641,87 +737,6 @@ private fun NovaStatsPlaceholder(media: MediaNode) {
  * and the content cannot disagree. */
 internal fun novaHasStats(media: MediaNode): Boolean = novaStatsFor(media).isNotEmpty()
 
-/** Whether the dedicated next-episode strip has an aired-or-upcoming anime slot. */
+/** Whether [NovaStatsCard] has an aired-or-upcoming anime countdown to draw. */
 internal fun novaHasAiring(media: MediaNode): Boolean =
     !media.isManga && media.airingCountdown() != null
-
-/**
- * The dedicated next-episode countdown, directly under the hero/tracker cards.
- *
- * Adapted from AniSync's `NextEpisodeStrip`: a tonal surface with a clock badge
- * and the live timer. It owns the page's single [rememberAiringLine] clock, so
- * the minute sentence in [com.anisequel.data.model.AiringLine.sentence] and the
- * second-precision strip tick from the same producer and cannot disagree.
- */
-@Composable
-internal fun NovaNextEpisodeStrip(
-    media: MediaNode,
-    modifier: Modifier = Modifier
-) {
-    val airing = if (media.isManga) null else rememberAiringLine(media)
-    if (airing == null) return
-    val episodeLabel = airing.episodeDetail?.let { "Episode $it" } ?: "Next episode"
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-        ),
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("nova_next_episode_strip")
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(ExpressiveShapes.full)
-                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.86f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = AppVectorIcons.Schedule,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = episodeLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "Airs in",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = airing.adaptiveCountdown,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontFeatureSettings = "tnum"
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
-        }
-    }
-}

@@ -631,9 +631,12 @@ object AppCustomVectors {
      * The Material filled `Close` is a solid polygon: at the 19dp the hero's
      * translucent circle gives it, the two bars nearly touch where they cross and
      * the centre closes into a small knot. On a busy banner that knot reads as a
-     * shape *inside* the button rather than as an X. Two round-capped strokes keep
-     * the crossing open at that size and match the hand-authored controls around
-     * it; the Material glyph stays on the surfaces that draw it at 22dp or larger.
+     * shape *inside* the button rather than as an X. This is the Material 3 close
+     * redrawn as two round-capped strokes sized to its 24f frame - the previous
+     * pass stopped at 6.8..17.2, so at 19dp the cross sat small in its circle with
+     * a wide ring of empty space around it. The bars now span 5.8..18.2, centred
+     * on 12 and evenly inset, so the glyph fills the same optical box as the
+     * Material glyph without knotting at the centre.
      */
     val InfoClose: ImageVector by lazy {
         ImageVector.Builder(
@@ -645,14 +648,48 @@ object AppCustomVectors {
         ).apply {
             path(
                 stroke = SolidColor(Color.White),
-                strokeLineWidth = 2.2f,
+                strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round
             ) {
-                moveTo(6.8f, 6.8f)
-                lineTo(17.2f, 17.2f)
-                moveTo(17.2f, 6.8f)
-                lineTo(6.8f, 17.2f)
+                moveTo(5.8f, 5.8f)
+                lineTo(18.2f, 18.2f)
+                moveTo(18.2f, 5.8f)
+                lineTo(5.8f, 18.2f)
+            }
+        }.build()
+    }
+
+    /**
+     * The Material 3 play mark, centred for a circular action button.
+     *
+     * `Icons.Default.PlayArrow` is drawn as M8,5 v14 l11,-7 z, whose triangle
+     * sits slightly left of the viewport's optical centre. The trailer card tried
+     * to correct that with `padding(start = 3.dp)` at 26dp, but the padding also
+     * widened the layout box, and the icon ended up visibly off-centre to the
+     * right. This keeps the same filled triangle and rounded joins with its
+     * centroid on x = 12 (vertices 8, 20, 8), so the layout can centre it with no
+     * padding fudge.
+     */
+    val PlayAction: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "PlayAction",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                fill = SolidColor(Color.White),
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.4f,
+                strokeLineJoin = StrokeJoin.Round,
+                pathFillType = PathFillType.NonZero
+            ) {
+                moveTo(8f, 5f)
+                lineTo(20f, 12f)
+                lineTo(8f, 19f)
+                close()
             }
         }.build()
     }

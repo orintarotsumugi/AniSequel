@@ -155,26 +155,30 @@ internal data class CoverFlightCurve(
          *
          * Kept small on purpose: a flight is a hand-off between two rectangles,
          * not a performer. The bow stays under a tenth of the smaller cover's
-         * width, the S-bend under a fortieth, and the 3D turns under three
+         * width, the S-bend under a thirtieth, and the 3D turns under a few
          * degrees, so even the largest variation still lands exactly on the
          * poster and reads as a flourish rather than a wobble. The amplitudes
          * used to be about twice this and were scaled by the average of the two
          * covers, which on a card opening into the full-screen viewer pushed the
          * artwork far enough off its path to look like it had jumped.
+         *
+         * The lift and 3D bank are a little stronger than the original pass so
+         * the cover visibly floats and turns as it travels; the corridor cap is
+         * what keeps that flourish from wandering across the page.
          */
         fun random(seed: Int): CoverFlightCurve {
             val random = Random(seed)
             val direction = if (random.nextBoolean()) 1f else -1f
-            val side = direction * random.between(0.04f, 0.10f)
-            val drift = random.signed(0.025f)
-            val lift = random.signed(0.04f)
-            val zoom = random.between(0.015f, 0.045f)
-            val tilt = direction * random.between(0.5f, 2.2f)
+            val side = direction * random.between(0.05f, 0.10f)
+            val drift = random.signed(0.03f)
+            val lift = random.signed(0.055f)
+            val zoom = random.between(0.025f, 0.06f)
+            val tilt = direction * random.between(0.8f, 2.6f)
             // Half the opens get an S-bend, so a run of opens alternates between
             // one broad arc and an arc that changes mind halfway.
-            val swing = if (random.nextBoolean()) random.signed(0.025f) else 0f
-            val pitch = random.signed(2.5f)
-            val yaw = random.signed(3f)
+            val swing = if (random.nextBoolean()) random.signed(0.03f) else 0f
+            val pitch = random.signed(3f)
+            val yaw = random.signed(4f)
             return CoverFlightCurve(side, drift, lift, zoom, tilt, swing, pitch, yaw)
         }
 

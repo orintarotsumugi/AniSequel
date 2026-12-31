@@ -29,12 +29,12 @@ import kotlinx.coroutines.delay
 /**
  * How often the airing line is recomputed.
  *
- * A second, because the dedicated next-episode strip prints
+ * A second, because the countdown row in `NovaStatsCard` prints
  * [com.anisequel.data.model.AiringCountdown.formatAdaptive]'s second-precision
  * timer. The prose sentence in [com.anisequel.data.model.AiringLine.sentence]
  * still changes only when its minute changes; sharing this one producer keeps
  * the page to a single countdown clock rather than adding a second timer for
- * the strip.
+ * the card.
  */
 private const val COUNTDOWN_TICK_MILLIS = 1_000L
 
@@ -70,8 +70,8 @@ private const val COUNTDOWN_TICK_MILLIS = 1_000L
  *
  * ## Why there is only ever one of these on the page
  *
- * The callers are gated so exactly one of them asks: the dedicated next-episode
- * strip takes it for every airing anime and tells the details card to skip its row.
+ * The callers are gated so exactly one of them asks: the stats card takes it for
+ * every airing anime and tells the details card to skip its row.
  * Two countdowns a scroll apart would tick out of step and disagree by up to a
  * second (or a minute in the prose sentence), which reads as a bug in whichever
  * one the reader looked at second.

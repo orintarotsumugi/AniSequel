@@ -49,7 +49,7 @@ import com.anisequel.ui.components.expressive.ExpressiveShapes
  * land on it.
  */
 @Composable
-internal fun TitleCopiedPill() {
+internal fun TitleCopiedPill(message: String = "Title copied") {
     Surface(
         shape = ExpressiveShapes.pill,
         color = Color.Black.copy(alpha = 0.62f),
@@ -67,7 +67,7 @@ internal fun TitleCopiedPill() {
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = "Title copied",
+                text = message,
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White,
                 fontWeight = FontWeight.Bold
@@ -87,6 +87,18 @@ internal fun TitleCopiedPill() {
 internal fun copyTitle(context: Context, title: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     clipboard?.setPrimaryClip(ClipData.newPlainText("AniList title", title))
+}
+
+/**
+ * Puts the title's AniList link on the clipboard.
+ *
+ * Same platform contract as [copyTitle] and `CopyLinkRow`: a plain-text clip,
+ * tolerating a device that publishes no clipboard service rather than crashing
+ * the hero. Used by the top-bar copy action that replaced Search the web.
+ */
+internal fun copyAniListLink(context: Context, url: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    clipboard?.setPrimaryClip(ClipData.newPlainText("AniList link", url))
 }
 
 /** A translucent chip over artwork, so it stays legible on any still. */
