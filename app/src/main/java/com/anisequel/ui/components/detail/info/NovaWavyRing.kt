@@ -190,7 +190,7 @@ private fun rememberNovaRingFill(
     animate: Boolean,
     entranceKey: Any?
 ): Animatable<Float, AnimationVector1D> {
-    val entranceOpen = remember(entranceKey) { LocalInfoEntranceOpen.current }
+    val entranceOpen = LocalInfoEntranceOpen.current
     var played by rememberSaveable(entranceKey) { mutableStateOf(!entranceOpen) }
     val fill = remember(entranceKey) {
         Animatable(

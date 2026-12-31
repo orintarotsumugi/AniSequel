@@ -144,7 +144,7 @@ internal fun InfoProgressBar(
     // Read once, like sectionReveal's gate: a bar first composed after the page has
     // been scrolled starts at its settled value instead of animating under the
     // reader's finger. A bar that was already on screen keeps its own answer.
-    val entranceOpen = remember(entranceKey) { LocalInfoEntranceOpen.current }
+    val entranceOpen = LocalInfoEntranceOpen.current
     var played by rememberSaveable(entranceKey) { mutableStateOf(!entranceOpen) }
     // Marked after the first composition rather than during it: the drawings seed
     // their fill from this flag, and it has to still be false on the frame that

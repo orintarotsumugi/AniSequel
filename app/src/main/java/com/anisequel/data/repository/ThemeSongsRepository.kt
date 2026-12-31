@@ -312,9 +312,7 @@ class ThemeSongsRepository(
                 // post-await removal, leaving a finished/failed fetch in flight
                 // forever and defeating a later forceRefresh.
                 scope.async(start = CoroutineStart.LAZY) { api.themes(mediaId) }.also { created ->
-                    created.invokeOnCompletion {
-                        synchronized(inFlight) { if (inFlight[key] === created) inFlight.remove(key) }
-                    }
+                    created.invokeOnCompletion { removeInFlight(key, created) }
                     created.start()
                 }
             }
@@ -326,8 +324,14 @@ class ThemeSongsRepository(
             // running for any other surface waiting on the same title.
             throw cancelled
         } catch (e: Exception) {
+            removeInFlight(key, shared)
             return existing?.copy(refreshFailed = true) ?: ThemeSongsFetch.Failure
         }
+        // The completion handler also removes it, but that handler can run on
+        // the fetch thread after this caller has already resumed and started a
+        // second load; removing here makes the completed entry invisible to
+        // that next call.
+        removeInFlight(key, shared)
 
         val storedAt = nowMillis()
         return when (fetched) {
@@ -426,6 +430,12 @@ class ThemeSongsRepository(
      */
     internal suspend fun awaitPendingWrites() {
         synchronized(pendingWrites) { pendingWrites.toList() }.forEach { it.join() }
+    }
+
+    private fun removeInFlight(key: MediaCoverKey, deferred: Deferred<AnimeThemesAnswer>) {
+        synchronized(inFlight) {
+            if (inFlight[key] === deferred) inFlight.remove(key)
+        }
     }
 
     private fun memory(key: MediaCoverKey): Cached? = synchronized(cache) { cache[key] }

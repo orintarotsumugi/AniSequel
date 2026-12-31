@@ -104,6 +104,7 @@ internal fun rememberAiringLine(media: MediaNode): AiringLine? {
     val line by produceState(
         initialValue = initialLine,
         media.namespaceKey,
+        media.episodes,
         airingAt,
         schedule,
         resumed
@@ -119,7 +120,13 @@ internal fun rememberAiringLine(media: MediaNode): AiringLine? {
             return@produceState
         }
         while (true) {
-            value = latestMedia.airingLineAt()
+            val next = latestMedia.airingLineAt()
+            value = next
+            // Once the last known slot has left the grace window there is no
+            // further answer until new media data arrives, and the producer keys
+            // restart the loop when that happens. Ticking every second forever
+            // on a null line kept a timer alive for a card that draws nothing.
+            if (next == null) break
             delay(COUNTDOWN_TICK_MILLIS)
         }
     }

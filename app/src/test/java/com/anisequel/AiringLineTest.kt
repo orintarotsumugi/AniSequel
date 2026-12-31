@@ -48,13 +48,18 @@ class AiringLineTest {
         episode: Int? = 5,
         airingAt: Long? = seconds + 5 * 3600 + 20 * 60,
         progress: Int? = 3,
-        schedule: List<Pair<Int, Long>>? = null
+        schedule: List<Pair<Int, Long>>? = null,
+        status: String = "RELEASING",
+        previousAiringAt: Long? = null
     ) = MediaNode(
         id = 1,
         title = MediaTitle(english = "A show"),
-        status = "RELEASING",
+        status = status,
         episodes = episodes,
         nextAiringEpisode = airingAt?.let { NextAiringEpisode(episode = episode, airingAt = it) },
+        previousAiringEpisode = previousAiringAt?.let {
+            NextAiringEpisode(episode = episode?.minus(1), airingAt = it)
+        },
         airingSchedule = schedule?.let { slots ->
             AiringScheduleConnection(
                 nodes = slots.map { (number, at) -> AiringSchedule(episode = number, airingAt = at) }
@@ -176,5 +181,51 @@ class AiringLineTest {
         assertNull(finished.upcomingAiring(now))
         assertNull(finished.airingCountdown(now))
         assertNull(finished.airingLineAt(now)?.sentence)
+    }
+
+    @Test
+    fun `a finished title ignores a stale future airing`() {
+        // A cached detail or list summary can still carry a future slot after
+        // the show has ended; it must not keep counting down.
+        val finished = anime(status = "FINISHED")
+
+        assertNull(finished.upcomingAiring(now))
+        assertNull(finished.airingLineAt(now)?.sentence)
+    }
+
+    @Test
+    fun `a stale episode total below the episode number is not printed`() {
+        // AniList can announce 12 episodes and later schedule episode 13; the
+        // label must not read "Episode 13 of 12".
+        val grown = anime(episodes = 12, episode = 13)
+
+        assertEquals("13", grown.airingLineAt(now)?.episodeDetail)
+        assertEquals("Episode 13 airs in 5h 20m", grown.airingLineAt(now)?.sentence)
+    }
+
+    @Test
+    fun `progress runs from the previous release to the next`() {
+        val previous = seconds - 3 * 3600
+        val line = anime(previousAiringAt = previous).airingLineAt(now)!!
+
+        // 3h elapsed of an 8h20m interval between the two releases.
+        assertEquals(0.36f, line.progress!!, 0.001f)
+    }
+
+    @Test
+    fun `progress is measured from the schedule cadence without a previous release`() {
+        val next = seconds + 5 * 3600 + 20 * 60
+        val weekly = anime(
+            airingAt = next,
+            schedule = listOf(12 to next, 13 to next + 7 * 86_400)
+        )
+        val expected = (7 * 86_400 - (5 * 3600 + 20 * 60)).toFloat() / (7 * 86_400).toFloat()
+
+        assertEquals(expected, weekly.airingLineAt(now)!!.progress!!, 0.001f)
+    }
+
+    @Test
+    fun `progress is absent rather than invented without an interval`() {
+        assertNull(anime().airingLineAt(now)?.progress)
     }
 }

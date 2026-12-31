@@ -4,6 +4,14 @@
       "version": "3.7.7",
       "entries": [
         {
+          "title": "Centered next-episode countdown with a wavy progress bar",
+          "detail": "The next-episode row in the Info stats card is now centered, with the schedule badge, episode label and timer sharing one centered column. A Material 3 Expressive wavy progress bar tracks how far the current release interval has run, measured from the previous airing or the schedule cadence when AniList supplies one, and stays an unfilled wavy track when no interval is known."
+        },
+        {
+          "title": "Next-episode countdown error fixes",
+          "detail": "Finished and cancelled titles no longer keep counting down to a stale future airing inherited from a summary or cache, an episode number is never printed against a smaller announced episode total, and the live countdown clock stops ticking once its last scheduled slot has passed instead of running forever with nothing to show. Episode updates now reset the clock's initial answer immediately."
+        },
+        {
           "title": "Details info page data loading is reliable again",
           "detail": "The info page now passes its merged detail into the recommendation row, watch order, airing countdown and franchise relations so a refresh updates every section instead of leaving launch-time data on screen. The top bar opens the entry editor again, an empty recommendation section no longer takes a gap, recommendation paging remembers a newly arrived first page, theme-song filters and the open theme detail survive cache refreshes, spinners show for summaries with no type yet, cancelled theme fetches clean up, and rapid watch-order swipes cannot save the same completion twice."
         },

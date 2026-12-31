@@ -165,6 +165,28 @@ class NovaArtworkLoadingTest {
         )
     }
 
+    /**
+     * The countdown row should read as the card's centrepiece, not a
+     * left-aligned fact among the stats, and its wave carries the wait.
+     */
+    @Test
+    fun `the countdown is centered and carries its wavy progress bar`() {
+        val code = source(cards)
+        val countdown = code
+            .substringAfter("testTag(\"nova_info_countdown\")")
+            .substringBefore("if (estimatedWatchTime != null)")
+
+        assertTrue(
+            "the countdown row is not centered",
+            countdown.contains("horizontalAlignment = Alignment.CenterHorizontally")
+        )
+        assertTrue(
+            "the countdown row no longer draws the wavy countdown progress",
+            countdown.contains("WavyProgressBar(") &&
+                countdown.contains("currentAiring.progress")
+        )
+    }
+
     private fun findProjectRoot(): File {
         var candidate = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (!File(candidate, "gradle.properties").isFile) {

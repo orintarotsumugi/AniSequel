@@ -219,7 +219,7 @@ class InfoBackdropWiringTest {
         )
         assertTrue(
             "the hero never reports its measured poster rectangle to the page",
-            source(poster).contains("onPosterBounds = { posterBounds = it }") &&
+            source(poster).contains("onPosterBounds = { posterFrame.bounds = it }") &&
                 source(poster).contains("boundsInWindow")
         )
         assertTrue(

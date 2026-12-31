@@ -145,7 +145,7 @@ fun WavyProgressBar(
     // played, at the progress it is about to show for one that has, which is how a
     // bar restored from a scroll keeps the height it already had instead of rising
     // a second time.
-    val entranceOpen = remember(entranceKey) { LocalInfoEntranceOpen.current }
+    val entranceOpen = LocalInfoEntranceOpen.current
     val fill = remember(entranceKey) {
         Animatable(if (!animate || alreadyPlayed || !entranceOpen) target else 0f)
     }
