@@ -417,7 +417,11 @@ class MediaDetailStore(
         val backgroundRefresh = cached != null
         val startedAtGeneration = generation
         detailInFlight[key] = startedAtGeneration
-        if (!backgroundRefresh) _loading.value = _loading.value + key
+        // The spinner set is read by screens as `media.mediaCoverKey`, which treats
+        // an absent type as ANIME. Filing a typeless summary under UNSPECIFIED meant
+        // the fetch ran and no skeleton ever appeared for it.
+        val screenKey = screenLoadingKey(key)
+        if (!backgroundRefresh) _loading.value = _loading.value + screenKey
         // Lazy for the same reason as the friends job: insert into [detailJobs]
         // before it has any chance to finish, so [clear] can cancel it.
         val job = scope.launch(start = CoroutineStart.LAZY) {
@@ -462,8 +466,13 @@ class MediaDetailStore(
                 if (detailInFlight[key] == startedAtGeneration) {
                     detailInFlight.remove(key)
                     // A background refresh never claimed the loading indicator;
-                    // only a fetch that had no cached detail to show did.
-                    if (!backgroundRefresh) _loading.value = _loading.value - key
+                    // only a fetch that had no cached detail to show did. Keep the
+                    // marker while another request still maps to the same screen key.
+                    if (!backgroundRefresh &&
+                        detailInFlight.keys.none { screenLoadingKey(it) == screenKey }
+                    ) {
+                        _loading.value = _loading.value - screenKey
+                    }
                 }
                 if (detailJobs[key] == thisJob) detailJobs.remove(key)
             }
@@ -483,6 +492,10 @@ class MediaDetailStore(
      */
     private fun cacheKey(mediaId: Int, mediaType: String?): MediaCoverKey =
         MediaCoverKey(mediaType ?: UNSPECIFIED, mediaId)
+
+    /** The key screens look the spinner up by: absent type reads as ANIME, like [com.anisequel.data.model.mediaCoverKey]. */
+    private fun screenLoadingKey(key: MediaCoverKey): MediaCoverKey =
+        if (key.type == MediaCoverKey.UNSPECIFIED) MediaCoverKey("ANIME", key.id) else key
 
     /**
      * The key a friends row is filed under.

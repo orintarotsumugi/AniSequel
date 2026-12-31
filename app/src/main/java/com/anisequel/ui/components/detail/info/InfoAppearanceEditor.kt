@@ -3,6 +3,7 @@ package com.anisequel.ui.components.detail.info
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -139,11 +141,16 @@ internal fun InfoAppearanceEditor(
                     .padding(start = 16.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val backInteraction = remember { MutableInteractionSource() }
                 IconButton(
                     onClick = onClose,
+                    interactionSource = backInteraction,
                     modifier = Modifier
                         .size(48.dp)
-                        .bouncyPress(pressedScale = 0.9f)
+                        .bouncyPress(
+                            pressedScale = 0.9f,
+                            interactionSource = backInteraction
+                        )
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .testTag("info_appearance_back")
@@ -429,7 +436,10 @@ private fun InfoAppearancePreview(
         }
     }
     val surface = MaterialTheme.colorScheme.surface
-    val onArtwork = if (artwork != null) Color.White else MaterialTheme.colorScheme.onSurface
+    // Whether the lockup sits on a picture, not a swatch: the chip contrast
+    // choice reads this flag rather than comparing a Color to Color.White.
+    val onArtwork = artwork != null
+    val lockupColor = if (onArtwork) Color.White else MaterialTheme.colorScheme.onSurface
     val coverFallback = media.posterColor.toCoverColorOrNull()
         ?: MaterialTheme.colorScheme.surfaceContainerHighest
 
@@ -550,7 +560,7 @@ private fun InfoAppearancePreview(
                                 text = media.displayName,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = onArtwork,
+                                color = lockupColor,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -625,11 +635,11 @@ private fun InfoAppearancePreview(
 }
 
 @Composable
-private fun PreviewChip(label: String, content: Color) {
+private fun PreviewChip(label: String, onArtwork: Boolean) {
     Surface(
         shape = ExpressiveShapes.pill,
-        color = if (content == Color.White) {
-            Color.Black.copy(alpha = 0.38f)
+        color = if (onArtwork) {
+            Color.Black.copy(alpha = 0.52f)
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh
         }
@@ -638,7 +648,11 @@ private fun PreviewChip(label: String, content: Color) {
             text = label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = content,
+            color = if (onArtwork) {
+                Color.White
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )

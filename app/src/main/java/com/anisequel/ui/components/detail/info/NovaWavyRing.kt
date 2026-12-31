@@ -134,7 +134,7 @@ internal fun NovaWavyRing(
     val resumed = rememberIsResumed()
     val motionEnabled = animate && resumed && onScreen &&
         ExpressiveMotion.speed != MotionStyle.INSTANT
-    val loops = rememberNovaRingLoops(enabled = motionEnabled)
+    val loops = rememberNovaRingLoops(enabled = motionEnabled, loading = target == null)
 
     // Two paths for the life of the ring, rewound in place: the outline and the
     // accent share the arithmetic but not the object, and allocating either per
@@ -190,9 +190,12 @@ private fun rememberNovaRingFill(
     animate: Boolean,
     entranceKey: Any?
 ): Animatable<Float, AnimationVector1D> {
-    var played by rememberSaveable(entranceKey) { mutableStateOf(false) }
+    val entranceOpen = LocalInfoEntranceOpen.current
+    var played by rememberSaveable(entranceKey) { mutableStateOf(!entranceOpen) }
     val fill = remember(entranceKey) {
-        Animatable(if (target == null || !animate || played) target ?: 0f else 0f)
+        Animatable(
+            if (target == null || !animate || played || !entranceOpen) target ?: 0f else 0f
+        )
     }
     LaunchedEffect(entranceKey, target, animate) {
         if (target == null) {
@@ -210,7 +213,7 @@ private fun rememberNovaRingFill(
 }
 
 /** The two phases [NovaWavyRing] draws with. See [rememberNovaRingLoops]. */
-private class NovaRingLoops(val spin: State<Float>, val wave: State<Float>)
+private class NovaRingLoops(val spin: State<Float>?, val wave: State<Float>)
 
 /**
  * The ring's two clocks - the loading arc's turn and the wobble's drift - or null
@@ -228,7 +231,7 @@ private class NovaRingLoops(val spin: State<Float>, val wave: State<Float>)
  * already exists for the wave, rather than a second transition gated separately.
  */
 @Composable
-private fun rememberNovaRingLoops(enabled: Boolean): NovaRingLoops? {
+private fun rememberNovaRingLoops(enabled: Boolean, loading: Boolean): NovaRingLoops? {
     if (!enabled) return null
     val transition = rememberInfiniteTransition(label = "nova_wavy_ring")
     val wave = transition.animateFloat(
@@ -240,15 +243,21 @@ private fun rememberNovaRingLoops(enabled: Boolean): NovaRingLoops? {
         ),
         label = "nova_wavy_ring_wave_phase"
     )
-    val spin = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = ExpressiveMotion.linearLoop(SPIN_MILLIS),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "nova_wavy_ring_spin_phase"
-    )
+    // A settled ring draws the score, not the loading arc, so its spin value was
+    // being computed and thrown away every frame. Only the loading state owns it.
+    val spin = if (loading) {
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = ExpressiveMotion.linearLoop(SPIN_MILLIS),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "nova_wavy_ring_spin_phase"
+        )
+    } else {
+        null
+    }
     return NovaRingLoops(spin = spin, wave = wave)
 }
 

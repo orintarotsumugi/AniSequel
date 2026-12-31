@@ -48,9 +48,9 @@ internal fun InfoPageHost(
         infoBackdropTint = infoBackdropTint,
         showInfoWatchTime = showInfoWatchTime,
         // The recommendation row is part of the reading order above Extras.
-        recommendationSection = { sectionModifier ->
+        recommendationSection = { sectionModifier, media ->
             DetailRecommendationSection(
-                media = args.subject.media,
+                media = media,
                 onOpenTitle = { node -> args.onOpenMedia(node) },
                 modifier = sectionModifier,
                 scope = recommendationScope

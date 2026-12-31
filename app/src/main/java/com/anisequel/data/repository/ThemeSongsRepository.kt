@@ -12,6 +12,7 @@ import com.anisequel.data.network.AnimeThemesFetchReport
 import com.squareup.moshi.JsonClass
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -306,7 +307,14 @@ class ThemeSongsRepository(
 
         val shared = synchronized(inFlight) {
             inFlight.getOrPut(key) {
-                scope.async { api.themes(mediaId) }
+                // Lazy so the completion cleanup is attached after the deferred is
+                // in the map: a caller cancelled while awaiting used to skip the
+                // post-await removal, leaving a finished/failed fetch in flight
+                // forever and defeating a later forceRefresh.
+                scope.async(start = CoroutineStart.LAZY) { api.themes(mediaId) }.also { created ->
+                    created.invokeOnCompletion { removeInFlight(key, created) }
+                    created.start()
+                }
             }
         }
         val fetched = try {
@@ -316,10 +324,14 @@ class ThemeSongsRepository(
             // running for any other surface waiting on the same title.
             throw cancelled
         } catch (e: Exception) {
-            synchronized(inFlight) { if (inFlight[key] === shared) inFlight.remove(key) }
+            removeInFlight(key, shared)
             return existing?.copy(refreshFailed = true) ?: ThemeSongsFetch.Failure
         }
-        synchronized(inFlight) { if (inFlight[key] === shared) inFlight.remove(key) }
+        // The completion handler also removes it, but that handler can run on
+        // the fetch thread after this caller has already resumed and started a
+        // second load; removing here makes the completed entry invisible to
+        // that next call.
+        removeInFlight(key, shared)
 
         val storedAt = nowMillis()
         return when (fetched) {
@@ -418,6 +430,12 @@ class ThemeSongsRepository(
      */
     internal suspend fun awaitPendingWrites() {
         synchronized(pendingWrites) { pendingWrites.toList() }.forEach { it.join() }
+    }
+
+    private fun removeInFlight(key: MediaCoverKey, deferred: Deferred<AnimeThemesAnswer>) {
+        synchronized(inFlight) {
+            if (inFlight[key] === deferred) inFlight.remove(key)
+        }
     }
 
     private fun memory(key: MediaCoverKey): Cached? = synchronized(cache) { cache[key] }

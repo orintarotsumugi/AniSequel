@@ -60,6 +60,13 @@ fun MediaNode.airingCountdown(nowMillis: Long = System.currentTimeMillis()): Str
  * already aired and the node was served from the detail cache.
  */
 fun MediaNode.upcomingAiring(nowMillis: Long = System.currentTimeMillis()): UpcomingAiring? {
+    // A finished or cancelled title can still carry a future slot from a stale
+    // summary or cached detail; it has no next episode to count down to.
+    if (status.equals("FINISHED", ignoreCase = true) ||
+        status.equals("CANCELLED", ignoreCase = true)
+    ) {
+        return null
+    }
     val explicit = nextAiringEpisode
     val explicitAt = explicit?.airingAt
     if (explicitAt != null && explicitAt.isStillAhead(nowMillis)) {
@@ -94,7 +101,16 @@ data class AiringLine(
      * labels still read the prose form, while the Info stats card countdown row
      * ticks every second without changing any existing sentence contract.
      */
-    val adaptiveCountdown: String = countdown
+    val adaptiveCountdown: String = countdown,
+    /**
+     * How far the current release interval has run, 0..1, or null when AniList
+     * gave no previous slot and no future cadence to measure against.
+     *
+     * Derived from [airingProgress] rather than drawn from a fixed weekly
+     * assumption: a daily or split-cour schedule is not seven days, and a bar
+     * that fills on the wrong clock is worse than no fill.
+     */
+    val progress: Float? = null
 ) {
     /** "Episode 12 of 131 airs in 5h 20m" - the whole sentence. */
     val sentence: String
@@ -117,14 +133,50 @@ fun MediaNode.airingLineAt(nowMillis: Long = System.currentTimeMillis()): Airing
     val adaptive = AiringCountdown.formatAdaptiveAt(upcoming.airingAtSeconds, nowMillis) ?: return null
     val episode = upcoming.episode
     // Zero is how AniList spells "not announced yet", so it is not a total: the
-    // unguarded label printed "Episode 12 of 0" on exactly those titles.
+    // unguarded label printed "Episode 12 of 0" on exactly those titles. A total
+    // below the episode number is just as stale (e.g. a split cour that grew past
+    // its announced count), and printing "Episode 13 of 12" is not an answer.
     val total = episodes?.takeIf { it > 0 }
     val detail = when {
         episode == null -> null
-        total != null -> "$episode of $total"
+        total != null && episode <= total -> "$episode of $total"
         else -> episode.toString()
     }
-    return AiringLine(detail, countdown, adaptive)
+    return AiringLine(detail, countdown, adaptive, airingProgressFor(upcoming, nowMillis))
+}
+
+/**
+ * How far the wait for the next airing has run, as a 0..1 fraction.
+ *
+ * The interval starts at [MediaNode.previousAiringEpisode] when AniList
+ * supplied one; otherwise it is derived from the next scheduled slot after the
+ * upcoming airing, which is the same cadence the show is actually running on.
+ * Null when neither source gives a duration - the bar then draws its track with
+ * no invented fill.
+ */
+fun MediaNode.airingProgress(nowMillis: Long = System.currentTimeMillis()): Float? =
+    airingProgressFor(upcomingAiring(nowMillis), nowMillis)
+
+private fun MediaNode.airingProgressFor(
+    upcoming: UpcomingAiring?,
+    nowMillis: Long
+): Float? {
+    val nextAt = upcoming?.airingAtSeconds ?: return null
+    val startAt = previousAiringEpisode?.airingAt
+        ?.takeIf { it > 0L && it < nextAt }
+        ?: run {
+            val followingAt = airingSchedule?.nodes.orEmpty()
+                .mapNotNull { it.airingAt }
+                .filter { it > nextAt }
+                .minOrNull() ?: return null
+            val cadence = followingAt - nextAt
+            if (cadence <= 0L) return null
+            nextAt - cadence
+        }
+    val interval = nextAt - startAt
+    if (interval <= 0L) return null
+    val elapsed = nowMillis / 1000L - startAt
+    return (elapsed.toFloat() / interval.toFloat()).coerceIn(0f, 1f)
 }
 
 /** The next episode and when, whichever AniList field carried it. */

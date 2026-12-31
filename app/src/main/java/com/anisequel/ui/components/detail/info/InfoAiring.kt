@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import com.anisequel.data.model.AiringLine
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.airingAtSeconds
@@ -89,16 +90,21 @@ internal fun rememberAiringLine(media: MediaNode): AiringLine? {
     // with the schedule filled must restart the producer rather than leave it on
     // the old "no airing" answer.
     val schedule = media.airingSchedule
+    // The producer loop outlives a recomposition that changes only fields
+    // `airingLineAt` reads (episodes, status). Reading the latest node each tick
+    // keeps a detail refresh from leaving the countdown sentence on the old one.
+    val latestMedia by rememberUpdatedState(media)
 
     // The first value is formatted once. It used to be built in the argument list,
     // which runs on every pass - so a detail page recomposing for a scroll read the
     // clock and formatted a countdown string it then threw away.
-    val initialLine = remember(media.namespaceKey, airingAt, schedule, resumed) {
+    val initialLine = remember(media.namespaceKey, media.episodes, airingAt, schedule, resumed) {
         if (resumed) media.airingLineAt() else null
     }
     val line by produceState(
         initialValue = initialLine,
         media.namespaceKey,
+        media.episodes,
         airingAt,
         schedule,
         resumed
@@ -114,7 +120,13 @@ internal fun rememberAiringLine(media: MediaNode): AiringLine? {
             return@produceState
         }
         while (true) {
-            value = media.airingLineAt()
+            val next = latestMedia.airingLineAt()
+            value = next
+            // Once the last known slot has left the grace window there is no
+            // further answer until new media data arrives, and the producer keys
+            // restart the loop when that happens. Ticking every second forever
+            // on a null line kept a timer alive for a card that draws nothing.
+            if (next == null) break
             delay(COUNTDOWN_TICK_MILLIS)
         }
     }

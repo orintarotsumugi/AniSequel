@@ -143,7 +143,11 @@ internal object DetailCoverFlight {
         // Blank keys have nothing recorded under them and must not fall through
         // to the recent-press fallback: a page with no poster of its own would
         // otherwise steal an unrelated press from the last few frames.
+        origins.entries.removeAll { now - it.value.atMillis > FRESH_MILLIS }
         val keys = urls.mapNotNull { it?.takeIf { value -> value.isNotBlank() } }
+        // A page with no poster must not leave its press behind for the next page
+        // with a URL to pick up through the recent-press fallback.
+        if (keys.isEmpty()) origins.entries.removeAll { now - it.value.atMillis <= RECENT_MILLIS }
         if (keys.isEmpty()) return@synchronized null
         val exact = keys.firstNotNullOfOrNull { key ->
             origins[key]?.takeIf { now - it.atMillis <= FRESH_MILLIS }
@@ -602,7 +606,9 @@ internal class DetailCoverFlightState(
     // used to call [begin] and put the overlay back on stage, hiding the page's
     // poster while the overlay stayed at a fixed window rectangle - the page
     // scrolled underneath a cover that no longer belonged to it.
-    private var landed = false
+    // State rather than a plain field so Overlay can drop its pre-draw anchor
+    // listener once the copy has landed; see Overlay.
+    private val landed = mutableStateOf(false)
 
     // Set by the close before its reverse spring starts. A close can overtake the
     // opening spring (the dialog is interactive from its first frame), and when it
@@ -716,11 +722,14 @@ internal class DetailCoverFlightState(
         // that started before the first picture still needs the copy on stage for
         // its reverse flight; the opening spring is owned by the caller, which
         // checks `isClosing` before starting it.
-        if (!landed) stage()
+        if (!landed.value) stage()
     }
 
     /** The copy has no picture to draw: no flight, and the page opens normally. */
     fun onCopyFailed() {
+        // A late failure from a painter that is still composed for the reverse
+        // flight must not abandon the copy after the close or landing took over.
+        if (closing || landed.value || abandoned.value) return
         abandoned.value = true
         onStage.value = false
         releaseEntrance()
@@ -731,7 +740,7 @@ internal class DetailCoverFlightState(
         // A timeout may fire after the reader already closed the page (or after
         // the copy landed). Dropping `travels` then removes the copy the reverse
         // flight needs, so only an open still waiting for its copy can abandon.
-        if (closing || landed) return
+        if (closing || landed.value) return
         abandoned.value = true
         releaseEntrance()
     }
@@ -753,15 +762,22 @@ internal class DetailCoverFlightState(
         // A split-screen or freeform window can move after that, so the anchor is
         // rechecked before each draw; `anchor` ignores an unchanged origin.
         val windowView = LocalView.current
-        DisposableEffect(windowView) {
-            val observer = windowView.viewTreeObserver
-            val listener = ViewTreeObserver.OnPreDrawListener {
+        // Deep links have no origin to anchor, and once the copy has landed it stays
+        // composed only for the reverse flight and no longer follows this window.
+        // Attaching the pre-draw listener unconditionally kept a callback on every
+        // frame of the dialog's life for both of those cases.
+        val needsAnchor = screenOrigin != null && armed.value && !abandoned.value && !landed.value
+        if (needsAnchor) {
+            DisposableEffect(windowView) {
+                val observer = windowView.viewTreeObserver
+                val listener = ViewTreeObserver.OnPreDrawListener {
+                    anchor(windowView.screenOffset())
+                    true
+                }
+                observer.addOnPreDrawListener(listener)
                 anchor(windowView.screenOffset())
-                true
+                onDispose { observer.removeOnPreDrawListener(listener) }
             }
-            observer.addOnPreDrawListener(listener)
-            anchor(windowView.screenOffset())
-            onDispose { observer.removeOnPreDrawListener(listener) }
         }
         // Null until the page's window has been placed; see [anchor].
         val start = startRect.value ?: return
@@ -801,7 +817,7 @@ internal class DetailCoverFlightState(
      */
     fun land() {
         if (closing) return
-        landed = true
+        landed.value = true
         onStage.value = false
     }
 }

@@ -340,30 +340,31 @@ internal fun NovaStatsCard(
                                 MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.18f)
                             )
                     )
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("nova_info_countdown"),
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(ExpressiveShapes.full)
-                                .background(
-                                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = AppVectorIcons.Schedule,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(ExpressiveShapes.full)
+                                    .background(
+                                        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = AppVectorIcons.Schedule,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
                             Text(
                                 text = episodeLabel,
                                 style = MaterialTheme.typography.labelLarge,
@@ -371,30 +372,43 @@ internal fun NovaStatsCard(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(
                                     alpha = 0.74f
                                 ),
+                                textAlign = TextAlign.Center,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "Airs in",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(
-                                        alpha = 0.74f
-                                    )
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = currentAiring.adaptiveCountdown,
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontFeatureSettings = "tnum"
-                                    ),
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
                         }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Airs in",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(
+                                    alpha = 0.74f
+                                )
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = currentAiring.adaptiveCountdown,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        // The wave is the wait itself: full when the episode lands,
+                        // empty when the previous release is the last thing that
+                        // aired. When AniList supplies no interval it stays an
+                        // unfilled wavy track instead of guessing a cadence.
+                        WavyProgressBar(
+                            progress = { (currentAiring.progress ?: 0f).coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp),
+                            color = MaterialTheme.colorScheme.tertiary,
+                            trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.16f)
+                        )
                     }
                 }
             }
@@ -542,7 +556,9 @@ internal fun NovaProgressCard(
             }
             StyledProgressBar(
                 progress = fraction,
-                entranceKey = media.type to media.id,
+                // namespaceKey, not type to id: a walk can cross the anime/manga
+                // boundary where the same id belongs to two different titles.
+                entranceKey = media.namespaceKey,
                 height = 38.dp,
                 progressColor = MaterialTheme.colorScheme.secondary,
                 trackColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.3f)

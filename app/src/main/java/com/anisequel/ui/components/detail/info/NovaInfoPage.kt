@@ -138,7 +138,7 @@ internal fun NovaInfoPage(
      * needs no separate request. Null draws no section at all, which is what keeps
      * previews and screenshot tests offline.
      */
-    recommendationSection: (@Composable (Modifier) -> Unit)? = null
+    recommendationSection: (@Composable (Modifier, MediaNode) -> Unit)? = null
 ) {
     with(args) {
         val media = subject.media
@@ -551,7 +551,7 @@ private fun InfoSectionScope.novaPageItems(
     scope: CoroutineScope,
     showInfoWatchTime: Boolean,
     franchiseGraph: List<WatchGraphEdge>,
-    recommendationSection: (@Composable (Modifier) -> Unit)?,
+    recommendationSection: (@Composable (Modifier, MediaNode) -> Unit)?,
     onOpenCover: () -> Unit
 ) {
     with(args) {
@@ -775,9 +775,18 @@ private fun InfoSectionScope.novaPageItems(
             visible = sections.hasStaff
         ) { InfoStaffSection(media = media, onOpenStaff = onOpenStaff, modifier = it) }
 
-        recommendationSection?.let { section ->
-            cardItem(key = "nova_recommendations", entranceKey = revealKey) {
-                section(it)
+        // Same visibility rule the section itself applies: an empty connection
+        // with nothing more to page draws nothing, and an unconditionally added
+        // item still costs the LazyColumn one spacedBy gap. Gating the item keeps
+        // the page's vertical rhythm honest for titles with no recommendations.
+        val hasRecommendations = media.recommendations?.let { connection ->
+            connection.nodes.orEmpty().isNotEmpty() || connection.pageInfo?.hasNextPage == true
+        } == true
+        if (hasRecommendations) {
+            recommendationSection?.let { section ->
+                cardItem(key = "nova_recommendations", entranceKey = revealKey) {
+                    section(it, media)
+                }
             }
         }
 
@@ -810,15 +819,22 @@ private fun rememberFranchiseGraph(media: MediaNode): List<WatchGraphEdge> {
     // for the life of the page. Resetting the remembered state on both keys,
     // and clearing it at the start of every walk, makes the graph describe the
     // node currently passed in.
-    var edges by remember(media.namespaceKey, media.relations) {
-        mutableStateOf<List<WatchGraphEdge>>(emptyList())
+    //
+    // The outer key adds the title spellings the spine search uses: a summary can
+    // carry relations before the detail fill brings its romaji/english names and
+    // synonyms, and that later answer should re-run the walk without re-walking on
+    // every inline progress edit (mediaListEntry is deliberately not part of it).
+    return key(media.namespaceKey, media.title, media.synonyms) {
+        var edges by remember(media.namespaceKey, media.relations) {
+            mutableStateOf<List<WatchGraphEdge>>(emptyList())
+        }
+        LaunchedEffect(media.namespaceKey, media.relations, loader) {
+            edges = emptyList()
+            val active = loader ?: return@LaunchedEffect
+            edges = active.load(media).getOrNull().orEmpty()
+        }
+        edges
     }
-    LaunchedEffect(media.namespaceKey, media.relations, loader) {
-        edges = emptyList()
-        val active = loader ?: return@LaunchedEffect
-        edges = active.load(media).getOrNull().orEmpty()
-    }
-    return edges
 }
 
 /** The full-screen cover viewer's open state and its origin, reset together per title. */

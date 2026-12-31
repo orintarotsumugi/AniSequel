@@ -228,6 +228,7 @@ internal fun SequelDetailPage(
                                 friends = friends,
                                 onAddMediaToPlanning = onAddMediaToPlanning,
                                 onAddMediaToWatching = onAddMediaToWatching,
+                                entryEditor = entryEditor,
                                 editState = editState,
                                 quickEditState = quickEditState,
                                 onClose = onDismiss,
@@ -350,7 +351,6 @@ internal fun SequelDetailPage(
                 media = media,
                 preferences = themePreferences,
                 settings = themeSettings,
-                scope = scope,
                 onClose = { onShowAppearanceChange(false) }
             )
         }

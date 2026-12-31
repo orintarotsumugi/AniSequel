@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -475,7 +476,7 @@ private fun InfoFact(
             text = label.uppercase(Locale.ROOT),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             // Letter spacing is what makes a run of small capitals legible as a
             // unit; at this size with the default spacing they run together.
             letterSpacing = 0.6.sp,
@@ -649,6 +650,10 @@ private fun StudioCreditChip(
         MaterialTheme.colorScheme.onSurfaceVariant
     }
 
+    // Shared between the press spring and the ripple: with two sources the
+    // indication never saw the press that drove the scale, and a screen reader's
+    // press produced no visual response.
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         shape = ExpressiveShapes.pill,
         color = container,
@@ -661,8 +666,16 @@ private fun StudioCreditChip(
             .then(
                 if (openable) {
                     Modifier
-                        .bouncyPress(pressedScale = 0.94f)
-                        .clickable(role = Role.Button) {
+                        .minimumInteractiveComponentSize()
+                        .bouncyPress(
+                            pressedScale = 0.94f,
+                            interactionSource = interactionSource
+                        )
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = LocalIndication.current,
+                            role = Role.Button
+                        ) {
                             onOpenStudio(credit.id, credit.name)
                         }
                 } else {
@@ -678,7 +691,7 @@ private fun StudioCreditChip(
             Icon(
                 imageVector = AppVectorIcons.Studio,
                 contentDescription = null,
-                tint = content.copy(alpha = 0.8f),
+                tint = content,
                 modifier = Modifier.size(12.dp)
             )
             Spacer(modifier = Modifier.width(5.dp))

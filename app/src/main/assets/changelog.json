@@ -1,6 +1,31 @@
 {
   "versions": [
     {
+      "version": "3.7.7",
+      "entries": [
+        {
+          "title": "Centered next-episode countdown with a wavy progress bar",
+          "detail": "The next-episode row in the Info stats card is now centered, with the schedule badge, episode label and timer sharing one centered column. A Material 3 Expressive wavy progress bar tracks how far the current release interval has run, measured from the previous airing or the schedule cadence when AniList supplies one, and stays an unfilled wavy track when no interval is known."
+        },
+        {
+          "title": "Next-episode countdown error fixes",
+          "detail": "Finished and cancelled titles no longer keep counting down to a stale future airing inherited from a summary or cache, an episode number is never printed against a smaller announced episode total, and the live countdown clock stops ticking once its last scheduled slot has passed instead of running forever with nothing to show. Episode updates now reset the clock's initial answer immediately."
+        },
+        {
+          "title": "Details info page data loading is reliable again",
+          "detail": "The info page now passes its merged detail into the recommendation row, watch order, airing countdown and franchise relations so a refresh updates every section instead of leaving launch-time data on screen. The top bar opens the entry editor again, an empty recommendation section no longer takes a gap, recommendation paging remembers a newly arrived first page, theme-song filters and the open theme detail survive cache refreshes, spinners show for summaries with no type yet, cancelled theme fetches clean up, and rapid watch-order swipes cannot save the same completion twice."
+        },
+        {
+          "title": "Info page animations no longer replay or spin offscreen",
+          "detail": "Progress bars and rings animate only while their first entrance is on screen, so cards first composed after scrolling start settled. The loading ring only spins while it is actually loading, the theme card's shape morph runs in the draw phase, the hero's poster no longer recomposes the page on every scroll frame, and the cover flight stops observing the window once the copy has landed."
+        },
+        {
+          "title": "Material 3 and accessibility polish on the info page",
+          "detail": "Studio credits, Extras rows and the appearance editor's back control each share one interaction source between press animation and click, with full 48dp touch targets, and secondary labels use readable contrast again. Theme filter chips use checkbox semantics, the progress-style picker exposes an exclusive radio group, the appearance editor picks its preview chip contrast from whether artwork is shown, and appearance preference changes save in one atomic write that survives closing the editor."
+        }
+      ]
+    },
+    {
       "version": "3.7.6",
       "entries": [
         {

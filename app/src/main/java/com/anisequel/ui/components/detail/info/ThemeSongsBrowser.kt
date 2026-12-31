@@ -95,6 +95,7 @@ import com.anisequel.ui.components.rememberSheetDismissal
 @Composable
 internal fun ThemeSongsBrowserSheet(
     themes: List<AnimeTheme>,
+    subjectKey: String,
     artworkUrl: String?,
     episodeCount: Int?,
     onPlay: (ThemePlaybackSelection) -> Unit,
@@ -105,9 +106,14 @@ internal fun ThemeSongsBrowserSheet(
     BackHandler { dismissSheet() }
 
     val context = LocalContext.current
-    var filter by rememberSaveable(themes) { mutableStateOf<ThemeKind?>(null) }
+    // Keyed on the title, not the list: a cache revalidation replaces the list
+    // wholesale and used to clear the filter and close the detail sheet mid-use.
+    var filter by rememberSaveable(subjectKey) { mutableStateOf<ThemeKind?>(null) }
     val resolvedFilter = resolveThemeKindFilter(filter, themes)
-    var detailTheme by remember(themes) { mutableStateOf<AnimeTheme?>(null) }
+    var detailThemeId by remember(subjectKey) { mutableStateOf<String?>(null) }
+    // Look the open theme up in the current list so refreshed metadata shows and
+    // a disappearing theme closes the detail instead of showing a stale snapshot.
+    val detailTheme = detailThemeId?.let { id -> themes.firstOrNull { it.detailIdentity() == id } }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -226,7 +232,7 @@ internal fun ThemeSongsBrowserSheet(
                                 ThemeBrowserRow(
                                     theme = theme,
                                     artworkUrl = artworkUrl,
-                                    onOpen = { detailTheme = theme },
+                                    onOpen = { detailThemeId = theme.detailIdentity() },
                                     onPlay = {
                                         theme.preferredVersion?.let { version ->
                                             onPlay(
@@ -251,7 +257,7 @@ internal fun ThemeSongsBrowserSheet(
                             Text(
                                 text = "Themes from AnimeThemes.moe",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f)
                             )
                             TextButton(
@@ -277,7 +283,7 @@ internal fun ThemeSongsBrowserSheet(
             artworkUrl = artworkUrl,
             episodeCount = episodeCount,
             onPlay = onPlay,
-            onDismiss = { detailTheme = null }
+            onDismiss = { detailThemeId = null }
         )
     }
 }
@@ -451,7 +457,7 @@ private fun ThemeBrowserRow(
                     Text(
                         text = meta,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -516,6 +522,8 @@ private fun ThemeBrowserRow(
         }
     }
 }
+
+internal fun AnimeTheme.detailIdentity(): String = id?.toString() ?: label
 
 private fun kindFilterLabel(kind: ThemeKind): String = when (kind) {
     ThemeKind.OPENING -> "Openings"
