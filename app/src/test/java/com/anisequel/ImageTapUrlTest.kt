@@ -68,8 +68,8 @@ class ImageTapUrlTest {
             source.contains("url = url")
         )
         assertTrue(
-            "a linked image must keep opening its target",
-            source.contains("openExternalUrlOrCopy(context, tapUrl)")
+            "a linked image must keep opening its target through the Markdown link handler",
+            source.contains("rememberNovaLinkClick()") && source.contains("onLinkClick(tapUrl)")
         )
     }
 

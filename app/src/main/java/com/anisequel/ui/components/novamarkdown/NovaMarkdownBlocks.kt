@@ -46,7 +46,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -58,7 +57,6 @@ import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
-import com.anisequel.ui.components.openExternalUrlOrCopy
 import java.util.Locale
 
 @Composable
@@ -127,7 +125,7 @@ internal fun NovaRule() {
 
 @Composable
 internal fun NovaList(list: NovaBlock.BulletList) {
-    val context = LocalContext.current
+    val onLinkClick = rememberNovaLinkClick()
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         list.items.forEachIndexed { index, item ->
             Row(modifier = Modifier.fillMaxWidth()) {
@@ -190,7 +188,7 @@ internal fun NovaList(list: NovaBlock.BulletList) {
                             Text(
                                 text = buildNovaAnnotatedString(
                                     paragraph.inlines,
-                                    onLinkClick = { openExternalUrlOrCopy(context, it) }
+                                    onLinkClick = onLinkClick
                                 ),
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     textDecoration = TextDecoration.LineThrough
@@ -215,7 +213,7 @@ internal fun NovaList(list: NovaBlock.BulletList) {
 
 @Composable
 internal fun NovaTable(table: NovaBlock.Table) {
-    val context = LocalContext.current
+    val onLinkClick = rememberNovaLinkClick()
     val scroll = rememberScrollState()
     Surface(
         shape = MaterialTheme.shapes.small,
@@ -259,7 +257,7 @@ internal fun NovaTable(table: NovaBlock.Table) {
                             Text(
                                 text = buildNovaAnnotatedString(
                                     cell.inlines,
-                                    onLinkClick = { openExternalUrlOrCopy(context, it) }
+                                    onLinkClick = onLinkClick
                                 ),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
@@ -300,7 +298,7 @@ internal fun NovaTable(table: NovaBlock.Table) {
                                 Text(
                                     text = buildNovaAnnotatedString(
                                         cell.inlines,
-                                        onLinkClick = { openExternalUrlOrCopy(context, it) }
+                                        onLinkClick = onLinkClick
                                     ),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -467,7 +465,7 @@ internal fun NovaPreview(preview: NovaBlock.Preview) {
 @Composable
 private fun NovaPreviewCard(preview: NovaBlock.Preview) {
     val scope = LocalNovaRenderScope.current
-    val context = LocalContext.current
+    val onLinkClick = rememberNovaLinkClick()
     val cover = preview.mediaCoverKeyOrNull()?.let { scope.mediaCovers[it] }
     val entity = preview.entityPreviewKeyOrNull()?.let { scope.entityPreviews[it] }
     val title = entity?.name?.takeIf { it.isNotBlank() }
@@ -484,7 +482,7 @@ private fun NovaPreviewCard(preview: NovaBlock.Preview) {
             .fillMaxWidth()
             .bouncyPress(interactionSource = interactionSource)
             .clickable(interactionSource = interactionSource) {
-                openExternalUrlOrCopy(context, preview.url)
+                onLinkClick(preview.url)
             }
     ) {
         Row(

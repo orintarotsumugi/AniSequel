@@ -61,7 +61,6 @@ import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.rememberShimmerPhase
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.gifMediaCachePolicy
-import com.anisequel.ui.components.openExternalUrlOrCopy
 import com.anisequel.ui.components.detail.PersonPortraitViewer
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 
@@ -313,6 +312,7 @@ private fun NovaImageContentMeasured(
     // No background behind the picture. AniList's social links are transparent
     // PNGs, and painting a container behind every image drew a dark rounded card
     // around each icon - five boxes where the author uploaded five logos.
+    val onLinkClick = rememberNovaLinkClick()
     val maxHeightDp = LocalNovaRenderScope.current.maxImageHeightDp
     val mediaModifier = novaImageSizeModifier(width, height, block, availableWidthDp, maxHeightDp)
         .clip(MaterialTheme.shapes.medium)
@@ -399,7 +399,7 @@ private fun NovaImageContentMeasured(
                 if (tapUrl == url) {
                     showViewer = true
                 } else {
-                    openExternalUrlOrCopy(context, tapUrl)
+                    onLinkClick(tapUrl)
                 }
             },
         contentAlignment = Alignment.Center
@@ -640,6 +640,7 @@ internal fun NovaVideo(video: NovaBlock.Video) {
 @Composable
 private fun NovaVideoCard(video: NovaBlock.Video) {
     val context = LocalContext.current
+    val onLinkClick = rememberNovaLinkClick()
     val interactionSource = remember { MutableInteractionSource() }
     val thumbnail = novaYouTubeThumbnail(video.url)
     val caption = if (video.youtube) "Watch on YouTube" else "Watch this clip"
@@ -666,7 +667,7 @@ private fun NovaVideoCard(video: NovaBlock.Video) {
                 // what it does: the play badge and the caption are drawn, not spoken.
                 onClickLabel = "Open the video"
             ) {
-                openExternalUrlOrCopy(context, video.url)
+                onLinkClick(video.url)
             }
             .testTag("nova_video_embed")
     ) {

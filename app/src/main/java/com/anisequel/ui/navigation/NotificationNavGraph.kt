@@ -122,6 +122,11 @@ fun NavGraphBuilder.notificationDestinations(
                 onBack = { navController.popBackStack() },
                 onOpenUser = { id, name ->
                     navController.navigateSingle(ProfileRoutes.byId(id, name))
+                },
+                onOpenMedia = { media ->
+                    navController.navigateSingle(
+                        AppRoutes.notificationMedia(media.id, media.type)
+                    )
                 }
             )
         } else {
@@ -137,9 +142,40 @@ fun NavGraphBuilder.notificationDestinations(
                 viewerId = viewer.id,
                 onOpenLibrary = onOpenLibrary,
                 initialTab = ProfileRoutes.ACTIVITY_TAB_INDEX,
-                initialActivityId = activityId.takeIf { it > 0 }
+                initialActivityId = activityId.takeIf { it > 0 },
+                onOpenActivityPost = { fallbackId ->
+                    // Replace this profile destination so Back lands where the
+                    // notification was tapped, not on a profile feed that could
+                    // not show the post in the first place.
+                    navController.navigate(AppRoutes.notificationActivityPost(fallbackId)) {
+                        popUpTo(AppRoutes.NOTIFICATION_ACTIVITY) { inclusive = true }
+                    }
+                }
             )
         }
+    }
+
+    composable(
+        route = AppRoutes.NOTIFICATION_ACTIVITY_POST,
+        arguments = listOf(
+            navArgument(AppRoutes.NOTIFICATION_ACTIVITY_ID_ARG) { type = NavType.IntType }
+        )
+    ) { entry ->
+        val activityId = entry.arguments?.getInt(AppRoutes.NOTIFICATION_ACTIVITY_ID_ARG) ?: 0
+        NotificationActivityScreen(
+            activityId = activityId,
+            viewerId = signedInViewer?.id,
+            repository = aniListRepository,
+            onBack = { navController.popBackStack() },
+            onOpenUser = { id, name ->
+                navController.navigateSingle(ProfileRoutes.byId(id, name))
+            },
+            onOpenMedia = { media ->
+                navController.navigateSingle(
+                    AppRoutes.notificationMedia(media.id, media.type)
+                )
+            }
+        )
     }
 
     composable(

@@ -276,6 +276,11 @@ fun UserProfileScreen(
      * the feed scrolls to the post only if that post is actually among its rows.
      */
     initialActivityId: Int? = null,
+    /**
+     * Opens an activity notification's post as its own card when this feed cannot
+     * find the row. Null keeps the existing comment-sheet fallback.
+     */
+    onOpenActivityPost: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val uiState by overviewViewModel.uiState.collectAsStateWithLifecycle()
@@ -608,6 +613,7 @@ fun UserProfileScreen(
                                 onSelectTab = { selectedTab = it },
                                 initialSegment = initialSegment,
                                 initialActivityId = initialActivityId,
+                                onOpenActivityPost = onOpenActivityPost,
                                 overviewViewModel = overviewViewModel,
                                 isOwnProfile = isOwnProfile,
                                 activityViewModel = activityViewModel,

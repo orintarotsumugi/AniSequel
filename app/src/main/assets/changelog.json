@@ -1,6 +1,19 @@
 {
   "versions": [
     {
+      "version": "3.7.5",
+      "entries": [
+        {
+          "title": "Activity notifications now open the activity",
+          "detail": "Tapping an activity alert lands on the post card, or its place in the activity feed when the row is loaded, instead of jumping straight into the comment sheet. Comments and likers open from the card's own controls, and a standalone activity page replaces the profile destination so Back returns to where the notification was opened."
+        },
+        {
+          "title": "AniList links open in the app",
+          "detail": "Anime, manga, character, staff, studio and user links in profile bios, comments, activity posts and other Markdown now open their in-app pages instead of the browser, with a standalone character and staff profile route for links that have no title underneath them. Non-AniList links keep the existing external-open and copy fallback."
+        }
+      ]
+    },
+    {
       "version": "3.7.4",
       "entries": [
         {

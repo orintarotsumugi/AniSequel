@@ -34,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -49,7 +48,6 @@ import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
-import com.anisequel.ui.components.openExternalUrlOrCopy
 import com.anisequel.ui.theme.withLeadingFactor
 
 /**
@@ -176,11 +174,11 @@ private fun NovaHeading(heading: NovaBlock.Heading) {
         )
         return
     }
-    val context = LocalContext.current
+    val onLinkClick = rememberNovaLinkClick()
     Text(
         text = buildNovaAnnotatedString(
             heading.inlines,
-            onLinkClick = { openExternalUrlOrCopy(context, it) }
+            onLinkClick = onLinkClick
         ),
         style = style,
         color = MaterialTheme.colorScheme.onSurface,
@@ -210,11 +208,11 @@ private fun NovaSubtext(subtext: NovaBlock.Subtext) {
         )
         return
     }
-    val context = LocalContext.current
+    val onLinkClick = rememberNovaLinkClick()
     Text(
         text = buildNovaAnnotatedString(
             subtext.inlines,
-            onLinkClick = { openExternalUrlOrCopy(context, it) }
+            onLinkClick = onLinkClick
         ),
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -228,7 +226,7 @@ private fun NovaSubtext(subtext: NovaBlock.Subtext) {
 private fun NovaParagraph(paragraph: NovaBlock.Paragraph) {
     val scope = LocalNovaRenderScope.current
     val italic = LocalNovaItalic.current
-    val context = LocalContext.current
+    val onLinkClick = rememberNovaLinkClick()
     val textAlign = paragraph.align.toTextAlign()
 
     // A bitmap cannot live inside an AnnotatedString, so an inline GIF uses the
@@ -252,7 +250,7 @@ private fun NovaParagraph(paragraph: NovaBlock.Paragraph) {
     Text(
         text = buildNovaAnnotatedString(
             paragraph.inlines,
-            onLinkClick = { openExternalUrlOrCopy(context, it) },
+            onLinkClick = onLinkClick,
             italic = italic
         ),
         style = MaterialTheme.typography.bodyMedium.withLeadingFactor(SYNOPSIS_LEADING_FACTOR),
@@ -289,7 +287,7 @@ internal fun NovaFlowingInlines(
     style: TextStyle? = null,
     color: Color? = null
 ) {
-    val context = LocalContext.current
+    val onLinkClick = rememberNovaLinkClick()
     val textAlign = align.toTextAlign()
     // Null style/colour mean paragraph prose - the defaults every existing
     // caller gets. A heading, table cell or struck-through list item passes
@@ -315,7 +313,7 @@ internal fun NovaFlowingInlines(
                     Text(
                         text = buildNovaAnnotatedString(
                             segment.tokens,
-                            onLinkClick = { openExternalUrlOrCopy(context, it) },
+                            onLinkClick = onLinkClick,
                             italic = italic
                         ),
                         style = runStyle,

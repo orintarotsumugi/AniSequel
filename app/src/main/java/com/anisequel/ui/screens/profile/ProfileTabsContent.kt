@@ -326,6 +326,11 @@ internal fun ProfileTabsContent(
      */
     initialActivityId: Int? = null,
     /**
+     * The standalone activity-post route to use when the feed cannot find the
+     * notification's row; null keeps the comment-sheet fallback.
+     */
+    onOpenActivityPost: ((Int) -> Unit)? = null,
+    /**
      * Held rather than read from [state], because two of the tabs ask it for work.
      *
      * The Stats tab and a borrowed list both render this person's anime list, and on
@@ -587,6 +592,7 @@ internal fun ProfileTabsContent(
                         // already enforces.
                         initialSegment = initialSegment,
                         initialActivityId = initialActivityId,
+                        onOpenActivityPost = onOpenActivityPost,
                         calendar = state.activity,
                         wrapUp = state.activityWrapUp,
                         onOpenWrapUp = onOpenWrapUp,
