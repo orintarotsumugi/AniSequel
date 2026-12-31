@@ -584,29 +584,14 @@ private fun rememberAlertEnabler(
             // twice. This callback only runs after a request, so false here is
             // the permanent state: launching the dialog again would do nothing,
             // and the old branch left the reader with a toast and no way in.
-            val activity = context.findActivity()
-            val canAskAgain = activity == null || ActivityCompat.shouldShowRequestPermissionRationale(
-                activity,
-                Manifest.permission.POST_NOTIFICATIONS
-            )
-            if (canAskAgain) {
-                enableAfterGrant = false
-                Toast.makeText(
-                    context,
-                    "Notifications stay off. You can allow them later in system settings.",
-                    Toast.LENGTH_LONG
-                ).show()
-            } else {
-                Toast.makeText(
-                    context,
-                    "Android will not show the permission dialog again. Opening system settings.",
-                    Toast.LENGTH_LONG
-                ).show()
+            handleDeniedNotificationPermission(
+                context = context,
+                onTemporaryDenial = { enableAfterGrant = false },
                 // Do not clear enableAfterGrant: the reader is being sent to the
                 // only screen that can grant it, and returning with permission
                 // granted must finish the enable they asked for.
-                openSettingsForPendingEnable()
-            }
+                onPermanentDenial = { openSettingsForPendingEnable() }
+            )
         }
     }
 
@@ -648,6 +633,39 @@ private fun rememberAlertEnabler(
             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     )
+}
+
+/**
+ * Tells the reader what a refused permission prompt means and routes a permanent
+ * refusal to Settings. Kept out of [rememberAlertEnabler] so the composable
+ * stays within the project's complexity limit; the branch decision and its two
+ * notices have no state beyond the callback.
+ */
+private fun handleDeniedNotificationPermission(
+    context: Context,
+    onTemporaryDenial: () -> Unit,
+    onPermanentDenial: () -> Unit
+) {
+    val activity = context.findActivity()
+    val canAskAgain = activity == null || ActivityCompat.shouldShowRequestPermissionRationale(
+        activity,
+        Manifest.permission.POST_NOTIFICATIONS
+    )
+    if (canAskAgain) {
+        onTemporaryDenial()
+        Toast.makeText(
+            context,
+            "Notifications stay off. You can allow them later in system settings.",
+            Toast.LENGTH_LONG
+        ).show()
+    } else {
+        Toast.makeText(
+            context,
+            "Android will not show the permission dialog again. Opening system settings.",
+            Toast.LENGTH_LONG
+        ).show()
+        onPermanentDenial()
+    }
 }
 
 private class AlertEnablerState(

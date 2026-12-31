@@ -73,8 +73,8 @@ object AiringCountdown {
     fun formatAdaptive(totalSeconds: Long): String {
         if (totalSeconds <= 0L) return "00:00"
         val days = totalSeconds / 86_400L
-        val hours = (totalSeconds % 86_400L) / 3_600L
-        val minutes = (totalSeconds % 3_600L) / 60L
+        val hours = totalSeconds % 86_400L / 3_600L
+        val minutes = totalSeconds % 3_600L / 60L
         val seconds = totalSeconds % 60L
         return when {
             days > 0L -> String.format(Locale.US, "%dd %02d:%02d:%02d", days, hours, minutes, seconds)
