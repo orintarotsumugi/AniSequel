@@ -21,6 +21,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -73,6 +74,10 @@ class UpdateDownloadStateTest {
 
     @Before
     fun installTestDispatcher() {
+        // These tests exercise the stable updater state machine. Beta builds
+        // deliberately have no updater, and BetaUpdaterIsolationTest covers
+        // the beta refusals instead.
+        assumeFalse("stable updater state machine only", BuildConfig.IS_BETA)
         Dispatchers.setMain(dispatcher)
     }
 

@@ -6,8 +6,23 @@
  * from gradle.properties here - they are asserted to match by
  * `VersionBaselineTest`, which is what keeps the two copies honest.
  */
-val BASELINE_VERSION_NAME = "3.7.7"
-val BASELINE_VERSION_CODE = 1447
+val BASELINE_VERSION_NAME = "3.7.8"
+val BASELINE_VERSION_CODE = 1448
+
+/**
+ * The two shipped identities.
+ *
+ * The stable ID is the one every existing install answers to and is also the
+ * updater's package check. Beta is a separate installable app so both can sit
+ * on one phone without fighting over data or signing keys. The build stays
+ * stable unless `-PanisequelBeta=true` is passed explicitly; `false`, a typo
+ * or an absent property all take the stable path.
+ */
+val STABLE_APPLICATION_ID = "com.aistudio.anisequel.app"
+val BETA_APPLICATION_ID = "com.orintarotsumugi.anisequel.beta"
+val STABLE_APP_LABEL = "AniSequel"
+val BETA_APP_LABEL = "AniSequel Beta"
+val isBeta = project.findProperty("anisequelBeta")?.toString() == "true"
 
 plugins {
   alias(libs.plugins.android.application)
@@ -62,7 +77,14 @@ android {
     // bearing for every user who ever installed the app. Renaming the Kotlin
     // package removes the template default everywhere it is safe to; this one
     // stays because it is the only part of the name that users are pinned to.
-    applicationId = "com.aistudio.anisequel.app"
+    //
+    // Beta is deliberately a second identity rather than a build-type suffix:
+    // Android treats a different applicationId as a different app, so both
+    // builds can be installed side by side and neither signing key can ever
+    // update the other. The stable ID is still the unconditional default.
+    applicationId = if (isBeta) BETA_APPLICATION_ID else STABLE_APPLICATION_ID
+    resValue("string", "app_name", if (isBeta) BETA_APP_LABEL else STABLE_APP_LABEL)
+    buildConfigField("boolean", "IS_BETA", isBeta.toString())
     // Android 12 (API 31) is the floor, raised from 29 (Android 10).
     //
     // API 29 was previously the floor for a specific reason: it is the level
@@ -114,6 +136,9 @@ android {
 
   signingConfigs {
     create("release") {
+      // Stable only: KEYSTORE_PATH / STORE_PASSWORD / KEY_PASSWORD / KEY_ALIAS.
+      // Never read a BETA_* variable here, or the two channels could end up
+      // sharing a key after a stray environment variable.
       val envPath = System.getenv("KEYSTORE_PATH")
       val targetFile = when {
         envPath != null && file(envPath).exists() -> file(envPath)
@@ -126,6 +151,24 @@ android {
         storePassword = System.getenv("STORE_PASSWORD")
         keyAlias = System.getenv("KEY_ALIAS") ?: "upload"
         keyPassword = System.getenv("KEY_PASSWORD")
+      }
+    }
+    create("betaRelease") {
+      // Beta only: an entirely separate keystore and credential set. No
+      // fallback to the stable files or the debug key, because installing a
+      // beta-signed build over stable (or the reverse) is impossible and a
+      // debug-signed APK is not a beta channel.
+      val envPath = System.getenv("BETA_KEYSTORE_PATH")
+      val targetFile = when {
+        envPath != null && file(envPath).exists() -> file(envPath)
+        file("${rootDir}/beta-release-key.jks").exists() -> file("${rootDir}/beta-release-key.jks")
+        else -> null
+      }
+      if (targetFile != null) {
+        storeFile = targetFile
+        storePassword = System.getenv("BETA_STORE_PASSWORD")
+        keyAlias = System.getenv("BETA_KEY_ALIAS")
+        keyPassword = System.getenv("BETA_KEY_PASSWORD")
       }
     }
     create("debugConfig") {
@@ -173,7 +216,16 @@ android {
       // Leaving signingConfig unset keeps compile and lint tasks working
       // without release secrets while the guard below fails packaging with a
       // clear reason.
-      val releaseConfig = signingConfigs.getByName("release")
+      //
+      // The selected release config follows the identity property, not a
+      // branch name: stable is the default and beta is opt-in. Each config
+      // reads its own keystore variables, so neither channel can borrow the
+      // other's key even when both sets are exported on one machine.
+      val releaseConfig = if (isBeta) {
+        signingConfigs.getByName("betaRelease")
+      } else {
+        signingConfigs.getByName("release")
+      }
       if (releaseConfig.storeFile != null && releaseConfig.storeFile!!.exists()) {
         signingConfig = releaseConfig
       }
@@ -200,6 +252,35 @@ android {
   // nothing in the run says why. CI already restores the key from secrets; this
   // makes a local `assembleRelease` fail with the reason instead.
   val releaseSigningForGuard = signingConfigs.getByName("release")
+  val betaSigningForGuard = signingConfigs.getByName("betaRelease")
+  // Snapshot everything the packaging guard needs before entering the task
+  // action. Reading script properties, signingConfigs or Project.file() from
+  // inside doFirst captures the Gradle script/Project and breaks configuration
+  // cache serialization (assembleRelease failed storing the cache once beta
+  // added a second branch there). Only plain values and Files cross this line.
+  val betaBuild = isBeta
+  val debugKeystore = file("${rootDir}/debug.keystore")
+  val releaseStoreFile = releaseSigningForGuard.storeFile
+  val betaStoreFile = betaSigningForGuard.storeFile
+  val stableKeystoreCandidates = listOfNotNull(
+    System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }?.let { file(it) },
+    file("${rootDir}/release-key.jks"),
+    file("${rootDir}/my-upload-key.jks")
+  )
+  val betaKeystoreCandidates = listOfNotNull(
+    System.getenv("BETA_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }?.let { file(it) },
+    file("${rootDir}/beta-release-key.jks")
+  )
+  val stableSigningMissing = buildList {
+    if (releaseSigningForGuard.storePassword.isNullOrBlank()) add("STORE_PASSWORD")
+    if (releaseSigningForGuard.keyPassword.isNullOrBlank()) add("KEY_PASSWORD")
+    if (releaseSigningForGuard.keyAlias.isNullOrBlank()) add("KEY_ALIAS")
+  }
+  val betaSigningMissing = buildList {
+    if (betaSigningForGuard.storePassword.isNullOrBlank()) add("BETA_STORE_PASSWORD")
+    if (betaSigningForGuard.keyPassword.isNullOrBlank()) add("BETA_KEY_PASSWORD")
+    if (betaSigningForGuard.keyAlias.isNullOrBlank()) add("BETA_KEY_ALIAS")
+  }
   val releasePackagingTasks = setOf(
     "assembleRelease",
     "bundleRelease",
@@ -210,42 +291,84 @@ android {
   tasks.matching { it.name in releasePackagingTasks }
     .configureEach {
       doFirst {
-        val store = releaseSigningForGuard.storeFile
-        if (store == null || !store.exists()) {
-          throw org.gradle.api.GradleException(
-            "Refusing to package an unsigned/debug-signed release. Set KEYSTORE_PATH " +
-              "(or add release-key.jks) and STORE_PASSWORD / KEY_PASSWORD " +
-              "(KEY_ALIAS defaults to upload), or build \"debug\" for a local test APK. " +
-              "The release key and passwords are not stored in this repository: look " +
-              "for them in the password manager or offline release-keystore backup. " +
-              "Never generate a replacement key; it permanently breaks updates for " +
-              "every existing AniSequel install."
-          )
-        }
-        if (store.canonicalFile == file("${rootDir}/debug.keystore").canonicalFile) {
-          throw org.gradle.api.GradleException(
-            "Refusing to sign a release with debug.keystore. Point KEYSTORE_PATH at " +
-              "the real release keystore (the same key the workflow restores from " +
-              "KEYSTORE_BASE64), or build \"debug\" for a local test APK. If you " +
-              "lost the keystore password, recover it from your password manager or " +
-              "offline backup; do not generate a new signing key."
-          )
-        }
-        val missing = buildList {
-          if (releaseSigningForGuard.storePassword.isNullOrBlank()) add("STORE_PASSWORD")
-          if (releaseSigningForGuard.keyPassword.isNullOrBlank()) add("KEY_PASSWORD")
-          if (releaseSigningForGuard.keyAlias.isNullOrBlank()) add("KEY_ALIAS")
-        }
-        if (missing.isNotEmpty()) {
-          throw org.gradle.api.GradleException(
-            "Refusing to package a release without signing credentials: " +
-              "${missing.joinToString(", ")} not set. Export the release keystore " +
-              "passwords and alias, or build \"debug\" for a local test APK. The " +
-              "passwords are not stored in this repository: recover them from your " +
-              "password manager or offline release-keystore backup. Never print them " +
-              "in logs or generate a replacement key, which permanently breaks updates " +
-              "for every existing AniSequel install."
-          )
+        if (betaBuild) {
+          val store = betaStoreFile
+          if (store == null || !store.exists()) {
+            throw org.gradle.api.GradleException(
+              "Refusing to package an unsigned/debug-signed beta release. Set " +
+                "BETA_KEYSTORE_PATH (or add beta-release-key.jks) and " +
+                "BETA_STORE_PASSWORD / BETA_KEY_PASSWORD / BETA_KEY_ALIAS, or build " +
+                "\"debug\" for a local test APK. Beta uses its own key; never reuse " +
+                "the stable release key or debug.keystore. Keep the beta keystore and " +
+                "passwords in the password manager or offline beta-keystore backup, " +
+                "never printed in logs or committed. Never generate a replacement beta " +
+                "key silently; rotate it explicitly and update BETA_SIGNER_SHA256."
+            )
+          }
+          if (store.canonicalFile == debugKeystore.canonicalFile) {
+            throw org.gradle.api.GradleException(
+              "Refusing to sign a beta release with debug.keystore. Point " +
+                "BETA_KEYSTORE_PATH at the dedicated beta keystore, or build " +
+                "\"debug\" for a local test APK."
+            )
+          }
+          if (stableKeystoreCandidates.any { it.exists() && it.canonicalFile == store.canonicalFile }) {
+            throw org.gradle.api.GradleException(
+              "Refusing to sign a beta release with the stable release keystore. " +
+                "Beta must use BETA_KEYSTORE_PATH with its own key so a beta build can " +
+                "never be signed with the stable key or impersonate a stable update."
+            )
+          }
+          if (betaSigningMissing.isNotEmpty()) {
+            throw org.gradle.api.GradleException(
+              "Refusing to package a beta release without signing credentials: " +
+                "${betaSigningMissing.joinToString(", ")} not set. Export the beta keystore " +
+                "passwords and alias, or build \"debug\" for a local test APK. The " +
+                "passwords are not stored in this repository: recover them from your " +
+                "password manager or offline beta-keystore backup. Never print them " +
+                "in logs or silently reuse the stable key."
+            )
+          }
+        } else {
+          val stableStore = releaseStoreFile
+          if (stableStore == null || !stableStore.exists()) {
+            throw org.gradle.api.GradleException(
+              "Refusing to package an unsigned/debug-signed release. Set KEYSTORE_PATH " +
+                "(or add release-key.jks) and STORE_PASSWORD / KEY_PASSWORD " +
+                "(KEY_ALIAS defaults to upload), or build \"debug\" for a local test APK. " +
+                "The release key and passwords are not stored in this repository: look " +
+                "for them in the password manager or offline release-keystore backup. " +
+                "Never generate a replacement key; it permanently breaks updates for " +
+                "every existing AniSequel install."
+            )
+          }
+          if (stableStore.canonicalFile == debugKeystore.canonicalFile) {
+            throw org.gradle.api.GradleException(
+              "Refusing to sign a release with debug.keystore. Point KEYSTORE_PATH at " +
+                "the real release keystore (the same key the workflow restores from " +
+                "KEYSTORE_BASE64), or build \"debug\" for a local test APK. If you " +
+                "lost the keystore password, recover it from your password manager or " +
+                "offline backup; do not generate a new signing key."
+            )
+          }
+          if (betaKeystoreCandidates.any { it.exists() && it.canonicalFile == stableStore.canonicalFile }) {
+            throw org.gradle.api.GradleException(
+              "Refusing to sign a stable release with the beta keystore. Stable " +
+                "updates must keep using the existing stable release key and " +
+                "fingerprint, never the beta key."
+            )
+          }
+          if (stableSigningMissing.isNotEmpty()) {
+            throw org.gradle.api.GradleException(
+              "Refusing to package a release without signing credentials: " +
+                "${stableSigningMissing.joinToString(", ")} not set. Export the release keystore " +
+                "passwords and alias, or build \"debug\" for a local test APK. The " +
+                "passwords are not stored in this repository: recover them from your " +
+                "password manager or offline release-keystore backup. Never print them " +
+                "in logs or generate a replacement key, which permanently breaks updates " +
+                "for every existing AniSequel install."
+            )
+          }
         }
       }
     }
@@ -257,6 +380,9 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
+    // app_name is generated per channel with resValue() so the manifest label,
+    // the installed app label and BuildConfig.IS_BETA cannot drift apart.
+    resValues = true
   }
   lint {
     // Advisory, and the workflow treats it as such: the `lintRelease` step reports

@@ -70,6 +70,14 @@ class UpdateController(
 
     /** Asks GitHub whether anything newer exists. */
     fun check() {
+        // Beta builds have no in-app updater at all. The manager refuses too,
+        // but stopping here keeps the UI out of Checking and makes the
+        // disabled channel true before any coroutine or network request exists.
+        if (BuildConfig.IS_BETA) {
+            state = UpdateUiState.BetaManualUpdates
+            return
+        }
+
         // Never over a running transfer. `MainActivity` checks once per Activity
         // creation, and a rotation is a new creation: between two progress callbacks
         // the state passed through `Checking`/`Available`, the dialog offered
@@ -145,6 +153,9 @@ class UpdateController(
 
                 is UpdateCheckResult.Failed ->
                     state = UpdateUiState.Failed(result.reason)
+
+                UpdateCheckResult.BetaManualUpdates ->
+                    state = UpdateUiState.BetaManualUpdates
             }
         }
     }
@@ -166,6 +177,13 @@ class UpdateController(
      * is not the whole file again.
      */
     fun download() {
+        // Beta builds never download a stable APK. The manager refuses as well;
+        // this guard keeps the UI from ever entering a transfer state.
+        if (BuildConfig.IS_BETA) {
+            state = UpdateUiState.BetaManualUpdates
+            return
+        }
+
         // The cast is the re-entry guard: `state` becomes `Downloading`
         // synchronously below, before anything is launched, so a second tap
         // arriving in the same frame finds a state that is not `Available` and
@@ -304,6 +322,12 @@ class UpdateController(
      * working.
      */
     fun install() {
+        // No installer hand-off exists in beta: updates are manual artifacts.
+        if (BuildConfig.IS_BETA) {
+            state = UpdateUiState.BetaManualUpdates
+            return
+        }
+
         val file = when (val current = state) {
             is UpdateUiState.ReadyToInstall -> current.file
             is UpdateUiState.NeedsInstallPermission -> current.file

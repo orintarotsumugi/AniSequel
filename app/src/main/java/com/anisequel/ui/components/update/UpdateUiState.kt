@@ -13,6 +13,12 @@ sealed interface UpdateUiState {
     data class UpToDate(val installedVersion: String) : UpdateUiState
 
     /**
+     * Beta builds have no in-app updater. The status row tells the reader to
+     * install the next beta manually from the workflow run's artifacts.
+     */
+    data object BetaManualUpdates : UpdateUiState
+
+    /**
      * [required] is the manifest's floor (`min_version_code`) judged
      * against the installed build, settled by the controller when the
      * state is created: from here down, every state that offers the

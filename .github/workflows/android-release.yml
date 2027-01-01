@@ -181,7 +181,7 @@ jobs:
           # means findings are reported, never fatal, so the fallback below is
           # unreachable by a finding - only by a lint task that could not run at
           # all, which is worth a warning rather than a silently skipped report.
-          ./gradlew lintRelease || echo "::warning::lint reported issues (see annotations)"
+          ./gradlew lintRelease -PanisequelBeta=false || echo "::warning::lint reported issues (see annotations)"
 
   build-and-release:
     name: Build APKs, Bug Check & Release
@@ -608,7 +608,7 @@ jobs:
           # was not found", indistinguishable from a bad plugin version. Retry only
           # repository/network-shaped failures, never a test or compile failure, and
           # keep the final exit status so a persistent problem still fails the job.
-          args=(test --stacktrace)
+          args=(test --stacktrace -PanisequelBeta=false)
           if [ -n "$GRADLE_PROFILE" ]; then
             args+=("$GRADLE_PROFILE")
           fi
@@ -699,6 +699,7 @@ jobs:
           GRADLE_PROFILE: ${{ inputs.profile && '--profile' || '' }}
         run: |
           ./gradlew "assemble${BUILD_VARIANT^}" \
+            -PanisequelBeta=false \
             -PanisequelVersionCode="${{ github.run_number }}" \
             -PanisequelVersionName="${{ steps.version.outputs.version_name }}" \
             ${GRADLE_PROFILE:+"$GRADLE_PROFILE"} --stacktrace
@@ -731,15 +732,53 @@ jobs:
         run: |
           echo "::group::Verifying APK Signature and Keystore Integrity"
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
           APK=release-artifacts/anisequel-universal.apk
+          EXPECTED_PACKAGE=com.aistudio.anisequel.app
+          EXPECTED_LABEL=AniSequel
 
           if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
             echo "::error::apksigner was not found under $ANDROID_HOME/build-tools, so the " \
                  "release APK cannot be verified. Not publishing an unverified build."
             exit 1
           fi
+          if [ -z "$AAPT" ] || [ ! -x "$AAPT" ]; then
+            echo "::error::aapt was not found under $ANDROID_HOME/build-tools, so the " \
+                 "stable package id and label cannot be verified. Not publishing an " \
+                 "unverified build."
+            exit 1
+          fi
 
           echo "Using apksigner at: $APKSIGNER"
+          echo "Using aapt at: $AAPT"
+
+          # Identity check: this workflow must never publish a beta-identified
+          # APK as a stable release, even if a build flag is accidentally
+          # removed or overridden later.
+          BADGING=$("$AAPT" dump badging "$APK")
+          ACTUAL_PACKAGE=$(printf '%s\n' "$BADGING" \
+            | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -n 1)
+          ACTUAL_LABEL=$(printf '%s\n' "$BADGING" \
+            | sed -n "s/^application-label:'\(.*\)'$/\1/p" | head -n 1)
+
+          if [ -z "$ACTUAL_PACKAGE" ] || [ -z "$ACTUAL_LABEL" ]; then
+            echo "::error::Could not read the package id and label from $APK."
+            exit 1
+          fi
+
+          echo "APK package id: $ACTUAL_PACKAGE"
+          echo "APK label: $ACTUAL_LABEL"
+
+          if [ "$ACTUAL_PACKAGE" != "$EXPECTED_PACKAGE" ]; then
+            echo "::error title=Stable build has the wrong package id::The APK declares" \
+                 "$ACTUAL_PACKAGE but stable must be $EXPECTED_PACKAGE. Refusing to publish."
+            exit 1
+          fi
+          if [ "$ACTUAL_LABEL" != "$EXPECTED_LABEL" ]; then
+            echo "::error title=Stable build has the wrong label::The APK declares" \
+                 "'$ACTUAL_LABEL' but stable must be '$EXPECTED_LABEL'. Refusing to publish."
+            exit 1
+          fi
 
           # `verify` on its own is the check that matters: it exits non-zero for
           # an APK that is unsigned, tampered with, or signed by a key the

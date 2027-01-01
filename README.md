@@ -112,6 +112,38 @@ or browser; AniSequel never proxies video. More, with reasoning, in
 Android 12 (API 31) or newer. There are no density or ABI splits - the one APK is
 the app.
 
+### Try the beta
+
+AniSequel Beta is a separate, side-by-side app, not a replacement for the stable
+release:
+
+| | Stable | Beta |
+| --- | --- | --- |
+| App label | `AniSequel` | `AniSequel Beta` |
+| Application ID | `com.aistudio.anisequel.app` | `com.orintarotsumugi.anisequel.beta` |
+| Signing | Stable release key (`01924c4a…11f82`) | Separate beta key, pinned to `BETA_SIGNER_SHA256` |
+| Updates | In-app updater from the latest GitHub Release | Manual, from GitHub Actions artifacts |
+
+Beta builds are produced by the `AniSequel Beta Build` workflow whenever the
+`beta` branch is pushed (or a manual run is dispatched from `beta`). Open the
+run on the repository's [Actions page](https://github.com/orintarotsumugi/AniSequel/actions),
+download the `anisequel-beta-universal.apk` artifact, and install it on the
+phone. Because the beta package ID and signing key are different, it installs
+beside stable without touching stable's data or updates, and Android will only
+accept another beta-signed APK as an update to it.
+
+**Beta updates are manual.** There is no second updater yet: a beta build disables
+the stable updater, never downloads or installs a stable APK, and Settings >
+Updates explains that beta updates are installed manually through GitHub Actions
+artifacts. Download a newer artifact whenever you want to move to the next beta.
+The stable release workflow and `update.json` remain stable-only.
+
+**AniList sign-in is shared.** Both apps use the same AniList client ID (`52542`)
+and redirect URI (`anisequel://oauth`). Because both applications register that
+callback on the same phone, Android may show an app chooser when AniList returns
+from sign-in - choose the app you were signing in to. The OAuth client and
+callback are deliberately unchanged between channels.
+
 ### Verify an official release
 
 Official AniSequel releases come only from the
@@ -156,13 +188,21 @@ install and scan the APK first.
 JDK 21, Android SDK 37, Gradle 9.6.1 (the wrapper pins it).
 
 ```bash
-./gradlew test              # JVM unit tests - the real gate
-./gradlew assembleDebug     # debug APK
-./gradlew assembleRelease   # signed release APK
+./gradlew test                                  # JVM unit tests - the real gate
+./gradlew assembleDebug                         # stable debug APK
+./gradlew assembleRelease                       # stable signed release APK
+./gradlew assembleDebug -PanisequelBeta=true    # beta debug APK
+./gradlew assembleRelease -PanisequelBeta=true  # beta signed release APK
 ```
 
-`assembleDebug` needs no release secrets. `assembleRelease` requires the release
-keystore and passwords described under [Release signing](#release-signing); it
+Stable is always the default: no property, `-PanisequelBeta=false` and any value
+other than the exact string `true` all build the stable identity. Only
+`-PanisequelBeta=true` selects the beta application ID, label, `BuildConfig.IS_BETA`
+and signing config.
+
+`assembleDebug` needs no release secrets. `assembleRelease` requires the stable
+release keystore and passwords described under [Release signing](#release-signing)
+(or the beta keystore and `BETA_*` variables when `-PanisequelBeta=true`); it
 refuses to package an unsigned or debug-signed release when they are missing.
 
 Prerequisites, pinned dependency versions and the reason for each pin live in
@@ -270,11 +310,21 @@ AniSequel/
 └── .github/workflows/
 ```
 
-`applicationId` is `com.aistudio.anisequel.app`, not `com.anisequel`. The Kotlin
-package was renamed away from the Android Studio default, but the application ID
-is the identity every installed copy answers to and **cannot** change: editing it
-makes the next release a different app, and every existing install rejects it.
-The same trap as rotating the key.
+The stable `applicationId` is `com.aistudio.anisequel.app`, not `com.anisequel`.
+The Kotlin package was renamed away from the Android Studio default, but the
+stable application ID is the identity every installed copy answers to and
+**cannot** change: editing it makes the next release a different app, and every
+existing install rejects it. The same trap as rotating the key. The beta
+channel is deliberately a second identity, `com.orintarotsumugi.anisequel.beta`,
+selected only by `-PanisequelBeta=true`; the Kotlin namespace remains
+`com.anisequel` in both.
+
+Merging the `beta` branch or beta tooling into `main` cannot change the stable
+identity: application IDs and labels are selected by the Gradle property, the
+stable release workflow explicitly passes `-PanisequelBeta=false`, `beta` is
+never added to that workflow's push triggers, and the beta workflow can only
+read repository contents and upload its own workflow artifact - it cannot create
+a GitHub Release, tag, or `update.json`.
 
 `compileSdk` is 37.1 because the Compose 1.13 line requires it; `targetSdk` stays at
 36 until the Android 17 behaviour review is done, and `minSdk` is 31.
@@ -302,11 +352,23 @@ Adding notes and bumping the version are **one change**, not two -
 
 ## Release signing
 
-The release key is **not in this repository**. It exists only as the
+The stable release key is **not in this repository**. It exists only as the
 `KEYSTORE_BASE64`, `STORE_PASSWORD` and `KEY_PASSWORD` repository secrets. CI
 verifies the APK's signature against the pinned certificate before publishing
 it, then generates and publishes `anisequel-universal.apk.sha256` beside the APK.
 See [Verify an official release](#verify-an-official-release).
+
+The beta channel has a **separate** signing configuration (`betaRelease`) and a
+different key. Its GitHub configuration is `BETA_KEYSTORE_BASE64`,
+`BETA_STORE_PASSWORD`, `BETA_KEY_PASSWORD` and `BETA_KEY_ALIAS` secrets plus a
+`BETA_SIGNER_SHA256` repository variable; local beta release builds export
+`BETA_KEYSTORE_PATH` and those passwords/alias instead. The two configurations
+never read each other's variables, both fail closed when their credentials are
+missing, and neither ever falls back to debug signing. Generate the beta keystore
+once with `keytool -genkeypair`, store its passwords and an offline copy in your
+password manager, never commit it, and update `BETA_SIGNER_SHA256` from its
+certificate SHA-256. Full commands and backup guidance are in
+[BUILDING.md Beta channel](BUILDING.md#beta-channel).
 
 The release keystore and its passwords are never stored in this repository or
 printed in build logs. If a local release build says signing credentials are
@@ -327,11 +389,22 @@ Local signing, the pinned certificate and the full history are in
 
 ## Continuous integration
 
-One workflow, `.github/workflows/android-release.yml`, on push, tags, pull
-requests and manual dispatch. Lint runs as its own advisory job while the release
-job runs the test gate, builds the APK, verifies its signature and publishes the
-release and `update.json`. Pull requests get a throwaway key and a comment telling
-them where the APK is; nothing from a PR is ever published.
+Two workflows, kept deliberately separate:
+
+- **Stable** - `.github/workflows/android-release.yml` runs on pushes to `main`
+  and `master`, tags, pull requests and manual dispatch. Lint runs as its own
+  advisory job while the release job runs the test gate with
+  `-PanisequelBeta=false`, builds the stable APK, verifies its stable package ID,
+  label and pinned signature, and publishes the release, `update.json` and
+  checksum. Pull requests get a throwaway key and a comment telling them where
+  the APK is; nothing from a PR is ever published.
+- **Beta** - `.github/workflows/android-beta.yml` runs only on pushes to `beta`
+  (with manual dispatch restricted to the `beta` branch). It runs the tests and
+  builds with `-PanisequelBeta=true` using only the beta secrets, verifies the
+  beta package ID, `AniSequel Beta` label, monotonic run-number version code and
+  beta signing fingerprint (which must differ from the stable fingerprint), and
+  uploads `anisequel-beta-universal.apk` as a workflow artifact. It has read-only
+  permissions and no release, tag or manifest publication step.
 
 The diagram, the Robolectric cache and the seven properties that were each a bug
 once are in [BUILDING.md Continuous integration](BUILDING.md#continuous-integration).

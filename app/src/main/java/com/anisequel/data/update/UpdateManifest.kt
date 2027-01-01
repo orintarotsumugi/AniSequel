@@ -93,6 +93,18 @@ data class UpdateManifest(
     }
 }
 
+/**
+ * The one message a beta build shows instead of the stable updater.
+ *
+ * Beta builds are distributed as GitHub Actions artifacts rather than stable
+ * releases, and there is deliberately no second updater: checking the stable
+ * manifest from a beta package would offer an APK with a different package id
+ * and signing key, which Android cannot install over it.
+ */
+const val BETA_MANUAL_UPDATE_MESSAGE: String =
+    "AniSequel Beta updates are installed manually through GitHub Actions artifacts. " +
+        "The in-app updater is disabled in beta builds."
+
 /** The outcome of asking GitHub whether there is anything newer. */
 sealed interface UpdateCheckResult {
     /** The published build is the one running, or the manifest is unusable. */
@@ -103,6 +115,9 @@ sealed interface UpdateCheckResult {
 
     /** The check itself failed - no network, DNS, 404, malformed JSON. */
     data class Failed(val reason: String) : UpdateCheckResult
+
+    /** Beta builds never use the stable updater; see [BETA_MANUAL_UPDATE_MESSAGE]. */
+    data object BetaManualUpdates : UpdateCheckResult
 }
 
 /** What the download step produced. */
