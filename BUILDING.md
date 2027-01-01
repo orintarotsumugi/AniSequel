@@ -270,6 +270,55 @@ a key does not restore update compatibility.
    verify --print-certs` on the built APK and compares the certificate digest to
    the pinned fingerprint. Skipped on pull requests, which sign with a throwaway
    key generated inside the runner.
+4. **`Generate and Verify APK Checksum`** (workflow) — after signature
+   verification passes on a release build, writes
+   `anisequel-universal.apk.sha256` with a bare filename, checks the file format
+   and verifies it with `sha256sum -c`. The checksum is uploaded with the
+   workflow artifact and published beside the APK on the GitHub release.
+   Pull-request builds also get a checksum for their debug APK, but they still
+   skip the release certificate check.
+
+The Gradle signing guard refuses release packaging when the keystore, passwords
+or alias are missing, or when `KEYSTORE_PATH` points at `debug.keystore`. A
+release build type never falls back to the debug signing config.
+
+### Verifying a published release
+
+Official AniSequel APKs are published only on this repository's
+[GitHub Releases](https://github.com/orintarotsumugi/AniSequel/releases) and
+served to the in-app updater from there. Each release carries
+`anisequel-universal.apk` and `anisequel-universal.apk.sha256`.
+
+Download both files into one folder and run:
+
+```bash
+sha256sum -c anisequel-universal.apk.sha256
+```
+
+On macOS use `shasum -a 256 -c anisequel-universal.apk.sha256`; on Windows run
+`certutil -hashfile anisequel-universal.apk SHA256` and compare it with the
+hash in the `.sha256` file.
+
+Inspect the signing certificate with Android SDK build-tools:
+
+```bash
+apksigner verify --print-certs anisequel-universal.apk
+```
+
+The certificate SHA-256 digest must be
+`01924c4a7503820489802deb6993e5e030103a1a1a36482ecb54688fa3311f82`.
+Settings > About > App authenticity shows the same value for the installed app.
+If the checksum and certificate do not both match, the file is not an official
+release and should not be installed.
+
+Google Play Protect may show an unknown-developer warning for any app installed
+outside the Play Store, even an official sideloaded AniSequel release. It means
+Play has not seen this build before, not that it has found malware. AniSequel
+cannot dismiss this warning from inside the app, and the checks above do not
+guarantee that Play Protect will stop showing it. Keep Play Protect enabled:
+do not disable it or Play Store security scanning to install an APK. Verify the
+checksum and certificate first, and cancel the install and scan the APK if you
+are unsure.
 
 ### Building a signed release locally
 
@@ -279,6 +328,11 @@ export STORE_PASSWORD='<store password>'
 export KEY_PASSWORD='<key password>'
 ./gradlew assembleRelease
 ```
+
+`KEY_ALIAS` remains optional and defaults to `upload`. Without the keystore or
+passwords, `assembleRelease` fails with a signing error instead of packaging a
+debug-signed APK. Debug builds (`./gradlew assembleDebug`) never require release
+secrets.
 
 ---
 
@@ -338,6 +392,8 @@ lintRelease → annotations              ephemeral key (PR) | restore key from s
                                        assembleRelease → collect artifact
                                          ↓
                                        verify apksigner digest (non-PR only)
+                                         ↓
+                                       generate and verify APK SHA-256 checksum
                                          ↓
                                        create/update release (non-PR)
                                        → publish update.json (non-PR, branch pushes only)

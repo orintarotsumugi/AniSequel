@@ -194,6 +194,43 @@ or browser; AniSequel never proxies video. More, with reasoning, in
 Android 12 (API 31) or newer. There are no density or ABI splits - the one APK is
 the app.
 
+### Verify an official release
+
+Official AniSequel releases come only from the
+[GitHub Releases page](https://github.com/orintarotsumugi/AniSequel/releases)
+and the in-app updater. Each release publishes `anisequel-universal.apk` beside
+`anisequel-universal.apk.sha256`.
+
+Download both files into the same folder and verify the checksum:
+
+```bash
+sha256sum -c anisequel-universal.apk.sha256
+```
+
+On macOS use `shasum -a 256 -c anisequel-universal.apk.sha256`. On Windows run
+`certutil -hashfile anisequel-universal.apk SHA256` and compare it with the
+hash in the `.sha256` file.
+
+To inspect the signing certificate, install Android SDK build-tools and run:
+
+```bash
+apksigner verify --print-certs anisequel-universal.apk
+```
+
+The certificate SHA-256 digest must be
+`01924c4a7503820489802deb6993e5e030103a1a1a36482ecb54688fa3311f82`.
+Settings > About > App authenticity shows the same fingerprint for an installed
+copy. If either the checksum or the certificate does not match, do not install
+the APK.
+
+Google Play Protect may show an unknown-developer warning when an app is
+installed outside the Play Store. That warning means Play has not seen this
+build before; it is not a malware verdict about AniSequel. The app cannot
+dismiss it, and these release checks do not guarantee that it will disappear.
+Keep Play Protect enabled - do not disable it or Play Store security scanning
+to install an APK. If you are unsure after checking the downloads, cancel the
+install and scan the APK first.
+
 ---
 
 ## Build it
@@ -206,9 +243,9 @@ JDK 21, Android SDK 37, Gradle 9.6.1 (the wrapper pins it).
 ./gradlew assembleRelease   # signed release APK
 ```
 
-`assembleRelease` falls back to `debug.keystore` when no release key is
-configured, so it always produces something installable - but read
-[Release signing](#release-signing) before you trust that output.
+`assembleDebug` needs no release secrets. `assembleRelease` requires the release
+keystore and passwords described under [Release signing](#release-signing); it
+refuses to package an unsigned or debug-signed release when they are missing.
 
 Prerequisites, pinned dependency versions and the reason for each pin live in
 [BUILDING.md Prerequisites](BUILDING.md#prerequisites).
@@ -348,8 +385,10 @@ Adding notes and bumping the version are **one change**, not two -
 ## Release signing
 
 The release key is **not in this repository**. It exists only as the
-`KEYSTORE_BASE64`, `STORE_PASSWORD` and `KEY_PASSWORD` repository secrets, and CI
-verifies the APK's signature before publishing it.
+`KEYSTORE_BASE64`, `STORE_PASSWORD` and `KEY_PASSWORD` repository secrets. CI
+verifies the APK's signature against the pinned certificate before publishing
+it, then generates and publishes `anisequel-universal.apk.sha256` beside the APK.
+See [Verify an official release](#verify-an-official-release).
 
 Rotating that key permanently breaks updates for every existing install: Android
 refuses to install over an app signed with a different key, and there is no undo.

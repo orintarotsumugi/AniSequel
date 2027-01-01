@@ -167,11 +167,15 @@ android {
       )
       if (fastR8) r8Rules += "proguard-fast-rules.pro"
       proguardFiles(*r8Rules.toTypedArray())
+      // Never fall back to the debug signing config here. This used to assign
+      // it when no release keystore was present, so a task other than the
+      // guarded packaging tasks could still produce a debug-signed "release".
+      // Leaving signingConfig unset keeps compile and lint tasks working
+      // without release secrets while the guard below fails packaging with a
+      // clear reason.
       val releaseConfig = signingConfigs.getByName("release")
-      signingConfig = if (releaseConfig.storeFile != null && releaseConfig.storeFile!!.exists()) {
-        releaseConfig
-      } else {
-        signingConfigs.getByName("debugConfig")
+      if (releaseConfig.storeFile != null && releaseConfig.storeFile!!.exists()) {
+        signingConfig = releaseConfig
       }
       // F-Droid-friendly: no VCS provenance (`META-INF/version-control-info.textproto`)
       // in the shipped APK, which keeps a release reproducible from the same tree.
@@ -196,7 +200,14 @@ android {
   // nothing in the run says why. CI already restores the key from secrets; this
   // makes a local `assembleRelease` fail with the reason instead.
   val releaseSigningForGuard = signingConfigs.getByName("release")
-  tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }
+  val releasePackagingTasks = setOf(
+    "assembleRelease",
+    "bundleRelease",
+    "packageRelease",
+    "signRelease",
+    "installRelease"
+  )
+  tasks.matching { it.name in releasePackagingTasks }
     .configureEach {
       doFirst {
         val store = releaseSigningForGuard.storeFile
@@ -207,6 +218,25 @@ android {
               "\"debug\" for a local test APK. A release signed with a substitute " +
               "key cannot install over the previous AniSequel and is what Play " +
               "Protect is warning about."
+          )
+        }
+        if (store.canonicalFile == file("${rootDir}/debug.keystore").canonicalFile) {
+          throw org.gradle.api.GradleException(
+            "Refusing to sign a release with debug.keystore. Point KEYSTORE_PATH at " +
+              "the release keystore (the same key the workflow restores from " +
+              "KEYSTORE_BASE64), or build \"debug\" for a local test APK."
+          )
+        }
+        val missing = buildList {
+          if (releaseSigningForGuard.storePassword.isNullOrBlank()) add("STORE_PASSWORD")
+          if (releaseSigningForGuard.keyPassword.isNullOrBlank()) add("KEY_PASSWORD")
+          if (releaseSigningForGuard.keyAlias.isNullOrBlank()) add("KEY_ALIAS")
+        }
+        if (missing.isNotEmpty()) {
+          throw org.gradle.api.GradleException(
+            "Refusing to package a release without signing credentials: " +
+              "${missing.joinToString(", ")} not set. Export the release keystore " +
+              "passwords and alias, or build \"debug\" for a local test APK."
           )
         }
       }

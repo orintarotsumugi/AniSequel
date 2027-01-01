@@ -787,6 +787,28 @@ jobs:
           echo "Signing key matches the pinned release certificate."
           echo "::endgroup::"
 
+      - name: Generate and Verify APK Checksum
+        run: |
+          APK=release-artifacts/anisequel-universal.apk
+          CHECKSUM=release-artifacts/anisequel-universal.apk.sha256
+
+          if [ ! -f "$APK" ]; then
+            echo "::error::Cannot generate a checksum because $APK is missing."
+            exit 1
+          fi
+
+          # The checksum file intentionally records the bare filename, not the
+          # release-artifacts/ path, so `sha256sum -c anisequel-universal.apk.sha256`
+          # works in the folder where a user downloaded both files.
+          (cd release-artifacts && sha256sum anisequel-universal.apk > anisequel-universal.apk.sha256)
+          if ! grep -Eq '^[0-9a-f]{64}  anisequel-universal\.apk$' "$CHECKSUM"; then
+            echo "::error::APK checksum file has an unexpected format."
+            exit 1
+          fi
+          (cd release-artifacts && sha256sum -c anisequel-universal.apk.sha256)
+          echo "Generated APK SHA-256 checksum:"
+          cat "$CHECKSUM"
+
       # The workflow-run artifact is a convenience: on a pull request it is what
       # a reviewer downloads, and on a branch push it duplicates the asset the
       # release already carries. It is not what users receive, so a stall in the
@@ -821,7 +843,9 @@ jobs:
         continue-on-error: true
         with:
           name: anisequel-apks
-          path: release-artifacts/*.apk
+          path: |
+            release-artifacts/*.apk
+            release-artifacts/*.apk.sha256
 
       - name: Tell reviewers where the APK is
         if: github.event_name == 'pull_request'
@@ -1005,11 +1029,47 @@ jobs:
             older copy signed with a *different* key is still present. Uninstall
             **AniSequel** once, then install this APK.
 
+            ### ✅ Verify your download
+            Official AniSequel releases come only from this repository's
+            [GitHub Releases](https://github.com/orintarotsumugi/AniSequel/releases)
+            and the in-app updater. Each release publishes
+            `anisequel-universal.apk` together with
+            `anisequel-universal.apk.sha256`.
+
+            **Check the SHA-256 checksum.** Put both files in the same folder and
+            run:
+
+            ```bash
+            sha256sum -c anisequel-universal.apk.sha256
+            ```
+
+            On macOS use `shasum -a 256 -c anisequel-universal.apk.sha256`. On
+            Windows, run `certutil -hashfile anisequel-universal.apk SHA256` and
+            compare the output with the hash in the `.sha256` file.
+
+            **Check the signing certificate.** With Android SDK build-tools
+            installed, run:
+
+            ```bash
+            apksigner verify --print-certs anisequel-universal.apk
+            ```
+
+            The certificate SHA-256 digest must be
+            `01924c4a7503820489802deb6993e5e030103a1a1a36482ecb54688fa3311f82`.
+            Settings > About > App authenticity shows the same fingerprint for the
+            installed app. If the checksum or certificate does not match, do not
+            install the APK.
+
             ### 🛡️ "App blocked to protect your device"
-            Google Play Protect flags any app that is not published on the Play
-            Store and is signed by an unrecognised developer. This is expected
-            for a sideloaded build. Choose **"More details" → "Install anyway"**,
-            or temporarily disable Play Protect in Play Store → Settings.
+            Google Play Protect may show an unknown-developer warning for an app
+            installed outside the Play Store, including official AniSequel releases.
+            That warning means Play has not seen this build before; it is not a
+            malware verdict. AniSequel cannot dismiss the warning from inside the
+            app, and the checks on this page do not guarantee that Play Protect
+            will stop showing it. Keep Play Protect enabled: do not disable it or
+            turn off Play Store security scanning to install an APK. Confirm the
+            checksum and certificate above, and if you are unsure, cancel the
+            install and scan the APK first.
 
             *Built with JDK 21 and verified by Android Lint.*
           draft: false
@@ -1027,7 +1087,9 @@ jobs:
           # to update. The "What's new" section above carries the same
           # information, written for a reader.
           generate_release_notes: false
-          files: release-artifacts/*.apk
+          files: |
+            release-artifacts/*.apk
+            release-artifacts/*.apk.sha256
 
       - name: Fill in the release's What's new section
         # After the release exists, before the manifest reads its notes. Both the
