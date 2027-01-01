@@ -214,17 +214,21 @@ android {
         if (store == null || !store.exists()) {
           throw org.gradle.api.GradleException(
             "Refusing to package an unsigned/debug-signed release. Set KEYSTORE_PATH " +
-              "(or add release-key.jks) and STORE_PASSWORD / KEY_PASSWORD, or build " +
-              "\"debug\" for a local test APK. A release signed with a substitute " +
-              "key cannot install over the previous AniSequel and is what Play " +
-              "Protect is warning about."
+              "(or add release-key.jks) and STORE_PASSWORD / KEY_PASSWORD " +
+              "(KEY_ALIAS defaults to upload), or build \"debug\" for a local test APK. " +
+              "The release key and passwords are not stored in this repository: look " +
+              "for them in the password manager or offline release-keystore backup. " +
+              "Never generate a replacement key; it permanently breaks updates for " +
+              "every existing AniSequel install."
           )
         }
         if (store.canonicalFile == file("${rootDir}/debug.keystore").canonicalFile) {
           throw org.gradle.api.GradleException(
             "Refusing to sign a release with debug.keystore. Point KEYSTORE_PATH at " +
-              "the release keystore (the same key the workflow restores from " +
-              "KEYSTORE_BASE64), or build \"debug\" for a local test APK."
+              "the real release keystore (the same key the workflow restores from " +
+              "KEYSTORE_BASE64), or build \"debug\" for a local test APK. If you " +
+              "lost the keystore password, recover it from your password manager or " +
+              "offline backup; do not generate a new signing key."
           )
         }
         val missing = buildList {
@@ -236,7 +240,11 @@ android {
           throw org.gradle.api.GradleException(
             "Refusing to package a release without signing credentials: " +
               "${missing.joinToString(", ")} not set. Export the release keystore " +
-              "passwords and alias, or build \"debug\" for a local test APK."
+              "passwords and alias, or build \"debug\" for a local test APK. The " +
+              "passwords are not stored in this repository: recover them from your " +
+              "password manager or offline release-keystore backup. Never print them " +
+              "in logs or generate a replacement key, which permanently breaks updates " +
+              "for every existing AniSequel install."
           )
         }
       }

@@ -409,6 +409,29 @@ class KeystoreIntegrityTest {
     }
 
     @Test
+    fun `signing guard errors explain safe credential recovery without replacing the key`() {
+        val buildScript = read("app", "build.gradle.kts")
+        val readme = read("README.md")
+
+        assertTrue(
+            "the Gradle signing guard must point to the password manager or offline " +
+                "backup instead of suggesting a new key.",
+            buildScript.contains("password manager or offline release-keystore backup")
+        )
+        assertTrue(
+            "the Gradle signing guard must warn that generating a replacement key " +
+                "permanently breaks updates.",
+            buildScript.contains("Never generate a replacement key")
+        )
+        val readmeText = readme.replace(Regex("\\s+"), " ")
+        assertTrue(
+            "README must explain how to recover local release signing credentials.",
+            readmeText.contains("password manager or offline release-keystore backup") &&
+                readmeText.contains("Do not generate a replacement release key.")
+        )
+    }
+
+    @Test
     fun `the release workflow generates and publishes a verified APK checksum`() {
         val workflow = read(".github", "workflows", "android-release.yml")
         val verifyIndex = workflow.indexOf("name: Verify APK Release Signing Integrity")

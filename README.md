@@ -390,6 +390,13 @@ verifies the APK's signature against the pinned certificate before publishing
 it, then generates and publishes `anisequel-universal.apk.sha256` beside the APK.
 See [Verify an official release](#verify-an-official-release).
 
+The release keystore and its passwords are never stored in this repository or
+printed in build logs. If a local release build says signing credentials are
+missing, recover them from your password manager or offline release-keystore
+backup and export `KEYSTORE_PATH`, `STORE_PASSWORD` and `KEY_PASSWORD`
+(`KEY_ALIAS` is optional and defaults to `upload`). Build `debug` locally if you
+only need a test APK. Do not generate a replacement release key.
+
 Rotating that key permanently breaks updates for every existing install: Android
 refuses to install over an app signed with a different key, and there is no undo.
 For the same reason `applicationId` cannot change - see [Project
