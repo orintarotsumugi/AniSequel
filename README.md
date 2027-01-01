@@ -14,12 +14,12 @@ build tier boards and keep your AniList activity in sync - all in one Android ap
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?logo=kotlin&logoColor=white)
 ![Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203%20Expressive-4285F4?logo=jetpackcompose&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-12%2B%20(API%2031)-3DDC84?logo=android&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-369%20JVM%20classes-6E56CF)
+![Tests](https://img.shields.io/badge/tests-409%20JVM%20classes-6E56CF)
 
 Not on the Play Store. Every release is a signed universal APK on
 [GitHub Releases](https://github.com/orintarotsumugi/AniSequel/releases), with a
 self-contained updater in the app - no Play Services, no AniSequel account, no
-middleman server. The current release is **3.5.9**.
+middleman server.
 
 **Jump to:** [Features](#features) | [Install](#install) |
 [Build](#build-it) | [How it works](#how-it-works) | [Docs](#documentation) |
@@ -31,143 +31,61 @@ middleman server. The current release is **3.5.9**.
 
 ### Find what you missed
 
-- **Franchise traversal, not title matching.** A show's `relations` graph is
-  walked in both directions, so renamed continuations, films and side stories are
-  found even when the title gives nothing away.
-- **A home that says what is due.** Continue Watching, Currently arriving (one
-  strip by default, or separate **Airing now** and **Upcoming** groups), the
-  Missed Sequels feed and Made for You - the shelves reorder by drag, Continue
-  Watching and Made for You switch off, and each shelf has its own card style. A
-  **Schedule** page lists what airs next from your list.
-- **An "Other Features" hub** for everything that is not a feed: Schedule, Tier
-  Lists, Recommendations, the Library, your Profile and Settings, in one grid.
-- **A catalogue you can browse.** Word-by-word search with a debounce and a stale
-  response guard, separate anime and manga halves, result cards that report type,
-  format, score and year, and any full card opening its in-app title page.
-- **Filters that narrow without lying.** Relation type, status, genre (collapsible),
-  score and episode floors, a name search, a status/genre/studio sheet for the
-  tier pool, and hidden titles with undo.
-- **Your profile, or anybody's.** Scan a public AniList username without signing
-  in. Read-only, and the UI says so before a write can fail.
+- **Franchise traversal.** Walks AniList's relations graph in both directions to find sequels, prequels, films, OVAs and spin-offs.
+- **Home shelves.** Continue Watching, Currently arriving / Airing now / Upcoming, Missed Sequels and Made for You, with drag reorder, shelf visibility and per-shelf card styles. Schedule lists upcoming episodes.
+- **Other Features hub.** Schedule, Tier Lists, Recommendations, Library, Profile and Settings in one grid.
+- **Continue Watching styles.** Poster, Inside, Wave, Cinema and Split cards with live preview.
+- **Catalogue search.** Separate anime and manga search with debounce and stale-response protection, result metadata, and in-app title pages.
+- **In-app AniList links.** Anime, manga, character, staff, studio and user links open inside the app; other links keep external-open and copy fallback.
+- **Useful filters.** Relation type, status, genre, score, episode floors, name search, tier pool filters and hidden titles with undo.
+- **Any AniList profile.** Read a public profile without signing in, with a clear read-only notice.
 
 ### Read a title completely
 
-- **One page per title, in either layout** - Nova or Classic - with synopsis,
-  categories, themes, cast, crew, studios, openings and endings, where to watch,
-  external links, the rest of the franchise, friends' progress, AniList's own
-  recommendations, the trailer and the theme songs.
-- **The trailer opens on YouTube** - the card and the Extras row hand the video to
-  the YouTube app (or a browser), and search Google when AniList has no YouTube
-  trailer for the title, instead of playing it in a WebView the app has to keep
-  working.
-- **Theme songs from AnimeThemes.moe** - OP/ED lists with the artist and an audio
-  track, a player that opens where you tapped it (landscape only when you ask for
-  fullscreen), and a save to your phone when you want to keep one.
-- **Progress and status are editable where you see them.** A My Entry card under
-  the hero carries a status picker, a step down, a step up and the actual count it
-  writes - `7 watched`, `9 / 12 watched`, `15 read`, `15 / 30 chapters read`.
-  A title whose total AniList has not announced steps one unit at a time and says
-  why there is no denominator instead of printing `7 / 0`; a manga keeps its
-  volume progress; the full editor is one tap away.
-- **Estimated time watched.** Watched episodes times the episode runtime, drawn
-  under the stats strip as `24m`, `1h`, `2h 41m` or `28h 15m`. It follows a
-  quick edit immediately, and hides when the runtime, the progress or a known
-  positive episode count is missing - and on manga, which has no runtime.
-- **Studios and people are destinations too.** Every credit opens the studio's
-  filmography; every face opens the character, staff or voice-actor sheet.
-- **Comments from the Dantotsu Comment DB** on a title, beside AniList's own
-  activity: quote, attach a photo, search GIFs, and reply from the thread.
-- **Long titles scroll** instead of being cut, on cards, captions and activity rows.
-- **Cover flights follow the design you chose.** Opening a title grows its poster
-  out of the card you pressed - from the card's own corner radius and proportions
-  to the title page's hero - and every poster that opens a title (recommendations,
-  franchise seasons, watch order, person credits, studio filmography) flies from
-  where it was tapped. The full-screen artwork viewer starts at the hero poster's
-  corner and lands square on its pager frame.
-- **Poster Studio.** Design a shareable poster from a title's cover: templates,
-  custom sizes and shapes, title and tagline, score and episode styling, accent
-  colours, and an export at 1080, 2160 or 3840 pixels wide - rendered from the
-  same composition the preview draws, not a screenshot of the screen.
+- **Nova and Classic title pages** with synopsis, categories, themes, cast, crew, studios, theme songs, streaming links, franchise, friends' progress, recommendations and trailer.
+- **Trailers on YouTube.** Opens the YouTube app or browser, with Google search fallback when no YouTube trailer exists.
+- **Theme songs from AnimeThemes.moe.** OP/ED lists with artist and audio, local caching, and a Material 3 player with wavy seek, Video/Audio switch, cover palette and fullscreen.
+- **Edit progress in place.** My Entry card with status and episode/chapter steps, accurate counts, manga volumes and quick access to the full editor.
+- **Estimated time watched.** Calculated from episode runtime and progress, updating immediately after edits.
+- **Live next-episode countdown.** Second-precision countdown and wavy progress bar in the Info stats card; Wave, Simple bar or Rocket progress styles in the Details editor; copy AniList link.
+- **Credits as destinations.** Studios, characters, staff and voice actors open their own pages.
+- **Comments and long titles.** Dantotsu comments with quotes, photos, GIFs and replies; long titles scroll instead of clipping.
+- **Cover flights.** Posters fly from their source card into the title hero and full-screen viewer using the chosen shape and motion.
+- **Poster Studio.** Shareable posters with templates, sizes, shapes, text, score/episode styling, colours, tones, backgrounds and 1080/2160/3840px export.
 
 ### Keep your list
 
-- **Home, Library, Search, Tiers, Profile.** One shared bottom bar with a
-  hold-and-swipe gesture. Search ships on by default (the anime, manga, tab and
-  top-bar shortcuts are separately switchable), while Tiers is opt-in for the
-  bar; both are also reachable from the top bar, the Other Features hub, and the
-  Library page.
-- **Eleven library layouts.** Poster grid, compact grid, list, grouped, table,
-  cover wall, big cards, shelf, mosaic, grouped covers and spotlight - with the
-  progress style, poster source (AniList or BetterPosters rendered posters) and
-  caption options chosen from the same page.
-- **One-tap Planning.** OAuth against your own AniList account. Tap to plan, hold
-  or swipe to start watching, from any recommendation or title page - and a title
-  already on a list shows its status instead, because AniList's add mutation
-  overwrites the entry.
-- **Ratings on the account's own scale.** A personal score prints its real
-  denominator - `8/10`, `80/100`, `8.5/10`, `4/5`, `2/3` - on the grid, the
-  list and table rows, borrowed profiles and the Settings preview. Only the
-  community average keeps its percent sign, because it is the only number there
-  that is a percentage.
-- **A tier list you build your own way.** Rows are yours to rename, recolour,
-  add, remove and reorder - the S/A/B/C/D/F template is a default, not a cage -
-  and each row carries an editable AniList score band, so one tap seeds the
-  whole board from your own scores. Anime and manga rank on separate shelves,
-  because AniList numbers them independently and id 1 is both *Cowboy Bebop*
-  and *Monster*.
-- **Ranking is physical.** A tray of your unranked titles sits under the board;
-  dragging a poster names a row *and* a position, with a caret marking the seam
-  it lands on and edge-scroll reaching past the screen - and dropping it back on
-  the tray un-ranks it. Sheets do the same job one-handed, word search and
-  status/genre/studio filters narrow the pool, every edit undoes and redoes, and
-  a lock turns the board into read-only browsing that still scrolls and zooms.
-- **Zoom and share the board.** Pinch it from 35% to 200%, choose whether
-  captions sit under or on the covers, and export one full-board PNG at 1080,
-  2160 or 3840 pixels wide - rendered from the same layout the screen drew, not
-  a screenshot of the viewport, with the heading's own show/size/font controls and
-  a lossless SVG renderer behind it. The export is shared or written to
-  `Pictures/AniSequel`. Lists save as local projects in a library that offers to
-  resume the last one you opened.
-- **Stats and social.** Score distribution, heatmaps, weekly charts, favourites,
-  followers, and a comment thread you can quote, attach photos to, and search GIFs
-  in - with an inbox you can reply from or dismiss a row out of, and what arrived
-  since you last read marked as new. A local-first notification centre collects
-  likes, replies, mentions, follows, airing episodes, media changes, submissions
-  and messages, with its own read mark on this device.
-- **Background alerts are opt-in polling**, not push: a periodic WorkManager job
-  (30 minutes by default, anything from 15 minutes to a day) asks AniList for new
-  events and posts real Android notifications. It is cancelled on sign-out and
-  when the switch is off, and Android may delay a run past its interval.
+- **Shared navigation.** Home, Library, Search, Tiers and Profile in a hold-and-swipe bottom bar, with configurable shortcuts and an Other Features hub.
+- **Eleven library layouts.** Poster grid, compact grid, list, grouped, table, cover wall, big cards, shelf, mosaic, grouped covers and spotlight, with progress, poster source and caption options.
+- **One-tap Planning.** Sign in with AniList OAuth; tap to plan and hold or swipe to start watching, with existing-list status shown instead.
+- **Scores on your scale.** Personal ratings keep their real denominator (`8/10`, `80/100`, `4.5/5`) across the app; only community averages use percentages.
+- **AniList account settings.** Edit server-side preferences in-app and jump to your AniList profile, anime list or manga list.
+- **Tier lists.** Rename, colour, add, reorder and score-band rows; anime and manga shelves are separate.
+- **Physical ranking.** Drag posters into rows and positions, use sheets with search/filters, undo/redo, read-only lock, pinch zoom and caption placement.
+- **Tier board export.** PNG or SVG at 1080/2160/3840px with tones, backgrounds and heading controls; save boards as local projects.
+- **Stats and social.** Score distribution, heatmaps, weekly charts, favourites, followers, comments, inbox replies, notification centre and read marks.
+- **Background alerts.** Opt-in WorkManager polling (15 minutes to a day) with Android notifications, sign-out cancellation and permission handoff handling.
+- **Notifications.** Activity alerts open their post; inbox rows show category capsules and NEW badges; reset alert history and category warnings.
+
+### Look back and share
+
+- **Activity Wrap-Up.** Choose a month, year or all time for a merged anime/manga recap with completed totals, scores, genres, formats, statuses, top tags, studios, staff, countries, rhythm and timeline.
+- **Wrap-Up export studio.** Share images with Neon Grid, Gilded, Manga Ink, Forest or original templates, tones, backgrounds, custom colours, section visibility/order, cover toggles and 1080p/4K output.
 
 ### Make it yours
 
-- **Nova or Classic, chosen by looking at it.** First-run setup walks through
-  display size, poster source, theme, retained cover colour, motion, Ani-chan,
-  refresh and the two bar shortcuts - each from a live preview drawn by the same
-  cells the app uses - and every answer stays in Settings.
-- **Material 3 Expressive throughout** - spring physics, expressive shapes, a
-  blurred key visual behind every title, and a theme that can carry the cover you
-  are looking at into the page and, at the strength you pick, into the app.
-- **Six motion styles** - Instant, Smooth, Snappy, Chill (the default), Floaty and
-  Dreamy - each previewed on the spot; type size from 75% to 175% in five-percent
-  steps, a font you imported or a Google Font downloaded once; eleven palettes
-  beside Material You and true black, and a choice of screen backdrop.
-- **Ani-chan**, the joke pill: name, stamp, compact mode, five tones (Feelings,
-  Backlog, Craft, Dark, and Ani-chan & the app), opt-in moments for app open, tab
-  change, list adds and search, and optional typewriter / word-by-word / fade-up
-  reveals - all off unless asked for.
-- **A seasonal sky you can pace**: spring sakura and clover, summer dandelion,
-  autumn maple, oak and ginkgo, winter snow - with density, size, speed, a
-  frame-rate ceiling and a quality tier decided per phone.
-- **Device management.** What this screen runs at and can be set to, an app lock,
-  and how much disk the cover art may take - 256 MB, 512 MB, 1 GB or 5 GB, with
-  the used size shown and a one-tap clear.
-- **Full screen on request**, cutout-safe, with the bars one edge-swipe away.
-- **Backup and restore** with the scope you choose - settings and lists, the
-  offline snapshots, and the re-downloadable cover cache are separable - into one
-  archive that is validated before it touches app storage.
-- **Four home-screen widgets**, a resumable updater with signature checks, and a
-  crash-report flow that is off until you turn it on.
+- **Nova or Classic onboarding.** Choose display size, poster source, theme, retained cover colour, motion, Ani-chan, refresh and bar shortcuts from live previews.
+- **Material 3 Expressive.** Spring motion, expressive shapes, blurred backdrops and cover-derived theming.
+- **Motion studio.** Six motion styles (Instant, Smooth, Snappy, Chill, Floaty, Dreamy), cover-flight presets and smoothness sliders, page transition styles/speeds, spring tuning and live preview with frame scrubbing and replay.
+- **Typography and colour.** Text size 75%-175%, imported or Google Fonts, eleven palettes plus Material You and true black, and screen backdrop choices.
+- **Ani-chan.** Custom name, stamp, compact mode, five tones, opt-in moments, reveal styles and an optional golden joke pool with adjustable frequency.
+- **App icon and logo.** Classic, Ink, Paper or Blue launcher icons, plus a custom in-app logo without replacing the launcher icon.
+- **Top bar and Settings search.** Hide the app mark or name/handle, and search Settings by name or keyword.
+- **Seasonal sky.** Spring sakura/clover, summer dandelion, autumn maple/oak/ginkgo and winter snow with density, speed and quality controls.
+- **Device management.** Frame-rate controls, app lock and cover-cache limits with usage display and one-tap clear.
+- **Full screen.** Cutout-safe fullscreen with edge-swipe bars.
+- **Backup and restore.** Choose settings/lists, offline snapshots and cover cache, with archive validation before import.
+- **Widgets and updates.** Four home-screen widgets, a resumable signature-checked updater, and opt-in crash reports.
 
 ### Deliberate non-goals
 
@@ -194,6 +112,75 @@ or browser; AniSequel never proxies video. More, with reasoning, in
 Android 12 (API 31) or newer. There are no density or ABI splits - the one APK is
 the app.
 
+### Try the beta
+
+AniSequel Beta is a separate, side-by-side app, not a replacement for the stable
+release:
+
+| | Stable | Beta |
+| --- | --- | --- |
+| App label | `AniSequel` | `AniSequel Beta` |
+| Application ID | `com.aistudio.anisequel.app` | `com.orintarotsumugi.anisequel.beta` |
+| Signing | Stable release key (`01924c4a…11f82`) | Separate beta key, pinned to `BETA_SIGNER_SHA256` |
+| Updates | In-app updater from the latest GitHub Release | Manual, from GitHub Actions artifacts |
+
+Beta builds are produced by the `AniSequel Beta Build` workflow whenever the
+`beta` branch is pushed (or a manual run is dispatched from `beta`). Open the
+run on the repository's [Actions page](https://github.com/orintarotsumugi/AniSequel/actions),
+download the `anisequel-beta-universal.apk` artifact, and install it on the
+phone. Because the beta package ID and signing key are different, it installs
+beside stable without touching stable's data or updates, and Android will only
+accept another beta-signed APK as an update to it.
+
+**Beta updates are manual.** There is no second updater yet: a beta build disables
+the stable updater, never downloads or installs a stable APK, and Settings >
+Updates explains that beta updates are installed manually through GitHub Actions
+artifacts. Download a newer artifact whenever you want to move to the next beta.
+The stable release workflow and `update.json` remain stable-only.
+
+**AniList sign-in is shared.** Both apps use the same AniList client ID (`52542`)
+and redirect URI (`anisequel://oauth`). Because both applications register that
+callback on the same phone, Android may show an app chooser when AniList returns
+from sign-in - choose the app you were signing in to. The OAuth client and
+callback are deliberately unchanged between channels.
+
+### Verify an official release
+
+Official AniSequel releases come only from the
+[GitHub Releases page](https://github.com/orintarotsumugi/AniSequel/releases)
+and the in-app updater. Each release publishes `anisequel-universal.apk` beside
+`anisequel-universal.apk.sha256`.
+
+Download both files into the same folder and verify the checksum:
+
+```bash
+sha256sum -c anisequel-universal.apk.sha256
+```
+
+On macOS use `shasum -a 256 -c anisequel-universal.apk.sha256`. On Windows run
+`certutil -hashfile anisequel-universal.apk SHA256` and compare it with the
+hash in the `.sha256` file.
+
+To inspect the signing certificate, install Android SDK build-tools and run:
+
+```bash
+apksigner verify --print-certs anisequel-universal.apk
+```
+
+The certificate SHA-256 digest must be
+`01924c4a7503820489802deb6993e5e030103a1a1a36482ecb54688fa3311f82`.
+Settings > About > App authenticity shows the same fingerprint for an installed
+copy. If either the checksum or the certificate does not match, do not install
+the APK.
+
+Google Play Protect may show an unknown-developer warning when an app is
+installed outside the Play Store. That warning means Play has not seen this
+build before; it is not a malware verdict about AniSequel. The app cannot
+dismiss it, and these release checks do not guarantee that it will disappear.
+Keep Play Protect enabled - do not disable it or Play Store security scanning
+to install an APK. If you are unsure after checking the downloads, cancel the
+install and scan the APK first.
+
 ---
 
 ## Build it
@@ -201,14 +188,22 @@ the app.
 JDK 21, Android SDK 37, Gradle 9.6.1 (the wrapper pins it).
 
 ```bash
-./gradlew test              # JVM unit tests - the real gate
-./gradlew assembleDebug     # debug APK
-./gradlew assembleRelease   # signed release APK
+./gradlew test                                  # JVM unit tests - the real gate
+./gradlew assembleDebug                         # stable debug APK
+./gradlew assembleRelease                       # stable signed release APK
+./gradlew assembleDebug -PanisequelBeta=true    # beta debug APK
+./gradlew assembleRelease -PanisequelBeta=true  # beta signed release APK
 ```
 
-`assembleRelease` falls back to `debug.keystore` when no release key is
-configured, so it always produces something installable - but read
-[Release signing](#release-signing) before you trust that output.
+Stable is always the default: no property, `-PanisequelBeta=false` and any value
+other than the exact string `true` all build the stable identity. Only
+`-PanisequelBeta=true` selects the beta application ID, label, `BuildConfig.IS_BETA`
+and signing config.
+
+`assembleDebug` needs no release secrets. `assembleRelease` requires the stable
+release keystore and passwords described under [Release signing](#release-signing)
+(or the beta keystore and `BETA_*` variables when `-PanisequelBeta=true`); it
+refuses to package an unsigned or debug-signed release when they are missing.
 
 Prerequisites, pinned dependency versions and the reason for each pin live in
 [BUILDING.md Prerequisites](BUILDING.md#prerequisites).
@@ -308,18 +303,28 @@ AniSequel/
 │       │   │   └── ui/            screens, components, theme, viewmodel, widget, poster, export
 │       │   ├── assets/            changelog.json
 │       │   └── res/               widget layouts and XML, adaptive icon, strings
-│       └── test/                  369 JVM test classes (there is no androidTest/)
+│       └── test/                  409 JVM test classes (there is no androidTest/)
 ├── gradle/libs.versions.toml      every version, with its reasoning inline
 ├── update.json                    what the updater reads from the release asset
 ├── LICENSE                        MIT - use it, keep the notice
 └── .github/workflows/
 ```
 
-`applicationId` is `com.aistudio.anisequel.app`, not `com.anisequel`. The Kotlin
-package was renamed away from the Android Studio default, but the application ID
-is the identity every installed copy answers to and **cannot** change: editing it
-makes the next release a different app, and every existing install rejects it.
-The same trap as rotating the key.
+The stable `applicationId` is `com.aistudio.anisequel.app`, not `com.anisequel`.
+The Kotlin package was renamed away from the Android Studio default, but the
+stable application ID is the identity every installed copy answers to and
+**cannot** change: editing it makes the next release a different app, and every
+existing install rejects it. The same trap as rotating the key. The beta
+channel is deliberately a second identity, `com.orintarotsumugi.anisequel.beta`,
+selected only by `-PanisequelBeta=true`; the Kotlin namespace remains
+`com.anisequel` in both.
+
+Merging the `beta` branch or beta tooling into `main` cannot change the stable
+identity: application IDs and labels are selected by the Gradle property, the
+stable release workflow explicitly passes `-PanisequelBeta=false`, `beta` is
+never added to that workflow's push triggers, and the beta workflow can only
+read repository contents and upload its own workflow artifact - it cannot create
+a GitHub Release, tag, or `update.json`.
 
 `compileSdk` is 37.1 because the Compose 1.13 line requires it; `targetSdk` stays at
 36 until the Android 17 behaviour review is done, and `minSdk` is 31.
@@ -347,9 +352,30 @@ Adding notes and bumping the version are **one change**, not two -
 
 ## Release signing
 
-The release key is **not in this repository**. It exists only as the
-`KEYSTORE_BASE64`, `STORE_PASSWORD` and `KEY_PASSWORD` repository secrets, and CI
-verifies the APK's signature before publishing it.
+The stable release key is **not in this repository**. It exists only as the
+`KEYSTORE_BASE64`, `STORE_PASSWORD` and `KEY_PASSWORD` repository secrets. CI
+verifies the APK's signature against the pinned certificate before publishing
+it, then generates and publishes `anisequel-universal.apk.sha256` beside the APK.
+See [Verify an official release](#verify-an-official-release).
+
+The beta channel has a **separate** signing configuration (`betaRelease`) and a
+different key. Its GitHub configuration is `BETA_KEYSTORE_BASE64`,
+`BETA_STORE_PASSWORD`, `BETA_KEY_PASSWORD` and `BETA_KEY_ALIAS` secrets plus a
+`BETA_SIGNER_SHA256` repository variable; local beta release builds export
+`BETA_KEYSTORE_PATH` and those passwords/alias instead. The two configurations
+never read each other's variables, both fail closed when their credentials are
+missing, and neither ever falls back to debug signing. Generate the beta keystore
+once with `keytool -genkeypair`, store its passwords and an offline copy in your
+password manager, never commit it, and update `BETA_SIGNER_SHA256` from its
+certificate SHA-256. Full commands and backup guidance are in
+[BUILDING.md Beta channel](BUILDING.md#beta-channel).
+
+The release keystore and its passwords are never stored in this repository or
+printed in build logs. If a local release build says signing credentials are
+missing, recover them from your password manager or offline release-keystore
+backup and export `KEYSTORE_PATH`, `STORE_PASSWORD` and `KEY_PASSWORD`
+(`KEY_ALIAS` is optional and defaults to `upload`). Build `debug` locally if you
+only need a test APK. Do not generate a replacement release key.
 
 Rotating that key permanently breaks updates for every existing install: Android
 refuses to install over an app signed with a different key, and there is no undo.
@@ -363,11 +389,22 @@ Local signing, the pinned certificate and the full history are in
 
 ## Continuous integration
 
-One workflow, `.github/workflows/android-release.yml`, on push, tags, pull
-requests and manual dispatch. Lint runs as its own advisory job while the release
-job runs the test gate, builds the APK, verifies its signature and publishes the
-release and `update.json`. Pull requests get a throwaway key and a comment telling
-them where the APK is; nothing from a PR is ever published.
+Two workflows, kept deliberately separate:
+
+- **Stable** - `.github/workflows/android-release.yml` runs on pushes to `main`
+  and `master`, tags, pull requests and manual dispatch. Lint runs as its own
+  advisory job while the release job runs the test gate with
+  `-PanisequelBeta=false`, builds the stable APK, verifies its stable package ID,
+  label and pinned signature, and publishes the release, `update.json` and
+  checksum. Pull requests get a throwaway key and a comment telling them where
+  the APK is; nothing from a PR is ever published.
+- **Beta** - `.github/workflows/android-beta.yml` runs only on pushes to `beta`
+  (with manual dispatch restricted to the `beta` branch). It runs the tests and
+  builds with `-PanisequelBeta=true` using only the beta secrets, verifies the
+  beta package ID, `AniSequel Beta` label, monotonic run-number version code and
+  beta signing fingerprint (which must differ from the stable fingerprint), and
+  uploads `anisequel-beta-universal.apk` as a workflow artifact. It has read-only
+  permissions and no release, tag or manifest publication step.
 
 The diagram, the Robolectric cache and the seven properties that were each a bug
 once are in [BUILDING.md Continuous integration](BUILDING.md#continuous-integration).

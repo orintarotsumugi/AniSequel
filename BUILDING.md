@@ -228,6 +228,21 @@ secrets:
 | `STORE_PASSWORD` | Keystore password |
 | `KEY_PASSWORD` | Key password (same value as the store password) |
 
+The beta channel has its own, completely separate signing setup:
+
+| Name | Kind | Contents |
+| --- | --- | --- |
+| `BETA_KEYSTORE_BASE64` | Secret | `base64` of the beta JKS keystore |
+| `BETA_STORE_PASSWORD` | Secret | Beta keystore password |
+| `BETA_KEY_PASSWORD` | Secret | Beta key password |
+| `BETA_KEY_ALIAS` | Secret | Beta key alias |
+| `BETA_SIGNER_SHA256` | Variable | SHA-256 of the beta certificate |
+
+The stable workflow and the stable `release` signing config never read any
+`BETA_*` value, and the beta workflow and `betaRelease` config never read the
+stable secrets. Both channels fail loudly when their own secrets are missing and
+neither falls back to debug signing.
+
 ### History
 
 The key was previously committed as `debug.keystore.base64` through v1.0.16.
@@ -270,6 +285,55 @@ a key does not restore update compatibility.
    verify --print-certs` on the built APK and compares the certificate digest to
    the pinned fingerprint. Skipped on pull requests, which sign with a throwaway
    key generated inside the runner.
+4. **`Generate and Verify APK Checksum`** (workflow) — after signature
+   verification passes on a release build, writes
+   `anisequel-universal.apk.sha256` with a bare filename, checks the file format
+   and verifies it with `sha256sum -c`. The checksum is uploaded with the
+   workflow artifact and published beside the APK on the GitHub release.
+   Pull-request builds also get a checksum for their debug APK, but they still
+   skip the release certificate check.
+
+The Gradle signing guard refuses release packaging when the keystore, passwords
+or alias are missing, or when `KEYSTORE_PATH` points at `debug.keystore`. A
+release build type never falls back to the debug signing config.
+
+### Verifying a published release
+
+Official AniSequel APKs are published only on this repository's
+[GitHub Releases](https://github.com/orintarotsumugi/AniSequel/releases) and
+served to the in-app updater from there. Each release carries
+`anisequel-universal.apk` and `anisequel-universal.apk.sha256`.
+
+Download both files into one folder and run:
+
+```bash
+sha256sum -c anisequel-universal.apk.sha256
+```
+
+On macOS use `shasum -a 256 -c anisequel-universal.apk.sha256`; on Windows run
+`certutil -hashfile anisequel-universal.apk SHA256` and compare it with the
+hash in the `.sha256` file.
+
+Inspect the signing certificate with Android SDK build-tools:
+
+```bash
+apksigner verify --print-certs anisequel-universal.apk
+```
+
+The certificate SHA-256 digest must be
+`01924c4a7503820489802deb6993e5e030103a1a1a36482ecb54688fa3311f82`.
+Settings > About > App authenticity shows the same value for the installed app.
+If the checksum and certificate do not both match, the file is not an official
+release and should not be installed.
+
+Google Play Protect may show an unknown-developer warning for any app installed
+outside the Play Store, even an official sideloaded AniSequel release. It means
+Play has not seen this build before, not that it has found malware. AniSequel
+cannot dismiss this warning from inside the app, and the checks above do not
+guarantee that Play Protect will stop showing it. Keep Play Protect enabled:
+do not disable it or Play Store security scanning to install an APK. Verify the
+checksum and certificate first, and cancel the install and scan the APK if you
+are unsure.
 
 ### Building a signed release locally
 
@@ -279,6 +343,101 @@ export STORE_PASSWORD='<store password>'
 export KEY_PASSWORD='<key password>'
 ./gradlew assembleRelease
 ```
+
+`KEY_ALIAS` remains optional and defaults to `upload`. Without the keystore or
+passwords, `assembleRelease` fails with a signing error instead of packaging a
+debug-signed APK. Debug builds (`./gradlew assembleDebug`) never require release
+secrets.
+
+---
+
+## Beta channel
+
+AniSequel Beta is a separate installable app, not a rename of the stable build:
+
+| | Stable | Beta |
+| --- | --- | --- |
+| App label | `AniSequel` | `AniSequel Beta` |
+| Application ID | `com.aistudio.anisequel.app` | `com.orintarotsumugi.anisequel.beta` |
+| Namespace | `com.anisequel` | `com.anisequel` |
+| Gradle flag | default / `-PanisequelBeta=false` | `-PanisequelBeta=true` |
+| Signing config | `release` | `betaRelease` |
+| Updates | In-app stable updater | Manual, from GitHub Actions artifacts |
+
+Stable is always the default. Absent, `false` or any value other than the exact
+string `true` builds the stable identity. Only `-PanisequelBeta=true` selects
+the beta application ID, label, `BuildConfig.IS_BETA` and `betaRelease` signing
+config. Because the Kotlin namespace, AniList client ID (`52542`) and redirect
+URI (`anisequel://oauth`) are shared, both apps appear for the OAuth callback on
+a phone with both installed - Android shows an app chooser and the user picks
+the app they were signing in to.
+
+### Beta signing key
+
+Generate a dedicated beta keystore once, with a password stored in your password
+manager and an offline backup copy kept away from git:
+
+```bash
+keytool -genkeypair \
+  -keystore beta-release-key.jks \
+  -alias anisequel-beta \
+  -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Base64-encode it for the `BETA_KEYSTORE_BASE64` secret and set
+`BETA_STORE_PASSWORD`, `BETA_KEY_PASSWORD` and `BETA_KEY_ALIAS`; set the
+repository variable `BETA_SIGNER_SHA256` from the certificate digest:
+
+```bash
+keytool -list -v -keystore beta-release-key.jks -alias anisequel-beta
+```
+
+Never commit the keystore or passwords and never reuse the stable release key
+for beta. The beta fingerprint must differ from the stable fingerprint
+`01924c4a7503820489802deb6993e5e030103a1a1a36482ecb54688fa3311f82`;
+the beta workflow refuses to upload an APK that matches the stable key or the
+configured `BETA_SIGNER_SHA256`. Keep the keystore and credentials in a password
+manager and an offline backup; losing them means existing beta installs cannot
+be updated in place.
+
+### Building beta locally
+
+```bash
+export BETA_KEYSTORE_PATH=/path/to/beta-release-key.jks
+export BETA_STORE_PASSWORD='<beta store password>'
+export BETA_KEY_PASSWORD='<beta key password>'
+export BETA_KEY_ALIAS='anisequel-beta'
+./gradlew assembleRelease -PanisequelBeta=true
+```
+
+Without the beta keystore or credentials, a beta release build fails instead of
+packaging or falling back to the stable or debug key. Debug builds
+(`./gradlew assembleDebug -PanisequelBeta=true`) need no signing secrets.
+
+### Installing beta builds
+
+The `AniSequel Beta Build` workflow (`.github/workflows/android-beta.yml`) runs
+on pushes to the `beta` branch and on manual dispatch only when the selected ref
+is `beta`. It runs the tests, builds with `-PanisequelBeta=true` using only the
+`BETA_*` secrets, verifies the beta package ID, label, monotonic run-number
+version code and beta certificate, and uploads `anisequel-beta-universal.apk` as
+a workflow artifact on the run. Open the run's Actions summary, download that
+artifact, and install the APK on the phone; it installs beside stable.
+
+**Beta updates are manual.** There is no second in-app updater. Beta builds
+disable the stable updater entirely: they never check the stable update manifest
+(`https://github.com/orintarotsumugi/AniSequel/releases/latest/download/update.json`),
+never download or install a stable APK, and Settings > Updates only explains
+that newer beta artifacts must be downloaded manually from GitHub Actions. The
+beta workflow has read-only permissions and cannot create GitHub Releases, tags
+or modify `update.json` or stable assets.
+
+Merging the `beta` branch or these beta files into `main` does not change the
+stable identity or updater: application ID and label are chosen from the Gradle
+property rather than the branch, the stable release workflow explicitly passes
+`-PanisequelBeta=false` and never triggers on `beta`, and the beta workflow has
+no publishing capability. The stable updater URL and pinned signer remain
+unchanged.
 
 ---
 
@@ -321,9 +480,15 @@ it away, and no way to undo it for a release once it has merged.
 
 ## Continuous integration
 
-One workflow, `.github/workflows/android-release.yml`, on push to `main`, on
-tags, on pull requests, and on manual dispatch. Two jobs, started together: an
-advisory lint job, and the release job that runs the gate and publishes.
+The stable workflow, `.github/workflows/android-release.yml`, runs on push to
+`main`, on tags, on pull requests, and on manual dispatch, always with
+`-PanisequelBeta=false`. Two jobs, started together: an advisory lint job, and
+the release job that runs the gate and publishes. The separate beta workflow,
+`.github/workflows/android-beta.yml`, runs only on pushes to `beta` (and manual
+dispatch from `beta`), uses `-PanisequelBeta=true` and only the beta signing
+secrets, verifies its APK, and uploads `anisequel-beta-universal.apk` as an
+artifact without ever publishing a release or touching `update.json` - see
+[Beta channel](#beta-channel).
 
 ```
 lint (advisory, own runner)           build-and-release
@@ -338,6 +503,8 @@ lintRelease → annotations              ephemeral key (PR) | restore key from s
                                        assembleRelease → collect artifact
                                          ↓
                                        verify apksigner digest (non-PR only)
+                                         ↓
+                                       generate and verify APK SHA-256 checksum
                                          ↓
                                        create/update release (non-PR)
                                        → publish update.json (non-PR, branch pushes only)

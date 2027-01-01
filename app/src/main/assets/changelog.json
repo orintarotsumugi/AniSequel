@@ -1,6 +1,23 @@
 {
   "versions": [
     {
+      "version": "3.7.8",
+      "entries": [
+        {
+          "title": "Separate AniSequel Beta app and build channel",
+          "detail": "Beta is now its own side-by-side app with the application ID com.orintarotsumugi.anisequel.beta and the label AniSequel Beta, selected only by -PanisequelBeta=true while stable remains the default. The two channels use separate signing configurations and keys, both fail closed when their credentials are missing, and neither can fall back to the debug key or download the other channel's APK."
+        },
+        {
+          "title": "Beta builds have no in-app updater",
+          "detail": "Beta builds never check the stable update manifest, never download or install a stable APK, and show a manual-update message in Settings pointing to the AniSequel Beta Build workflow's GitHub Actions artifacts. The stable updater URL, official signer pin and release workflow remain unchanged and stable-only."
+        },
+        {
+          "title": "Separate beta build workflow",
+          "detail": "A dedicated workflow builds and tests beta on pushes to the beta branch or manual runs from beta, uses only BETA_* signing secrets, verifies the beta package ID, label, monotonic run-number version code and separate signing fingerprint, and uploads anisequel-beta-universal.apk as a workflow artifact without creating releases, tags or update.json changes."
+        }
+      ]
+    },
+    {
       "version": "3.7.7",
       "entries": [
         {

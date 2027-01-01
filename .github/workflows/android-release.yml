@@ -37,12 +37,13 @@ on:
         type: boolean
         default: false
 
-# Read-only by default. The two write scopes live on the one job that needs them
-# (`build-and-release`): `contents: write` to publish a release and commit the
-# manifest, and `pull-requests: write` for the "where is the APK" comment. Granting
-# them here gave the lint job - which only compiles - the right to write to the
-# repository, and a workflow-level grant is what a code-analysis gate reports as an
-# overly broad permission.
+# Read-only by default. The scopes `build-and-release` needs live on that job:
+# `contents: write` to publish a release and commit the manifest,
+# `pull-requests: write` for the "where is the APK" comment, and `actions: read`
+# so that comment can list the run's just-uploaded artifact. Granting them here
+# gave the lint job - which only compiles - the right to write to the repository,
+# and a workflow-level grant is what a code-analysis gate reports as an overly
+# broad permission.
 permissions:
   contents: read
 
@@ -180,7 +181,7 @@ jobs:
           # means findings are reported, never fatal, so the fallback below is
           # unreachable by a finding - only by a lint task that could not run at
           # all, which is worth a warning rather than a silently skipped report.
-          ./gradlew lintRelease || echo "::warning::lint reported issues (see annotations)"
+          ./gradlew lintRelease -PanisequelBeta=false || echo "::warning::lint reported issues (see annotations)"
 
   build-and-release:
     name: Build APKs, Bug Check & Release
@@ -219,6 +220,7 @@ jobs:
     # `contents: write`, and the "tell reviewers where the APK is" comment needs
     # `pull-requests: write`. Nothing else in this file writes anything.
     permissions:
+      actions: read
       contents: write
       pull-requests: write
     env:
@@ -286,8 +288,18 @@ jobs:
           # failure surfaces only as "this run likely failed because of a workflow
           # file issue" with no useful log. Catching it here turns that into a
           # readable error.
-          curl -sSL https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz \
-            | tar xz actionlint
+          #
+          # Verify the archive against the published checksum before executing
+          # it: this runs in the release job, so an unverified download would be
+          # a supply-chain hole in the one job that holds the signing key.
+          ACTIONLINT_VERSION=1.7.7
+          ACTIONLINT_SHA256=023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757
+          curl -fsSL --proto '=https' --tlsv1.2 \
+            -o actionlint.tar.gz \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          printf '%s  actionlint.tar.gz\n' "${ACTIONLINT_SHA256}" | sha256sum -c -
+          tar xz -f actionlint.tar.gz actionlint
+          rm -f actionlint.tar.gz
 
           # actionlint exits non-zero when a glob matches nothing, so build the file
           # list explicitly and skip the step if the directory is somehow empty.
@@ -299,29 +311,10 @@ jobs:
           printf 'Linting: %s\n' "${FILES[@]}"
           ./actionlint "${FILES[@]}"
 
-      # A pull request gets a throwaway key generated inside the runner, never
-      # the real one. GitHub does not expose secrets to fork pull requests, and
-      # a review build has no reason to hold the key that can update every
-      # installed copy of the app. This is safe because every step that
-      # publishes - creating the release and updating update.json - is gated on
-      # `github.event_name != 'pull_request'`, so nothing signed here is ever
-      # shipped to a user.
-      - name: Use an ephemeral signing key for pull requests
-        if: github.event_name == 'pull_request'
-        run: |
-          # The DN names it explicitly so this key can never be mistaken for
-          # the release key in a report or an apksigner dump.
-          keytool -genkeypair -v -keystore release-key.jks \
-            -storepass ci-throwaway -keypass ci-throwaway -alias upload \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=CI Throwaway Not The Release Key, O=AniSequel, C=US"
-          # keytool refuses a key password under 6 characters, so the throwaway
-          # value is long enough to be accepted.
-          {
-            echo "STORE_PASSWORD=ci-throwaway"
-            echo "KEY_PASSWORD=ci-throwaway"
-          } >> "$GITHUB_ENV"
-
+      # Pull requests used to generate a throwaway release-key.jks here, because
+      # they built the release variant. They now build the debug variant, so that
+      # key was never used; only the debug key generated below is needed, and the
+      # release keystore steps stay gated on non-PR events.
       - name: Restore the release signing key from secrets
         if: github.event_name != 'pull_request'
         env:
@@ -362,6 +355,7 @@ jobs:
           require_secret KEY_PASSWORD "${KEY_PASSWORD-}"
 
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > release-key.jks
+          chmod 600 release-key.jks
           echo "Decoded release-key.jks from KEYSTORE_BASE64 secret."
 
           {
@@ -369,18 +363,9 @@ jobs:
             echo "KEY_PASSWORD=$KEY_PASSWORD"
           } >> "$GITHUB_ENV"
 
-      # Runs for both event types. The keystore is already on disk by now -
-      # either decoded from the secret or generated above - and the passwords
-      # come from $GITHUB_ENV, so this works without knowing which path ran.
       - name: Validate the signing key
+        if: github.event_name != 'pull_request'
         run: |
-          # The debug key is only used by debug builds; generate it if absent.
-          if [ ! -f "debug.keystore" ]; then
-            keytool -genkey -v -keystore debug.keystore -storepass android \
-              -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
-              -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          fi
-
           # Proves the store password actually opens the keystore, and that the
           # `upload` alias app/build.gradle.kts asks for is in it. `|| true` used
           # to swallow both failures, so a wrong STORE_PASSWORD, a base64
@@ -389,19 +374,28 @@ jobs:
           # signature verification step below, or worse, in a published release.
           # Failing here names the actual problem.
           #
-          # Unconditional, and non-verbose: the digest it prints is already
-          # public in this file, and a pull request's throwaway key does not
-          # need one at all.
+          # Release events only: pull requests build the debug variant and never
+          # touch the release keystore or its secrets. Non-verbose, because the
+          # digest it would print is already public in this file.
           keytool -list -keystore release-key.jks -storepass "$STORE_PASSWORD" \
             -alias upload > /dev/null
+
+      - name: Generate the debug signing key
+        run: |
+          # The debug key is only used by debug builds, including the pull-request
+          # review APK. Generate it if absent.
+          if [ ! -f "debug.keystore" ]; then
+            keytool -genkey -v -keystore debug.keystore -storepass android \
+              -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+              -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
 
       - name: Resolve the release version
         id: version
         env:
-          # Required by the `gh release view` probe below. Without a token that
-          # call exits non-zero on auth, which made the probe report "tag is
-          # free" for a tag that already existed — so every build silently
-          # overwrote the same release and its APK asset instead of adding one.
+          # Required by the `gh release list` lookup below. Without a token that
+          # call fails and is treated as no published release, so the resolver
+          # cannot step past an existing tag and can reuse a stale baseline.
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           # The tag is derived from the app's own versionName so the release, the
@@ -453,10 +447,15 @@ jobs:
                 # it verbatim so tag, notes and changelog describe the same thing.
                 NEXT_VERSION="$VERSION_NAME"
               else
-                # Otherwise step the patch of the newest release, carrying its own
-                # major and minor forward - so a 1.1 baseline is never published
-                # as 1.0.x, and the 1.0 line is never left behind.
-                NEXT_VERSION="${LATEST_MAJOR}.${LATEST_MINOR}.$(( LATEST_PATCH + 1 ))"
+                # Otherwise step past the newest release, carrying its own major
+                # and minor forward - so a 1.1 baseline is never published as
+                # 1.0.x. The last digit is a single decimal place (AGENTS.md
+                # section 6): after x.y.9 comes x.(y+1).0, never x.y.10.
+                if [ "${LATEST_PATCH}" -ge 9 ]; then
+                  NEXT_VERSION="${LATEST_MAJOR}.$(( LATEST_MINOR + 1 )).0"
+                else
+                  NEXT_VERSION="${LATEST_MAJOR}.${LATEST_MINOR}.$(( LATEST_PATCH + 1 ))"
+                fi
               fi
               VERSION_NAME="$NEXT_VERSION"
             fi
@@ -547,11 +546,12 @@ jobs:
       - name: Read the Robolectric version
         id: robolectric
         run: |
-          # `robolectric = "4.16.1"` in the `[versions]` block. The fallback keeps the
+          # `robolectric = "4.16.1"` in the `[versions]` block. `|| true` keeps the
           # cache step working (under a shared `unknown` key) if the entry is ever
-          # renamed, rather than failing the release over a cache key.
+          # renamed: under the runner's `bash -eo pipefail`, grep finding nothing
+          # would otherwise fail this step before the fallback could run.
           VERSION=$(grep -E '^\s*robolectric\s*=' gradle/libs.versions.toml \
-            | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+            | head -1 | sed -E 's/.*"([^"]+)".*/\1/' || true)
           echo "version=${VERSION:-unknown}" >> "$GITHUB_OUTPUT"
           echo "Robolectric framework jars: ${VERSION:-unknown}"
 
@@ -608,7 +608,7 @@ jobs:
           # was not found", indistinguishable from a bad plugin version. Retry only
           # repository/network-shaped failures, never a test or compile failure, and
           # keep the final exit status so a persistent problem still fails the job.
-          args=(test --stacktrace)
+          args=(test --stacktrace -PanisequelBeta=false)
           if [ -n "$GRADLE_PROFILE" ]; then
             args+=("$GRADLE_PROFILE")
           fi
@@ -699,6 +699,7 @@ jobs:
           GRADLE_PROFILE: ${{ inputs.profile && '--profile' || '' }}
         run: |
           ./gradlew "assemble${BUILD_VARIANT^}" \
+            -PanisequelBeta=false \
             -PanisequelVersionCode="${{ github.run_number }}" \
             -PanisequelVersionName="${{ steps.version.outputs.version_name }}" \
             ${GRADLE_PROFILE:+"$GRADLE_PROFILE"} --stacktrace
@@ -731,21 +732,61 @@ jobs:
         run: |
           echo "::group::Verifying APK Signature and Keystore Integrity"
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
           APK=release-artifacts/anisequel-universal.apk
+          EXPECTED_PACKAGE=com.aistudio.anisequel.app
+          EXPECTED_LABEL=AniSequel
 
           if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
             echo "::error::apksigner was not found under $ANDROID_HOME/build-tools, so the " \
                  "release APK cannot be verified. Not publishing an unverified build."
             exit 1
           fi
+          if [ -z "$AAPT" ] || [ ! -x "$AAPT" ]; then
+            echo "::error::aapt was not found under $ANDROID_HOME/build-tools, so the " \
+                 "stable package id and label cannot be verified. Not publishing an " \
+                 "unverified build."
+            exit 1
+          fi
 
           echo "Using apksigner at: $APKSIGNER"
+          echo "Using aapt at: $AAPT"
+
+          # Identity check: this workflow must never publish a beta-identified
+          # APK as a stable release, even if a build flag is accidentally
+          # removed or overridden later.
+          BADGING=$("$AAPT" dump badging "$APK")
+          ACTUAL_PACKAGE=$(printf '%s\n' "$BADGING" \
+            | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -n 1)
+          ACTUAL_LABEL=$(printf '%s\n' "$BADGING" \
+            | sed -n "s/^application-label:'\(.*\)'$/\1/p" | head -n 1)
+
+          if [ -z "$ACTUAL_PACKAGE" ] || [ -z "$ACTUAL_LABEL" ]; then
+            echo "::error::Could not read the package id and label from $APK."
+            exit 1
+          fi
+
+          echo "APK package id: $ACTUAL_PACKAGE"
+          echo "APK label: $ACTUAL_LABEL"
+
+          if [ "$ACTUAL_PACKAGE" != "$EXPECTED_PACKAGE" ]; then
+            echo "::error title=Stable build has the wrong package id::The APK declares" \
+                 "$ACTUAL_PACKAGE but stable must be $EXPECTED_PACKAGE. Refusing to publish."
+            exit 1
+          fi
+          if [ "$ACTUAL_LABEL" != "$EXPECTED_LABEL" ]; then
+            echo "::error title=Stable build has the wrong label::The APK declares" \
+                 "'$ACTUAL_LABEL' but stable must be '$EXPECTED_LABEL'. Refusing to publish."
+            exit 1
+          fi
 
           # `verify` on its own is the check that matters: it exits non-zero for
           # an APK that is unsigned, tampered with, or signed by a key the
-          # device will not accept. The `--print-certs` run below only reads
-          # digests out of a signature that is already known to be good.
-          if ! "$APKSIGNER" verify --verbose --print-certs --min-sdk-version 29 "$APK"; then
+          # device will not accept. Omitting --min-sdk-version lets apksigner use
+          # the APK's own manifest floor (31); the old hardcoded 29 was stale.
+          # The `--print-certs` run below only reads digests out of a signature
+          # that is already known to be good.
+          if ! "$APKSIGNER" verify --verbose --print-certs "$APK"; then
             echo "::error::apksigner rejected $APK."
             exit 1
           fi
@@ -779,13 +820,35 @@ jobs:
             echo "::error title=Release signed with the wrong key::The APK is signed with" \
                  "$ACTUAL but the release key is $EXPECTED_SIGNER_SHA256. Publishing it" \
                  "would produce an APK no existing install can update to, and nothing" \
-                 "downstream can undo that. Check the KEYSTORE_BASE64, STORE_PASSWORD" \
-                 "and KEY_ALIAS secrets."
+                 "downstream can undo that. Check that KEYSTORE_BASE64 holds the" \
+                 "release keystore with the upload alias, not a substitute key."
             exit 1
           fi
 
           echo "Signing key matches the pinned release certificate."
           echo "::endgroup::"
+
+      - name: Generate and Verify APK Checksum
+        run: |
+          APK=release-artifacts/anisequel-universal.apk
+          CHECKSUM=release-artifacts/anisequel-universal.apk.sha256
+
+          if [ ! -f "$APK" ]; then
+            echo "::error::Cannot generate a checksum because $APK is missing."
+            exit 1
+          fi
+
+          # The checksum file intentionally records the bare filename, not the
+          # release-artifacts/ path, so `sha256sum -c anisequel-universal.apk.sha256`
+          # works in the folder where a user downloaded both files.
+          (cd release-artifacts && sha256sum anisequel-universal.apk > anisequel-universal.apk.sha256)
+          if ! grep -Eq '^[0-9a-f]{64}  anisequel-universal\.apk$' "$CHECKSUM"; then
+            echo "::error::APK checksum file has an unexpected format."
+            exit 1
+          fi
+          (cd release-artifacts && sha256sum -c anisequel-universal.apk.sha256)
+          echo "Generated APK SHA-256 checksum:"
+          cat "$CHECKSUM"
 
       # The workflow-run artifact is a convenience: on a pull request it is what
       # a reviewer downloads, and on a branch push it duplicates the asset the
@@ -821,7 +884,9 @@ jobs:
         continue-on-error: true
         with:
           name: anisequel-apks
-          path: release-artifacts/*.apk
+          path: |
+            release-artifacts/*.apk
+            release-artifacts/*.apk.sha256
 
       - name: Tell reviewers where the APK is
         if: github.event_name == 'pull_request'
@@ -841,8 +906,8 @@ jobs:
           # reporting success. The number is right there in the payload.
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          # A pull request builds a real, signed release APK and then throws it
-          # away, because the two steps that publish it are guarded by
+          # A pull request builds a debug preview APK and then discards it from
+          # publication, because the steps that publish are guarded by
           # `github.event_name != 'pull_request'` — correctly, since a PR must
           # never mint a release or push to the update manifest.
           #
@@ -909,14 +974,14 @@ jobs:
           ${MARKER}
           ### 📦 APK for this pull request
 
-          This build is green, so the release APK it produced is ready to try:
+          This build is green, so the debug preview APK it produced is ready to try:
 
           **[⬇ Download anisequel-universal.apk](${ARTIFACT_URL})**
 
-          One universal build — it runs on every phone and tablet on Android 12
+          One universal debug build — it runs on every phone and tablet on Android 12
           (API 31) and above, so there is nothing to choose between.
 
-          **This build is signed with a throwaway key generated inside the
+          **This is a debug build, signed with the debug key generated inside the
           runner**, never the release key, so it deliberately will _not_ install
           over an existing copy of AniSequel — Android rejects that as
           \`INSTALL_FAILED_UPDATE_INCOMPATIBLE\`. Uninstall first, or ignore it if
@@ -967,6 +1032,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tag_name: ${{ env.TAG }}
+          # Tag the exact commit this run built. Without this, a manual dispatch
+          # on a branch can create the tag on the default branch while the APK
+          # and release page describe this run's commit.
+          target_commitish: ${{ github.sha }}
           name: "AniSequel ${{ env.TAG }} (${{ env.VERSION_NAME }})"
           body: |
             ## AniSequel
@@ -1005,11 +1074,47 @@ jobs:
             older copy signed with a *different* key is still present. Uninstall
             **AniSequel** once, then install this APK.
 
+            ### ✅ Verify your download
+            Official AniSequel releases come only from this repository's
+            [GitHub Releases](https://github.com/orintarotsumugi/AniSequel/releases)
+            and the in-app updater. Each release publishes
+            `anisequel-universal.apk` together with
+            `anisequel-universal.apk.sha256`.
+
+            **Check the SHA-256 checksum.** Put both files in the same folder and
+            run:
+
+            ```bash
+            sha256sum -c anisequel-universal.apk.sha256
+            ```
+
+            On macOS use `shasum -a 256 -c anisequel-universal.apk.sha256`. On
+            Windows, run `certutil -hashfile anisequel-universal.apk SHA256` and
+            compare the output with the hash in the `.sha256` file.
+
+            **Check the signing certificate.** With Android SDK build-tools
+            installed, run:
+
+            ```bash
+            apksigner verify --print-certs anisequel-universal.apk
+            ```
+
+            The certificate SHA-256 digest must be
+            `01924c4a7503820489802deb6993e5e030103a1a1a36482ecb54688fa3311f82`.
+            Settings > About > App authenticity shows the same fingerprint for the
+            installed app. If the checksum or certificate does not match, do not
+            install the APK.
+
             ### 🛡️ "App blocked to protect your device"
-            Google Play Protect flags any app that is not published on the Play
-            Store and is signed by an unrecognised developer. This is expected
-            for a sideloaded build. Choose **"More details" → "Install anyway"**,
-            or temporarily disable Play Protect in Play Store → Settings.
+            Google Play Protect may show an unknown-developer warning for an app
+            installed outside the Play Store, including official AniSequel releases.
+            That warning means Play has not seen this build before; it is not a
+            malware verdict. AniSequel cannot dismiss the warning from inside the
+            app, and the checks on this page do not guarantee that Play Protect
+            will stop showing it. Keep Play Protect enabled: do not disable it or
+            turn off Play Store security scanning to install an APK. Confirm the
+            checksum and certificate above, and if you are unsure, cancel the
+            install and scan the APK first.
 
             *Built with JDK 21 and verified by Android Lint.*
           draft: false
@@ -1027,7 +1132,9 @@ jobs:
           # to update. The "What's new" section above carries the same
           # information, written for a reader.
           generate_release_notes: false
-          files: release-artifacts/*.apk
+          files: |
+            release-artifacts/*.apk
+            release-artifacts/*.apk.sha256
 
       - name: Fill in the release's What's new section
         # After the release exists, before the manifest reads its notes. Both the
@@ -1098,6 +1205,12 @@ jobs:
           #
           # The placeholder comment is deleted rather than kept: it is an
           # instruction to a maintainer and has no business on a page a user reads.
+          #
+          # `|| STATUS=$?` is load-bearing under the runner's default
+          # `bash -eo pipefail`: without it, awk exiting 3 or 4 ended the step
+          # before the messages below could turn the missing marker into an
+          # annotation.
+          STATUS=0
           printf '%s\n' "${BODY}" \
             | awk -v marker="${MARKER}" -v placeholder="${PLACEHOLDER}" -v notes="${NOTES}" '
                 $0 == placeholder { dropped = 1; next }
@@ -1107,8 +1220,7 @@ jobs:
                   if (!replaced) exit 3
                   if (!dropped) exit 4
                 }
-              ' > body.md
-          STATUS=$?
+              ' > body.md || STATUS=$?
 
           if [ "${STATUS}" -eq 3 ]; then
             echo "::error::The '${MARKER}' marker is missing from the ${TAG} body;" \
@@ -1212,10 +1324,15 @@ jobs:
             # the reader deciding whether to update saw less than the settings
             # page showed them afterwards. The release page has never been
             # capped, so the two disagreed about the same release.
+            #
+            # `head -c` closes the pipe after 6000 bytes, and under the runner's
+            # `bash -eo pipefail` the resulting SIGPIPE on the writers failed the
+            # whole step once notes reached the cap. The trailing `cat` drains
+            # the rest of the stream so the pipeline always exits cleanly.
             NOTES=$(printf '%s' "${CHANGELOG_NOTES}" \
               | tr '\r' ' ' \
               | sed -e 's/[[:space:]]*$//' -e '/./,$!d' \
-              | head -c 6000)
+              | (head -c 6000; cat > /dev/null))
             NOTES="${NOTES}
 
           Build ${GITHUB_RUN_NUMBER} from ${GITHUB_SHA::8}."
@@ -1287,12 +1404,9 @@ jobs:
           sed -i -E "s/^val BASELINE_VERSION_NAME = .*/val BASELINE_VERSION_NAME = \"${VERSION_NAME}\"/" app/build.gradle.kts
           sed -i -E "s/^val BASELINE_VERSION_CODE = .*/val BASELINE_VERSION_CODE = ${GITHUB_RUN_NUMBER}/" app/build.gradle.kts
 
-          # The README names the current release in prose, and it used to be
-          # updated by hand - which is how it still said 2.8.6 while the app was
-          # on 3.2.4. The release badge at the top reads the latest GitHub
-          # release directly, but the sentence is what a reader sees first, so
-          # the same commit that publishes the manifest brings it forward.
-          sed -i -E "s/The current release is \*\*[^*]+\*\*\./The current release is **${VERSION_NAME}**./" README.md
+          # The README no longer carries a hardcoded version number: the release
+          # badge at the top already reads the latest GitHub release, so there
+          # is no README line for this step to rewrite or check.
 
           # Refuse to publish a state the next run would fail on. Cheaper than
           # discovering it as a red build on someone else's pull request.
@@ -1302,19 +1416,10 @@ jobs:
                  "VersionBaselineTest will fail on the next build."
             exit 1
           fi
-          if ! grep -qF "The current release is **${VERSION_NAME}**." README.md; then
-            echo "::error::Could not sync the current-release line in README.md;" \
-                 "the README will keep naming an older release."
-            exit 1
-          fi
 
           cat update.json
           grep '^anisequelVersion' gradle.properties
           grep '^val BASELINE_VERSION' app/build.gradle.kts
-          grep -F 'The current release is' README.md
-          git config user.name  "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add update.json gradle.properties app/build.gradle.kts README.md
           # The manifest is published as an asset on the release itself, and it is
           # what UPDATE_MANIFEST_URL in the app reads. This is the only write in
           # the job that actually reaches users, so it is allowed to fail loudly:
@@ -1338,7 +1443,7 @@ jobs:
           # green step, which is exactly how a stale manifest stayed invisible.
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add update.json gradle.properties app/build.gradle.kts README.md
+          git add update.json gradle.properties app/build.gradle.kts
           git commit --quiet -m "Update manifest for ${TAG}" \
             || echo "Nothing to commit; the manifest was already current."
           if git push --quiet origin "HEAD:${GITHUB_REF_NAME}"; then
@@ -1347,7 +1452,6 @@ jobs:
             echo "::warning title=Manifest not committed to ${GITHUB_REF_NAME}::" \
                  "The release asset is published and is what the app reads, so updates" \
                  "are unaffected. The branch is protected and rejects pushes made with" \
-                 "GITHUB_TOKEN, so gradle.properties, update.json and the README's" \
-                 "current-release line will trail the published release until someone" \
-                 "commits them by hand."
+                 "GITHUB_TOKEN, so gradle.properties and update.json will trail the" \
+                 "published release until someone commits them by hand."
           fi

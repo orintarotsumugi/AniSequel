@@ -131,9 +131,9 @@ class KeystoreIntegrityTest {
      *
      * The distinction is load-bearing: the release workflow decodes
      * `release-key.jks` into the workspace before the test task runs, and a
-     * pull request generates a throwaway key in the same place. Both files are
-     * expected to exist on disk during a run - they are just never committed.
-     * Checking for their absence on disk therefore fails every real release
+     * pull request generates `debug.keystore` there for its debug build. Both
+     * files are expected to exist on disk during a run - they are just never
+     * committed. Checking for their absence on disk therefore fails every real
      * build while telling us nothing about the one thing that matters.
      */
     @Test
@@ -371,6 +371,152 @@ class KeystoreIntegrityTest {
             "app/build.gradle.kts must read the key password from the environment rather " +
                 "than embedding it.",
             buildScript.contains("System.getenv(\"KEY_PASSWORD\")")
+        )
+    }
+
+    @Test
+    fun `the release build type never falls back to the debug signing config`() {
+        val buildScript = read("app", "build.gradle.kts")
+        val releaseBlock = buildScript
+            .substringAfter("buildTypes {")
+            .substringBefore("debug { signingConfig")
+
+        assertFalse(
+            "the release build type must not assign debugConfig when no release keystore " +
+                "is present. That fallback could package a debug-signed release from any " +
+                "task the guard does not catch.",
+            releaseBlock.contains("debugConfig")
+        )
+        assertTrue(
+            "the release build type must use the release signing config when its keystore " +
+                "exists.",
+            releaseBlock.contains("signingConfig = releaseConfig")
+        )
+        assertTrue(
+            "the release packaging guard must still fail when the keystore is missing.",
+            buildScript.contains("Refusing to package an unsigned/debug-signed release")
+        )
+        assertTrue(
+            "the release packaging guard must fail when passwords are missing rather than " +
+                "letting signing fail later without a clear reason.",
+            buildScript.contains("storePassword.isNullOrBlank()") &&
+                buildScript.contains("keyPassword.isNullOrBlank()")
+        )
+        assertTrue(
+            "the release packaging guard must refuse debug.keystore as the release key.",
+            buildScript.contains("Refusing to sign a release with debug.keystore")
+        )
+    }
+
+    @Test
+    fun `signing guard errors explain safe credential recovery without replacing the key`() {
+        val buildScript = read("app", "build.gradle.kts")
+        val readme = read("README.md")
+
+        assertTrue(
+            "the Gradle signing guard must point to the password manager or offline " +
+                "backup instead of suggesting a new key.",
+            buildScript.contains("password manager or offline release-keystore backup")
+        )
+        assertTrue(
+            "the Gradle signing guard must warn that generating a replacement key " +
+                "permanently breaks updates.",
+            buildScript.contains("Never generate a replacement key")
+        )
+        val readmeText = readme.replace(Regex("\\s+"), " ")
+        assertTrue(
+            "README must explain how to recover local release signing credentials.",
+            readmeText.contains("password manager or offline release-keystore backup") &&
+                readmeText.contains("Do not generate a replacement release key.")
+        )
+    }
+
+    @Test
+    fun `the release workflow generates and publishes a verified APK checksum`() {
+        val workflow = read(".github", "workflows", "android-release.yml")
+        val verifyIndex = workflow.indexOf("name: Verify APK Release Signing Integrity")
+        val checksumIndex = workflow.indexOf("name: Generate and Verify APK Checksum")
+
+        assertTrue(
+            "android-release.yml must have a checksum step after the signature check.",
+            verifyIndex >= 0 && checksumIndex > verifyIndex
+        )
+
+        val checksumStep = workflow
+            .substringAfter("name: Generate and Verify APK Checksum")
+            .substringBefore("- name: Upload the Gradle profile reports")
+        val checksumScript = runScriptOf(checksumStep)
+
+        assertTrue(
+            "the checksum step must hash anisequel-universal.apk with sha256sum.",
+            checksumScript.contains("sha256sum anisequel-universal.apk")
+        )
+        assertTrue(
+            "the checksum step must write anisequel-universal.apk.sha256.",
+            checksumScript.contains("anisequel-universal.apk.sha256")
+        )
+        assertTrue(
+            "the checksum step must verify the checksum before publishing it.",
+            checksumScript.contains("sha256sum -c anisequel-universal.apk.sha256")
+        )
+
+        assertTrue(
+            "the workflow artifact must include the checksum file.",
+            workflow.contains("release-artifacts/*.apk.sha256")
+        )
+        val releaseStep = workflow
+            .substringAfter("name: Create or Update GitHub Release")
+            .substringBefore("name: Fill in the release's What's new section")
+        assertTrue(
+            "the GitHub release must publish the checksum alongside the APK.",
+            releaseStep.contains("release-artifacts/*.apk.sha256")
+        )
+    }
+
+    @Test
+    fun `release documentation explains verification without advice to disable Play Protect`() {
+        val workflow = read(".github", "workflows", "android-release.yml")
+        val readme = read("README.md")
+        val building = read("BUILDING.md")
+
+        for ((name, text) in listOf(
+            "android-release.yml" to workflow,
+            "README.md" to readme,
+            "BUILDING.md" to building
+        )) {
+            assertFalse(
+                "$name must not recommend disabling Play Protect.",
+                Regex(
+                    """(?i)(temporarily\s+)?disable\s+play\s+protect|""" +
+                        """or\s+disable\s+it\s+or\s+play\s+store"""
+                ).containsMatchIn(text)
+            )
+            assertTrue(
+                "$name must tell users to keep Play Protect enabled.",
+                text.contains("Keep Play Protect enabled")
+            )
+            assertTrue(
+                "$name must tell users how to verify the APK checksum.",
+                text.contains("sha256sum -c anisequel-universal.apk.sha256")
+            )
+            assertTrue(
+                "$name must tell users how to inspect the signing certificate.",
+                text.contains("apksigner verify --print-certs anisequel-universal.apk")
+            )
+            assertTrue(
+                "$name must identify the official release location or key fingerprint.",
+                text.contains("github.com/orintarotsumugi/AniSequel/releases") ||
+                    text.contains("01924c4a7503820489802deb6993e5e030103a1a1a36482ecb54688fa3311f82")
+            )
+        }
+
+        assertFalse(
+            "the release body must not tell users to disable Play Protect.",
+            workflow.contains("temporarily disable Play Protect")
+        )
+        assertTrue(
+            "the release body must not promise that Play Protect warnings are gone.",
+            workflow.contains("do not guarantee that Play Protect")
         )
     }
 }
