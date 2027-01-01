@@ -1,6 +1,19 @@
 {
   "versions": [
     {
+      "version": "3.7.9",
+      "entries": [
+        {
+          "title": "Removed the separate AniSequel Beta channel",
+          "detail": "The experimental AniSequel Beta preview has been retired. Its separate application identity, signing configuration, dedicated workflow and beta-only updater state are gone, so AniSequel ships again as one app: com.aistudio.anisequel.app, signed with the existing release key, using the same in-app updater and GitHub Releases. Existing stable installs, data and update checks are unchanged."
+        },
+        {
+          "title": "Release workflow cleanup",
+          "detail": "The build and release scripts no longer carry beta flags, secrets or workflows. The release workflow still verifies the APK package id and label before publishing and keeps the pinned release certificate check."
+        }
+      ]
+    },
+        {
       "version": "3.7.8",
       "entries": [
         {

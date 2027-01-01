@@ -528,7 +528,7 @@ class MainActivity : ComponentActivity() {
                                     // first screen while GitHub is slow is a worse
                                     // experience than one that arrives a moment later.
                                     LaunchedEffect(Unit) {
-                                        if (!BuildConfig.IS_BETA) updateController.check()
+                                        updateController.check()
                                     }
 
                                     AppNavigation(

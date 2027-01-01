@@ -25,8 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.anisequel.BuildConfig
-import com.anisequel.data.update.BETA_MANUAL_UPDATE_MESSAGE
 import com.anisequel.data.update.formatBytes
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.update.DownloadProgress
@@ -47,44 +45,34 @@ fun UpdateSectionCard(modifier: Modifier = Modifier) {
     // `rememberUpdateController()` hands back the process-wide controller, which
     // the launch prompt already checked. So this only fires on a genuinely cold
     // start that never got that far, and reopening Settings does not re-check.
-    // Beta has no check to run at all: the card explains the manual artifact
-    // install instead and never exposes a Download/Install action.
     LaunchedEffect(Unit) {
-        if (!BuildConfig.IS_BETA && controller.state == UpdateUiState.Idle) controller.check()
+        if (controller.state == UpdateUiState.Idle) controller.check()
     }
 
     SectionCard(
         title = "Updates",
         icon = AppVectorIcons.SectionUpdates,
-        subtitle = if (BuildConfig.IS_BETA) {
-            "Beta builds update manually"
-        } else {
-            "Check for a newer build"
-        },
+        subtitle = "Check for a newer build",
         modifier = modifier
     ) {
-        if (BuildConfig.IS_BETA) {
-            UpdateStatusHeader(state = UpdateUiState.BetaManualUpdates)
-        } else {
-            UpdateStatusHeader(state = state)
-            UpdateStateActions(
-                state = state,
-                onDismiss = { controller.reset() },
-                onDownload = { controller.download() },
-                onInstall = { controller.install() },
-                onOpenPermissionGuide = { showPermissionGuide = true },
-                onOpenReleasePage = { releaseUrl ->
-                    controller.installation.openReleasePage(releaseUrl)
-                }
-            )
-            UpdateCheckButton(state = state, onCheck = { controller.check() })
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "AniSequel asks GitHub for the latest release. Nothing about you is sent.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        UpdateStatusHeader(state = state)
+        UpdateStateActions(
+            state = state,
+            onDismiss = { controller.reset() },
+            onDownload = { controller.download() },
+            onInstall = { controller.install() },
+            onOpenPermissionGuide = { showPermissionGuide = true },
+            onOpenReleasePage = { releaseUrl ->
+                controller.installation.openReleasePage(releaseUrl)
+            }
+        )
+        UpdateCheckButton(state = state, onCheck = { controller.check() })
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "AniSequel asks GitHub for the latest release. Nothing about you is sent.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 
     if (showPermissionGuide) {
@@ -149,7 +137,6 @@ private fun updateStatusTint(state: UpdateUiState) = when (state) {
     is UpdateUiState.NeedsInstallPermission -> MaterialTheme.colorScheme.tertiary
     is UpdateUiState.ReadyToInstall, is UpdateUiState.Available ->
         MaterialTheme.colorScheme.primary
-    is UpdateUiState.BetaManualUpdates -> MaterialTheme.colorScheme.secondary
     else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
@@ -159,8 +146,6 @@ private fun updateStatusMessage(state: UpdateUiState): String = when (state) {
 
     is UpdateUiState.UpToDate ->
         "You're on v${state.installedVersion}, the latest release."
-
-    is UpdateUiState.BetaManualUpdates -> BETA_MANUAL_UPDATE_MESSAGE
 
     is UpdateUiState.Available ->
         if (state.required) {
