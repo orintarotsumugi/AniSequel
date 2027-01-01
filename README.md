@@ -14,12 +14,12 @@ build tier boards and keep your AniList activity in sync - all in one Android ap
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?logo=kotlin&logoColor=white)
 ![Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203%20Expressive-4285F4?logo=jetpackcompose&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-12%2B%20(API%2031)-3DDC84?logo=android&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-369%20JVM%20classes-6E56CF)
+![Tests](https://img.shields.io/badge/tests-409%20JVM%20classes-6E56CF)
 
 Not on the Play Store. Every release is a signed universal APK on
 [GitHub Releases](https://github.com/orintarotsumugi/AniSequel/releases), with a
 self-contained updater in the app - no Play Services, no AniSequel account, no
-middleman server. The current release is **3.5.9**.
+middleman server.
 
 **Jump to:** [Features](#features) | [Install](#install) |
 [Build](#build-it) | [How it works](#how-it-works) | [Docs](#documentation) |
@@ -41,9 +41,16 @@ middleman server. The current release is **3.5.9**.
   **Schedule** page lists what airs next from your list.
 - **An "Other Features" hub** for everything that is not a feed: Schedule, Tier
   Lists, Recommendations, the Library, your Profile and Settings, in one grid.
+- **A Continue Watching rail you can style.** Poster, Inside, Wave, Cinema or
+  Split cards, chosen from **Interface > Continue Watching rail** with a live
+  preview drawn from your own list; hiding the rail keeps the style for when you
+  show it again.
 - **A catalogue you can browse.** Word-by-word search with a debounce and a stale
   response guard, separate anime and manga halves, result cards that report type,
   format, score and year, and any full card opening its in-app title page.
+- **AniList links open inside the app.** Anime, manga, character, staff, studio
+  and user links in profile bios, comments, activity posts and other Markdown open
+  their in-app pages; non-AniList links keep the external-open and copy fallback.
 - **Filters that narrow without lying.** Relation type, status, genre (collapsible),
   score and episode floors, a name search, a status/genre/studio sheet for the
   tier pool, and hidden titles with undo.
@@ -61,8 +68,10 @@ middleman server. The current release is **3.5.9**.
   trailer for the title, instead of playing it in a WebView the app has to keep
   working.
 - **Theme songs from AnimeThemes.moe** - OP/ED lists with the artist and an audio
-  track, a player that opens where you tapped it (landscape only when you ask for
-  fullscreen), and a save to your phone when you want to keep one.
+  track, cached locally so replay and seek do not refetch the CDN, and a Material
+  3 Expressive player with a wavy seek track, Video/Audio switch, cover-derived
+  palette and fullscreen only when you ask for it. Save a track to your phone when
+  you want to keep one.
 - **Progress and status are editable where you see them.** A My Entry card under
   the hero carries a status picker, a step down, a step up and the actual count it
   writes - `7 watched`, `9 / 12 watched`, `15 read`, `15 / 30 chapters read`.
@@ -73,6 +82,11 @@ middleman server. The current release is **3.5.9**.
   under the stats strip as `24m`, `1h`, `2h 41m` or `28h 15m`. It follows a
   quick edit immediately, and hides when the runtime, the progress or a known
   positive episode count is missing - and on manga, which has no runtime.
+- **A live next-episode countdown.** For scheduled airing anime, the Info stats
+  card carries a second-precision countdown with a centred wavy progress bar
+  tracking the current release interval; finished and cancelled titles do not
+  keep stale timers. The Details editor chooses Wave, Simple bar or Rocket
+  progress styles with a live preview, and the top bar copies the AniList link.
 - **Studios and people are destinations too.** Every credit opens the studio's
   filmography; every face opens the character, staff or voice-actor sheet.
 - **Comments from the Dantotsu Comment DB** on a title, beside AniList's own
@@ -86,8 +100,10 @@ middleman server. The current release is **3.5.9**.
   corner and lands square on its pager frame.
 - **Poster Studio.** Design a shareable poster from a title's cover: templates,
   custom sizes and shapes, title and tagline, score and episode styling, accent
-  colours, and an export at 1080, 2160 or 3840 pixels wide - rendered from the
-  same composition the preview draws, not a screenshot of the screen.
+  colours, Original, Dark, Light and Pure Black tones, Solid, Gradient and
+  Vignette backgrounds with a strength slider, custom paper swatches, and an
+  export at 1080, 2160 or 3840 pixels wide - rendered from the same composition
+  the preview draws, not a screenshot of the screen.
 
 ### Keep your list
 
@@ -109,6 +125,12 @@ middleman server. The current release is **3.5.9**.
   list and table rows, borrowed profiles and the Settings preview. Only the
   community average keeps its percent sign, because it is the only number there
   that is a percentage.
+- **Your AniList account settings, editable in the app.** The AniList account
+  page writes your server-side preferences - adult content and search visibility,
+  title and staff-name languages, scoring format, list row order, airing
+  notifications, message restrictions, activity merge timing, which list statuses
+  create activity, and profile colour - and adds one-tap shortcuts to your AniList
+  profile, anime list and manga list.
 - **A tier list you build your own way.** Rows are yours to rename, recolour,
   add, remove and reorder - the S/A/B/C/D/F template is a default, not a cage -
   and each row carries an editable AniList score band, so one tap seeds the
@@ -122,12 +144,13 @@ middleman server. The current release is **3.5.9**.
   status/genre/studio filters narrow the pool, every edit undoes and redoes, and
   a lock turns the board into read-only browsing that still scrolls and zooms.
 - **Zoom and share the board.** Pinch it from 35% to 200%, choose whether
-  captions sit under or on the covers, and export one full-board PNG at 1080,
-  2160 or 3840 pixels wide - rendered from the same layout the screen drew, not
-  a screenshot of the viewport, with the heading's own show/size/font controls and
-  a lossless SVG renderer behind it. The export is shared or written to
-  `Pictures/AniSequel`. Lists save as local projects in a library that offers to
-  resume the last one you opened.
+  captions sit under or on the covers, and export one full-board PNG or SVG at
+  1080, 2160 or 3840 pixels wide - rendered from the same layout the screen drew,
+  not a screenshot of the viewport. Export tones are Original, Dark, Light and
+  Pure Black with Solid, Gradient or Vignette backgrounds and a strength slider,
+  alongside the heading's own show/size/font controls. The export is shared or
+  written to `Pictures/AniSequel`. Lists save as local projects in a library that
+  offers to resume the last one you opened.
 - **Stats and social.** Score distribution, heatmaps, weekly charts, favourites,
   followers, and a comment thread you can quote, attach photos to, and search GIFs
   in - with an inbox you can reply from or dismiss a row out of, and what arrived
@@ -138,6 +161,26 @@ middleman server. The current release is **3.5.9**.
   (30 minutes by default, anything from 15 minutes to a day) asks AniList for new
   events and posts real Android notifications. It is cancelled on sign-out and
   when the switch is off, and Android may delay a run past its interval.
+- **Notifications that take you to the right place.** Tapping an activity alert
+  opens the post or its place in the feed, notification inbox rows carry category
+  capsules and a full NEW badge, and background alerts offer a confirmed history
+  reset plus a warning when every category is off. Permission hand-offs finish
+  enabling alerts when you return from Android Settings.
+
+### Look back and share
+
+- **Activity Wrap-Up for any period.** Choose a month, a year or all time from a
+  large period card and get a Material 3 Expressive recap that merges anime and
+  manga: completed titles, episodes and chapters, top genres, formats and
+  statuses, score distribution, lifetime highlights, top tags, release eras,
+  favourite studios, voice actors, staff, countries, list start years, a weekday
+  and monthly rhythm, and an activity timeline. Every card explains what it shows.
+- **A Wrap-Up export studio.** Turn the recap into a share image in Neon Grid,
+  Gilded, Manga Ink, Forest or the original template with Dark, Light or Pure
+  Black tones, Motif, Gradient, Solid or Clear backgrounds, optional custom
+  background/accent/text colours, per-row cover toggles, section reordering and
+  header/hero/footer visibility. Choose 1080p or 4K output, preview the real
+  AniList covers before saving, and keep every export choice for the next run.
 
 ### Make it yours
 
@@ -148,14 +191,30 @@ middleman server. The current release is **3.5.9**.
 - **Material 3 Expressive throughout** - spring physics, expressive shapes, a
   blurred key visual behind every title, and a theme that can carry the cover you
   are looking at into the page and, at the strength you pick, into the app.
-- **Six motion styles** - Instant, Smooth, Snappy, Chill (the default), Floaty and
-  Dreamy - each previewed on the spot; type size from 75% to 175% in five-percent
-  steps, a font you imported or a Google Font downloaded once; eleven palettes
-  beside Material You and true black, and a choice of screen backdrop.
+- **Six motion styles with a full Motion studio.** Instant, Smooth, Snappy, Chill
+  (the default), Floaty and Dreamy, each with a comet-flight sample. **Settings >
+  Motion studio** puts the real cover flight under a live preview with Arc,
+  S-Bend, Straight, Floaty, Springy and Paper closing presets, per-open variation,
+  curve sliders, shadow, trail, edge blur, corner glow and fold depth controls,
+  page transition styles with open and close speeds, and global spring stiffness
+  and bounce. The live preview can use your own first cover, scrub the flight
+  frame by frame and replay transitions from a miniature Settings scene.
+- **Typography and colour.** Type size from 75% to 175% in five-percent steps, a
+  font you imported or a Google Font downloaded once; eleven palettes beside
+  Material You and true black, and a choice of screen backdrop.
 - **Ani-chan**, the joke pill: name, stamp, compact mode, five tones (Feelings,
   Backlog, Craft, Dark, and Ani-chan & the app), opt-in moments for app open, tab
-  change, list adds and search, and optional typewriter / word-by-word / fade-up
-  reveals - all off unless asked for.
+  change, list adds and search, optional typewriter / word-by-word / fade-up
+  reveals, and an opt-in golden pool with harsh or rude lines, a Rare /
+  Occasional / Frequent rate and a shuffle bag so a line does not repeat twice in
+  a row - all off unless asked for.
+- **Choose the app icon and logo.** Four built-in launcher icons - Classic, Ink,
+  Paper and Blue - switch through Android activity aliases, while a custom picture
+  becomes the in-app logo and home-screen shortcut image without replacing the
+  launcher icon.
+- **A quieter top bar and searchable Settings.** Hide the app mark or the app name
+  and handle separately from the shortcut switches, and search Settings by name
+  or keyword across every page.
 - **A seasonal sky you can pace**: spring sakura and clover, summer dandelion,
   autumn maple, oak and ginkgo, winter snow - with density, size, speed, a
   frame-rate ceiling and a quality tier decided per phone.
@@ -345,7 +404,7 @@ AniSequel/
 │       │   │   └── ui/            screens, components, theme, viewmodel, widget, poster, export
 │       │   ├── assets/            changelog.json
 │       │   └── res/               widget layouts and XML, adaptive icon, strings
-│       └── test/                  369 JVM test classes (there is no androidTest/)
+│       └── test/                  409 JVM test classes (there is no androidTest/)
 ├── gradle/libs.versions.toml      every version, with its reasoning inline
 ├── update.json                    what the updater reads from the release asset
 ├── LICENSE                        MIT - use it, keep the notice
