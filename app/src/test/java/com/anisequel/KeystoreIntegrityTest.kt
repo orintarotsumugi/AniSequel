@@ -131,9 +131,9 @@ class KeystoreIntegrityTest {
      *
      * The distinction is load-bearing: the release workflow decodes
      * `release-key.jks` into the workspace before the test task runs, and a
-     * pull request generates a throwaway key in the same place. Both files are
-     * expected to exist on disk during a run - they are just never committed.
-     * Checking for their absence on disk therefore fails every real release
+     * pull request generates `debug.keystore` there for its debug build. Both
+     * files are expected to exist on disk during a run - they are just never
+     * committed. Checking for their absence on disk therefore fails every real
      * build while telling us nothing about the one thing that matters.
      */
     @Test

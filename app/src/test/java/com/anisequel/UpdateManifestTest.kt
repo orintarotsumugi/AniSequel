@@ -355,6 +355,93 @@ class UpdateManifestPublicationTest {
         )
     }
 
+    @Test
+    fun `the release version rolls from patch nine into the next minor`() {
+        val step = workflow
+            .substringAfter("- name: Resolve the release version")
+            .substringBefore("- name: Warn when the baseline version has drifted")
+        assertTrue(
+            "the resolver must check for patch 9 before incrementing it",
+            step.contains("if [ \"\${LATEST_PATCH}\" -ge 9 ]")
+        )
+        assertTrue(
+            "patch 9 must roll into the next minor with patch 0, per AGENTS.md section 6",
+            step.contains("NEXT_VERSION=\"\${LATEST_MAJOR}.\$(( LATEST_MINOR + 1 )).0\"")
+        )
+    }
+
+    @Test
+    fun `shell steps keep their error handling under bash pipefail`() {
+        val whatsNew = workflow
+            .substringAfter("- name: Fill in the release's What's new section")
+            .substringBefore("- name: Publish the update manifest")
+        assertTrue(
+            "awk's status must be captured behind || so bash -eo pipefail does not exit " +
+                "before the marker-specific error annotation runs",
+            whatsNew.contains("> body.md || STATUS=\$?")
+        )
+
+        val manifestStep = workflow
+            .substringAfter("- name: Publish the update manifest")
+        assertTrue(
+            "head -c 6000 must not leave upstream writers on a closed pipe under pipefail",
+            manifestStep.contains("| (head -c 6000; cat > /dev/null))")
+        )
+
+        val robolectricStep = workflow
+            .substringAfter("- name: Read the Robolectric version")
+            .substringBefore("- name: Cache Robolectric framework jars")
+        assertTrue(
+            "a missing robolectric entry must reach the unknown fallback, not fail on grep's 1",
+            robolectricStep.contains("|| true") && robolectricStep.contains(":-unknown")
+        )
+    }
+
+    @Test
+    fun `pull request builds are labeled as debug previews and can read their artifact`() {
+        val commentStep = workflow
+            .substringAfter("- name: Tell reviewers where the APK is")
+            .substringBefore("- name: Create or Update GitHub Release")
+        assertFalse(
+            "pull requests build the debug variant, so the comment must not call it a release APK",
+            commentStep.contains("release APK it produced")
+        )
+        assertTrue(
+            "the comment must describe the debug build and its debug key",
+            commentStep.contains("debug preview APK") && commentStep.contains("This is a debug build")
+        )
+        assertFalse(
+            "pull requests no longer use the release keystore, so generating a throwaway " +
+                "release-key.jks is dead weight",
+            workflow.contains("Use an ephemeral signing key for pull requests")
+        )
+        val jobPermissions = workflow
+            .substringAfter("build-and-release:")
+            .substringAfter("permissions:")
+            .substringBefore("env:")
+        assertTrue(
+            "listing the run's artifacts through the API needs actions: read",
+            jobPermissions.contains("actions: read")
+        )
+    }
+
+    @Test
+    fun `release builds are tagged at the commit they built and actionlint is verified`() {
+        val releaseStep = workflow
+            .substringAfter("- name: Create or Update GitHub Release")
+            .substringBefore("- name: Fill in the release's What's new section")
+        assertTrue(
+            "without target_commitish a branch dispatch can tag the default branch " +
+                "instead of the commit this run built",
+            releaseStep.contains("target_commitish: \${{ github.sha }}")
+        )
+        assertTrue(
+            "the actionlint archive must be checked against a pinned sha256 before execution",
+            workflow.contains("sha256sum -c -") &&
+                workflow.contains("023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757")
+        )
+    }
+
     // ---- the important-release floor -------------------------------------------
 
     private fun manifestWithFloor(versionCode: Long, floor: Long?) = UpdateManifest(
