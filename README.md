@@ -31,202 +31,61 @@ middleman server.
 
 ### Find what you missed
 
-- **Franchise traversal, not title matching.** A show's `relations` graph is
-  walked in both directions, so renamed continuations, films and side stories are
-  found even when the title gives nothing away.
-- **A home that says what is due.** Continue Watching, Currently arriving (one
-  strip by default, or separate **Airing now** and **Upcoming** groups), the
-  Missed Sequels feed and Made for You - the shelves reorder by drag, Continue
-  Watching and Made for You switch off, and each shelf has its own card style. A
-  **Schedule** page lists what airs next from your list.
-- **An "Other Features" hub** for everything that is not a feed: Schedule, Tier
-  Lists, Recommendations, the Library, your Profile and Settings, in one grid.
-- **A Continue Watching rail you can style.** Poster, Inside, Wave, Cinema or
-  Split cards, chosen from **Interface > Continue Watching rail** with a live
-  preview drawn from your own list; hiding the rail keeps the style for when you
-  show it again.
-- **A catalogue you can browse.** Word-by-word search with a debounce and a stale
-  response guard, separate anime and manga halves, result cards that report type,
-  format, score and year, and any full card opening its in-app title page.
-- **AniList links open inside the app.** Anime, manga, character, staff, studio
-  and user links in profile bios, comments, activity posts and other Markdown open
-  their in-app pages; non-AniList links keep the external-open and copy fallback.
-- **Filters that narrow without lying.** Relation type, status, genre (collapsible),
-  score and episode floors, a name search, a status/genre/studio sheet for the
-  tier pool, and hidden titles with undo.
-- **Your profile, or anybody's.** Scan a public AniList username without signing
-  in. Read-only, and the UI says so before a write can fail.
+- **Franchise traversal.** Walks AniList's relations graph in both directions to find sequels, prequels, films, OVAs and spin-offs.
+- **Home shelves.** Continue Watching, Currently arriving / Airing now / Upcoming, Missed Sequels and Made for You, with drag reorder, shelf visibility and per-shelf card styles. Schedule lists upcoming episodes.
+- **Other Features hub.** Schedule, Tier Lists, Recommendations, Library, Profile and Settings in one grid.
+- **Continue Watching styles.** Poster, Inside, Wave, Cinema and Split cards with live preview.
+- **Catalogue search.** Separate anime and manga search with debounce and stale-response protection, result metadata, and in-app title pages.
+- **In-app AniList links.** Anime, manga, character, staff, studio and user links open inside the app; other links keep external-open and copy fallback.
+- **Useful filters.** Relation type, status, genre, score, episode floors, name search, tier pool filters and hidden titles with undo.
+- **Any AniList profile.** Read a public profile without signing in, with a clear read-only notice.
 
 ### Read a title completely
 
-- **One page per title, in either layout** - Nova or Classic - with synopsis,
-  categories, themes, cast, crew, studios, openings and endings, where to watch,
-  external links, the rest of the franchise, friends' progress, AniList's own
-  recommendations, the trailer and the theme songs.
-- **The trailer opens on YouTube** - the card and the Extras row hand the video to
-  the YouTube app (or a browser), and search Google when AniList has no YouTube
-  trailer for the title, instead of playing it in a WebView the app has to keep
-  working.
-- **Theme songs from AnimeThemes.moe** - OP/ED lists with the artist and an audio
-  track, cached locally so replay and seek do not refetch the CDN, and a Material
-  3 Expressive player with a wavy seek track, Video/Audio switch, cover-derived
-  palette and fullscreen only when you ask for it. Save a track to your phone when
-  you want to keep one.
-- **Progress and status are editable where you see them.** A My Entry card under
-  the hero carries a status picker, a step down, a step up and the actual count it
-  writes - `7 watched`, `9 / 12 watched`, `15 read`, `15 / 30 chapters read`.
-  A title whose total AniList has not announced steps one unit at a time and says
-  why there is no denominator instead of printing `7 / 0`; a manga keeps its
-  volume progress; the full editor is one tap away.
-- **Estimated time watched.** Watched episodes times the episode runtime, drawn
-  under the stats strip as `24m`, `1h`, `2h 41m` or `28h 15m`. It follows a
-  quick edit immediately, and hides when the runtime, the progress or a known
-  positive episode count is missing - and on manga, which has no runtime.
-- **A live next-episode countdown.** For scheduled airing anime, the Info stats
-  card carries a second-precision countdown with a centred wavy progress bar
-  tracking the current release interval; finished and cancelled titles do not
-  keep stale timers. The Details editor chooses Wave, Simple bar or Rocket
-  progress styles with a live preview, and the top bar copies the AniList link.
-- **Studios and people are destinations too.** Every credit opens the studio's
-  filmography; every face opens the character, staff or voice-actor sheet.
-- **Comments from the Dantotsu Comment DB** on a title, beside AniList's own
-  activity: quote, attach a photo, search GIFs, and reply from the thread.
-- **Long titles scroll** instead of being cut, on cards, captions and activity rows.
-- **Cover flights follow the design you chose.** Opening a title grows its poster
-  out of the card you pressed - from the card's own corner radius and proportions
-  to the title page's hero - and every poster that opens a title (recommendations,
-  franchise seasons, watch order, person credits, studio filmography) flies from
-  where it was tapped. The full-screen artwork viewer starts at the hero poster's
-  corner and lands square on its pager frame.
-- **Poster Studio.** Design a shareable poster from a title's cover: templates,
-  custom sizes and shapes, title and tagline, score and episode styling, accent
-  colours, Original, Dark, Light and Pure Black tones, Solid, Gradient and
-  Vignette backgrounds with a strength slider, custom paper swatches, and an
-  export at 1080, 2160 or 3840 pixels wide - rendered from the same composition
-  the preview draws, not a screenshot of the screen.
+- **Nova and Classic title pages** with synopsis, categories, themes, cast, crew, studios, theme songs, streaming links, franchise, friends' progress, recommendations and trailer.
+- **Trailers on YouTube.** Opens the YouTube app or browser, with Google search fallback when no YouTube trailer exists.
+- **Theme songs from AnimeThemes.moe.** OP/ED lists with artist and audio, local caching, and a Material 3 player with wavy seek, Video/Audio switch, cover palette and fullscreen.
+- **Edit progress in place.** My Entry card with status and episode/chapter steps, accurate counts, manga volumes and quick access to the full editor.
+- **Estimated time watched.** Calculated from episode runtime and progress, updating immediately after edits.
+- **Live next-episode countdown.** Second-precision countdown and wavy progress bar in the Info stats card; Wave, Simple bar or Rocket progress styles in the Details editor; copy AniList link.
+- **Credits as destinations.** Studios, characters, staff and voice actors open their own pages.
+- **Comments and long titles.** Dantotsu comments with quotes, photos, GIFs and replies; long titles scroll instead of clipping.
+- **Cover flights.** Posters fly from their source card into the title hero and full-screen viewer using the chosen shape and motion.
+- **Poster Studio.** Shareable posters with templates, sizes, shapes, text, score/episode styling, colours, tones, backgrounds and 1080/2160/3840px export.
 
 ### Keep your list
 
-- **Home, Library, Search, Tiers, Profile.** One shared bottom bar with a
-  hold-and-swipe gesture. Search ships on by default (the anime, manga, tab and
-  top-bar shortcuts are separately switchable), while Tiers is opt-in for the
-  bar; both are also reachable from the top bar, the Other Features hub, and the
-  Library page.
-- **Eleven library layouts.** Poster grid, compact grid, list, grouped, table,
-  cover wall, big cards, shelf, mosaic, grouped covers and spotlight - with the
-  progress style, poster source (AniList or BetterPosters rendered posters) and
-  caption options chosen from the same page.
-- **One-tap Planning.** OAuth against your own AniList account. Tap to plan, hold
-  or swipe to start watching, from any recommendation or title page - and a title
-  already on a list shows its status instead, because AniList's add mutation
-  overwrites the entry.
-- **Ratings on the account's own scale.** A personal score prints its real
-  denominator - `8/10`, `80/100`, `8.5/10`, `4/5`, `2/3` - on the grid, the
-  list and table rows, borrowed profiles and the Settings preview. Only the
-  community average keeps its percent sign, because it is the only number there
-  that is a percentage.
-- **Your AniList account settings, editable in the app.** The AniList account
-  page writes your server-side preferences - adult content and search visibility,
-  title and staff-name languages, scoring format, list row order, airing
-  notifications, message restrictions, activity merge timing, which list statuses
-  create activity, and profile colour - and adds one-tap shortcuts to your AniList
-  profile, anime list and manga list.
-- **A tier list you build your own way.** Rows are yours to rename, recolour,
-  add, remove and reorder - the S/A/B/C/D/F template is a default, not a cage -
-  and each row carries an editable AniList score band, so one tap seeds the
-  whole board from your own scores. Anime and manga rank on separate shelves,
-  because AniList numbers them independently and id 1 is both *Cowboy Bebop*
-  and *Monster*.
-- **Ranking is physical.** A tray of your unranked titles sits under the board;
-  dragging a poster names a row *and* a position, with a caret marking the seam
-  it lands on and edge-scroll reaching past the screen - and dropping it back on
-  the tray un-ranks it. Sheets do the same job one-handed, word search and
-  status/genre/studio filters narrow the pool, every edit undoes and redoes, and
-  a lock turns the board into read-only browsing that still scrolls and zooms.
-- **Zoom and share the board.** Pinch it from 35% to 200%, choose whether
-  captions sit under or on the covers, and export one full-board PNG or SVG at
-  1080, 2160 or 3840 pixels wide - rendered from the same layout the screen drew,
-  not a screenshot of the viewport. Export tones are Original, Dark, Light and
-  Pure Black with Solid, Gradient or Vignette backgrounds and a strength slider,
-  alongside the heading's own show/size/font controls. The export is shared or
-  written to `Pictures/AniSequel`. Lists save as local projects in a library that
-  offers to resume the last one you opened.
-- **Stats and social.** Score distribution, heatmaps, weekly charts, favourites,
-  followers, and a comment thread you can quote, attach photos to, and search GIFs
-  in - with an inbox you can reply from or dismiss a row out of, and what arrived
-  since you last read marked as new. A local-first notification centre collects
-  likes, replies, mentions, follows, airing episodes, media changes, submissions
-  and messages, with its own read mark on this device.
-- **Background alerts are opt-in polling**, not push: a periodic WorkManager job
-  (30 minutes by default, anything from 15 minutes to a day) asks AniList for new
-  events and posts real Android notifications. It is cancelled on sign-out and
-  when the switch is off, and Android may delay a run past its interval.
-- **Notifications that take you to the right place.** Tapping an activity alert
-  opens the post or its place in the feed, notification inbox rows carry category
-  capsules and a full NEW badge, and background alerts offer a confirmed history
-  reset plus a warning when every category is off. Permission hand-offs finish
-  enabling alerts when you return from Android Settings.
+- **Shared navigation.** Home, Library, Search, Tiers and Profile in a hold-and-swipe bottom bar, with configurable shortcuts and an Other Features hub.
+- **Eleven library layouts.** Poster grid, compact grid, list, grouped, table, cover wall, big cards, shelf, mosaic, grouped covers and spotlight, with progress, poster source and caption options.
+- **One-tap Planning.** Sign in with AniList OAuth; tap to plan and hold or swipe to start watching, with existing-list status shown instead.
+- **Scores on your scale.** Personal ratings keep their real denominator (`8/10`, `80/100`, `4.5/5`) across the app; only community averages use percentages.
+- **AniList account settings.** Edit server-side preferences in-app and jump to your AniList profile, anime list or manga list.
+- **Tier lists.** Rename, colour, add, reorder and score-band rows; anime and manga shelves are separate.
+- **Physical ranking.** Drag posters into rows and positions, use sheets with search/filters, undo/redo, read-only lock, pinch zoom and caption placement.
+- **Tier board export.** PNG or SVG at 1080/2160/3840px with tones, backgrounds and heading controls; save boards as local projects.
+- **Stats and social.** Score distribution, heatmaps, weekly charts, favourites, followers, comments, inbox replies, notification centre and read marks.
+- **Background alerts.** Opt-in WorkManager polling (15 minutes to a day) with Android notifications, sign-out cancellation and permission handoff handling.
+- **Notifications.** Activity alerts open their post; inbox rows show category capsules and NEW badges; reset alert history and category warnings.
 
 ### Look back and share
 
-- **Activity Wrap-Up for any period.** Choose a month, a year or all time from a
-  large period card and get a Material 3 Expressive recap that merges anime and
-  manga: completed titles, episodes and chapters, top genres, formats and
-  statuses, score distribution, lifetime highlights, top tags, release eras,
-  favourite studios, voice actors, staff, countries, list start years, a weekday
-  and monthly rhythm, and an activity timeline. Every card explains what it shows.
-- **A Wrap-Up export studio.** Turn the recap into a share image in Neon Grid,
-  Gilded, Manga Ink, Forest or the original template with Dark, Light or Pure
-  Black tones, Motif, Gradient, Solid or Clear backgrounds, optional custom
-  background/accent/text colours, per-row cover toggles, section reordering and
-  header/hero/footer visibility. Choose 1080p or 4K output, preview the real
-  AniList covers before saving, and keep every export choice for the next run.
+- **Activity Wrap-Up.** Choose a month, year or all time for a merged anime/manga recap with completed totals, scores, genres, formats, statuses, top tags, studios, staff, countries, rhythm and timeline.
+- **Wrap-Up export studio.** Share images with Neon Grid, Gilded, Manga Ink, Forest or original templates, tones, backgrounds, custom colours, section visibility/order, cover toggles and 1080p/4K output.
 
 ### Make it yours
 
-- **Nova or Classic, chosen by looking at it.** First-run setup walks through
-  display size, poster source, theme, retained cover colour, motion, Ani-chan,
-  refresh and the two bar shortcuts - each from a live preview drawn by the same
-  cells the app uses - and every answer stays in Settings.
-- **Material 3 Expressive throughout** - spring physics, expressive shapes, a
-  blurred key visual behind every title, and a theme that can carry the cover you
-  are looking at into the page and, at the strength you pick, into the app.
-- **Six motion styles with a full Motion studio.** Instant, Smooth, Snappy, Chill
-  (the default), Floaty and Dreamy, each with a comet-flight sample. **Settings >
-  Motion studio** puts the real cover flight under a live preview with Arc,
-  S-Bend, Straight, Floaty, Springy and Paper closing presets, per-open variation,
-  curve sliders, shadow, trail, edge blur, corner glow and fold depth controls,
-  page transition styles with open and close speeds, and global spring stiffness
-  and bounce. The live preview can use your own first cover, scrub the flight
-  frame by frame and replay transitions from a miniature Settings scene.
-- **Typography and colour.** Type size from 75% to 175% in five-percent steps, a
-  font you imported or a Google Font downloaded once; eleven palettes beside
-  Material You and true black, and a choice of screen backdrop.
-- **Ani-chan**, the joke pill: name, stamp, compact mode, five tones (Feelings,
-  Backlog, Craft, Dark, and Ani-chan & the app), opt-in moments for app open, tab
-  change, list adds and search, optional typewriter / word-by-word / fade-up
-  reveals, and an opt-in golden pool with harsh or rude lines, a Rare /
-  Occasional / Frequent rate and a shuffle bag so a line does not repeat twice in
-  a row - all off unless asked for.
-- **Choose the app icon and logo.** Four built-in launcher icons - Classic, Ink,
-  Paper and Blue - switch through Android activity aliases, while a custom picture
-  becomes the in-app logo and home-screen shortcut image without replacing the
-  launcher icon.
-- **A quieter top bar and searchable Settings.** Hide the app mark or the app name
-  and handle separately from the shortcut switches, and search Settings by name
-  or keyword across every page.
-- **A seasonal sky you can pace**: spring sakura and clover, summer dandelion,
-  autumn maple, oak and ginkgo, winter snow - with density, size, speed, a
-  frame-rate ceiling and a quality tier decided per phone.
-- **Device management.** What this screen runs at and can be set to, an app lock,
-  and how much disk the cover art may take - 256 MB, 512 MB, 1 GB or 5 GB, with
-  the used size shown and a one-tap clear.
-- **Full screen on request**, cutout-safe, with the bars one edge-swipe away.
-- **Backup and restore** with the scope you choose - settings and lists, the
-  offline snapshots, and the re-downloadable cover cache are separable - into one
-  archive that is validated before it touches app storage.
-- **Four home-screen widgets**, a resumable updater with signature checks, and a
-  crash-report flow that is off until you turn it on.
+- **Nova or Classic onboarding.** Choose display size, poster source, theme, retained cover colour, motion, Ani-chan, refresh and bar shortcuts from live previews.
+- **Material 3 Expressive.** Spring motion, expressive shapes, blurred backdrops and cover-derived theming.
+- **Motion studio.** Six motion styles (Instant, Smooth, Snappy, Chill, Floaty, Dreamy), cover-flight presets and smoothness sliders, page transition styles/speeds, spring tuning and live preview with frame scrubbing and replay.
+- **Typography and colour.** Text size 75%-175%, imported or Google Fonts, eleven palettes plus Material You and true black, and screen backdrop choices.
+- **Ani-chan.** Custom name, stamp, compact mode, five tones, opt-in moments, reveal styles and an optional golden joke pool with adjustable frequency.
+- **App icon and logo.** Classic, Ink, Paper or Blue launcher icons, plus a custom in-app logo without replacing the launcher icon.
+- **Top bar and Settings search.** Hide the app mark or name/handle, and search Settings by name or keyword.
+- **Seasonal sky.** Spring sakura/clover, summer dandelion, autumn maple/oak/ginkgo and winter snow with density, speed and quality controls.
+- **Device management.** Frame-rate controls, app lock and cover-cache limits with usage display and one-tap clear.
+- **Full screen.** Cutout-safe fullscreen with edge-swipe bars.
+- **Backup and restore.** Choose settings/lists, offline snapshots and cover cache, with archive validation before import.
+- **Widgets and updates.** Four home-screen widgets, a resumable signature-checked updater, and opt-in crash reports.
 
 ### Deliberate non-goals
 
