@@ -2,6 +2,7 @@ package com.anisequel.ui.components.update
 
 import android.os.Build
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,14 +12,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +51,8 @@ import com.anisequel.data.update.formatRate
 import com.anisequel.data.update.parseReleaseNotes
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.ReleaseNotes
+import com.anisequel.ui.components.rememberFullHeightSheetState
+import com.anisequel.ui.components.rememberSheetDismissal
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.WavyIndeterminateProgressBar
 import com.anisequel.ui.components.expressive.WavyProgressBar
@@ -63,16 +72,20 @@ import com.anisequel.ui.components.releaseNotesTone
  * nag about updates on every launch is an app people stop opening, and this one
  * is a sideloaded APK the user updates when they choose.
  *
- * The dialog is a custom M3 Expressive surface rather than a stock
- * `AlertDialog`: the hero is colour-coded from the first release note's tone,
- * version and download size are meta pills, the notes are the same tone-coded
- * cards Settings shows, and the primary action is the shared expressive button
- * with its press spring and shape morph. Every existing test tag and the entire
- * update flow are unchanged; only the presentation is.
+ * The optional prompt is a rounded modal bottom sheet - a drawer that rises
+ * from the bottom edge - rather than a centre dialog. A drawer leaves the app
+ * visible behind its scrim, puts the release notes in a natural reading column
+ * with the actions pinned to the bottom, and uses the same drag handle and
+ * Hidden/Expanded sheet state as every other sheet in the app. The hero is
+ * colour-coded from the first release note's tone, version and download size
+ * are meta pills, the notes are the same tone-coded cards Settings shows, and
+ * the primary action is the shared expressive button with its press spring and
+ * shape morph. Every existing test tag and the entire update flow are
+ * unchanged; only the presentation is.
  *
  * The one exception is a release the publisher marked important (the
  * manifest's `min_version_code` floor, above this build): it takes the
- * whole screen instead of a dialog ([RequiredUpdateScreen]) - no
+ * whole screen instead of a drawer ([RequiredUpdateScreen]) - no
  * *Later*, no outside tap, no Back - and the same block holds through
  * downloading, the permission detour and install. That is the
  * whole of what "required" means here - the app cannot install anything
@@ -103,7 +116,7 @@ fun UpdatePromptHost(controller: UpdateController) {
             onNeedsPermission = { showPermissionGuide = true }
         )
     } else {
-        UpdatePromptDialog(
+        UpdatePromptSheet(
             state = state,
             manifest = manifest,
             controller = controller,
@@ -146,9 +159,10 @@ private val UpdateUiState.isRequiredPrompt: Boolean
         else -> false
     }
 
-/** The optional update dialog: the prompt that can be dismissed with *Later*. */
+/** The optional update drawer: the prompt that can be dismissed with *Later*. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun UpdatePromptDialog(
+private fun UpdatePromptSheet(
     state: UpdateUiState,
     manifest: UpdateManifest,
     controller: UpdateController,
@@ -158,86 +172,102 @@ private fun UpdatePromptDialog(
     val heroTone = releaseNotesTone(notes)
     val downloading = state is UpdateUiState.Downloading
     // Keyed on the release version rather than the state: a progress tick
-    // must not restart the arrival, and the prompt stays mounted from
+    // must not restart the arrival, and the drawer stays mounted from
     // Available through Downloading and ReadyToInstall.
     val entrance = rememberUpdateEntrance(manifest.version)
+    val sheetState = rememberFullHeightSheetState()
+    // A download in flight cannot be dismissed by tapping outside, swiping the
+    // drawer away or pressing Back. That used to leave a download running behind
+    // an Idle state, then set ReadyToInstall minutes later and bring the prompt
+    // back over whatever the user had moved on to. There is no cancel button on
+    // the transfer, so the only honest way to end a download is to let it finish.
+    // The sheet's own hide runs before reset so the drawer slides away instead of
+    // being cut off when the state stops drawing it.
+    val dismissSheet = rememberSheetDismissal(sheetState) {
+        if (!downloading) controller.reset()
+    }
 
-    Dialog(
-        // A download in flight cannot be dismissed by tapping outside.
-        //
-        // It used to be, and the result was a dialog that came back on its own:
-        // dismissing reset the state to Idle while the transfer kept running in
-        // the controller's scope, and when it finished it set the state to
-        // ReadyToInstall - which is one of the states this composable draws. So
-        // the pop-up reappeared minutes later, over whatever the user was doing,
-        // for an update they had explicitly dismissed. There is no cancel button
-        // on the transfer itself, so "dismiss" did not mean what it looked like
-        // it meant: the only honest way to end a download is to let it finish.
-        onDismissRequest = { if (!downloading) controller.reset() }
+    ModalBottomSheet(
+        onDismissRequest = { if (!downloading) dismissSheet() },
+        sheetState = sheetState,
+        sheetGesturesEnabled = !downloading,
+        properties = ModalBottomSheetProperties(
+            shouldDismissOnBackPress = !downloading,
+            shouldDismissOnClickOutside = !downloading
+        ),
+        // M3's default sheet insets are safeDrawing trimmed to top and bottom.
+        // A three-button navigation bar moves to the side in landscape on some
+        // phones, and a display cutout sits on the side there too, so pass the
+        // full safeDrawing inset set: the actions always clear both the
+        // three-button bar and the gesture handle, on every orientation.
+        contentWindowInsets = { WindowInsets.safeDrawing },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
+            )
+        },
+        modifier = Modifier.testTag("update_prompt")
     ) {
-        Surface(
-            modifier = Modifier
-                .updateEntrance(entrance)
-                .sizeIn(minWidth = 280.dp, maxWidth = 600.dp)
-                .fillMaxWidth()
-                .testTag("update_prompt"),
-            shape = ExpressiveShapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 6.dp
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        // Bounded and scrollable so a six-entry release cannot
-                        // push the action row off a short screen, while the
-                        // action row itself stays pinned below the scroll.
-                        .heightIn(max = 540.dp)
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp)
-                ) {
-                    UpdateHero(
-                        tone = heroTone,
-                        icon = heroIcon(state),
-                        eyebrow = heroEyebrow(state),
-                        title = "AniSequel ${manifest.version} is out",
-                        supporting = "A newer build of AniSequel has been published.",
-                        version = manifest.version,
-                        sizeBytes = manifest.sizeBytes
-                    )
-                    UpdatePromptBody(state, manifest, notes, controller)
-                }
-                UpdateActionRow(
-                    confirmLabel = updateConfirmLabel(state),
-                    onConfirm = {
-                        performUpdateAction(
-                            state,
-                            controller,
-                            onNeedsPermission = onNeedsPermission
-                        )
-                    },
-                    confirmTag = "update_prompt_confirm",
-                    confirmEnabled = !downloading,
-                    confirmLoading = downloading,
-                    modifier = Modifier.padding(
-                        start = 20.dp,
-                        end = 20.dp,
-                        top = 8.dp,
-                        bottom = 20.dp
-                    ),
-                    // No counterpart on the required screen below: a greyed-out
-                    // *Later* that does nothing is a control lying about being a
-                    // control, and that screen's copy already said the update is
-                    // required - the button would only contradict it.
-                    //
-                    // Disabled for the same reason onDismissRequest is: there is
-                    // no way to cancel the transfer, so offering this would be
-                    // offering something other than what it says.
-                    onDismiss = { controller.reset() },
-                    dismissTag = "update_prompt_dismiss",
-                    dismissEnabled = !downloading
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    // Bounded by the sheet, not a dialog's fixed height: the
+                    // sheet measures its content against the window, and this
+                    // weighted scroll region leaves the action row pinned while
+                    // the notes scroll. fill = false keeps short releases compact
+                    // instead of stretching the drawer to the top of the screen.
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .updateEntrance(entrance)
+                    .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 14.dp)
+            ) {
+                UpdateHero(
+                    tone = heroTone,
+                    icon = heroIcon(state),
+                    eyebrow = heroEyebrow(state),
+                    title = "AniSequel ${manifest.version} is out",
+                    supporting = "A newer build of AniSequel has been published.",
+                    version = manifest.version,
+                    sizeBytes = manifest.sizeBytes
                 )
+                UpdatePromptBody(state, manifest, notes, controller)
             }
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+            )
+            UpdateActionRow(
+                confirmLabel = updateConfirmLabel(state),
+                onConfirm = {
+                    performUpdateAction(
+                        state,
+                        controller,
+                        onNeedsPermission = onNeedsPermission
+                    )
+                },
+                confirmTag = "update_prompt_confirm",
+                confirmEnabled = !downloading,
+                confirmLoading = downloading,
+                modifier = Modifier.padding(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = 14.dp,
+                    bottom = 20.dp
+                ),
+                // No counterpart on the required screen below: a greyed-out
+                // *Later* that does nothing is a control lying about being a
+                // control, and that screen's copy already said the update is
+                // required - the button would only contradict it.
+                //
+                // Disabled for the same reason dismissal is gated on downloading:
+                // there is no way to cancel the transfer, so offering this would
+                // be offering something other than what it says.
+                onDismiss = { dismissSheet() },
+                dismissTag = "update_prompt_dismiss",
+                dismissEnabled = !downloading
+            )
         }
     }
 }
@@ -315,16 +345,16 @@ private fun UpdatePromptBody(
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
-        // Bounded and scrollable: a dialog cannot grow, and a release
-        // with six entries would push the buttons off a phone if it
-        // were drawn at its natural height. The workflow's own cap is
-        // only a size sanity bound (6000 bytes) - it is not what
-        // decides this height.
+        // The notes no longer own a fixed 280dp scroll box: both hosts (the
+        // drawer and the required screen) already scroll their whole content
+        // region with the actions pinned, so a second nested scroller only
+        // fought the surface's own drag. The list flows at its natural height
+        // and the host caps and scrolls it against the real window height,
+        // which is what makes a short landscape phone or a tall tablet both
+        // work without a magic number.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 280.dp)
-                .verticalScroll(rememberScrollState())
                 .testTag("update_prompt_notes")
         ) {
             ReleaseNotes(notes = notes)

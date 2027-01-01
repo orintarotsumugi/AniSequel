@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -218,7 +220,8 @@ private fun HeroMetaPill(text: String, container: Color, content: Color) {
 
 /**
  * The prompt's action pair: dismiss on the start edge, primary on the end edge,
- * equal weight and a 48dp floor.
+ * equal weight and a 48dp floor on a normal-width sheet; on a compact width or a
+ * large font scale the pair stacks full-width instead of clipping its labels.
  *
  * The primary is the shared [ExpressivePrimaryButton] so a tap gets the app's
  * press spring, shape morph and contained loader; the dismiss is an outlined
@@ -242,50 +245,128 @@ internal fun UpdateActionRow(
     dismissTag: String? = null,
     dismissEnabled: Boolean = true
 ) {
-    val dismissSource = remember { MutableInteractionSource() }
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (dismissLabel != null && onDismiss != null) {
-            OutlinedButton(
-                onClick = onDismiss,
-                enabled = dismissEnabled,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .bouncyPress(pressedScale = 0.96f, interactionSource = dismissSource)
-                    .then(dismissTag?.let { Modifier.testTag(it) } ?: Modifier),
-                shapes = ButtonDefaults.shapes(
-                    shape = ExpressiveShapes.large,
-                    pressedShape = ExpressiveShapes.pill
-                ),
-                border = BorderStroke(1.dp, AniSequelTheme.emphasis.boundary),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    disabledContentColor = AniSequelTheme.emphasis.disabled
-                ),
-                contentPadding = ButtonDefaults.ContentPadding,
-                interactionSource = dismissSource
+    // Two equal-weight labels only fit one row while the sheet has room for
+    // them and the text scale is near 1x. On a 320dp phone (about 280dp of
+    // content after the sheet margins), in a short landscape drawer, or at
+    // the larger accessibility text sizes, side-by-side labels wrap or lose
+    // their last word. Stacking the pair full-width keeps both labels legible
+    // and both touch targets at least 48dp; above that threshold the row
+    // stays the M3 primary-on-end arrangement. The dismiss still comes first
+    // in both shapes so the reading and focus order does not change with the
+    // window size.
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val stacked = maxWidth < 300.dp || LocalDensity.current.fontScale >= 1.5f
+        if (stacked) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = dismissLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                if (dismissLabel != null && onDismiss != null) {
+                    UpdateDismissButton(
+                        label = dismissLabel,
+                        onDismiss = onDismiss,
+                        tag = dismissTag,
+                        enabled = dismissEnabled,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                UpdateConfirmButton(
+                    label = confirmLabel,
+                    onConfirm = onConfirm,
+                    tag = confirmTag,
+                    icon = confirmIcon,
+                    enabled = confirmEnabled,
+                    loading = confirmLoading,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (dismissLabel != null && onDismiss != null) {
+                    UpdateDismissButton(
+                        label = dismissLabel,
+                        onDismiss = onDismiss,
+                        tag = dismissTag,
+                        enabled = dismissEnabled,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                UpdateConfirmButton(
+                    label = confirmLabel,
+                    onConfirm = onConfirm,
+                    tag = confirmTag,
+                    icon = confirmIcon,
+                    enabled = confirmEnabled,
+                    loading = confirmLoading,
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
-        ExpressivePrimaryButton(
-            text = confirmLabel,
-            onClick = onConfirm,
-            modifier = Modifier.weight(1f),
-            icon = confirmIcon,
-            loading = confirmLoading,
-            enabled = confirmEnabled,
-            testTag = confirmTag
+    }
+}
+
+/** The outlined dismissive half of [UpdateActionRow]. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun UpdateDismissButton(
+    label: String,
+    onDismiss: () -> Unit,
+    tag: String?,
+    enabled: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val source = remember { MutableInteractionSource() }
+    OutlinedButton(
+        onClick = onDismiss,
+        enabled = enabled,
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .bouncyPress(pressedScale = 0.96f, interactionSource = source)
+            .then(tag?.let { Modifier.testTag(it) } ?: Modifier),
+        shapes = ButtonDefaults.shapes(
+            shape = ExpressiveShapes.large,
+            pressedShape = ExpressiveShapes.pill
+        ),
+        border = BorderStroke(1.dp, AniSequelTheme.emphasis.boundary),
+        colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = MaterialTheme.colorScheme.primary,
+            disabledContentColor = AniSequelTheme.emphasis.disabled
+        ),
+        contentPadding = ButtonDefaults.ContentPadding,
+        interactionSource = source
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
+}
+
+/** The shared expressive primary half of [UpdateActionRow]. */
+@Composable
+private fun UpdateConfirmButton(
+    label: String,
+    onConfirm: () -> Unit,
+    tag: String,
+    icon: ImageVector?,
+    enabled: Boolean,
+    loading: Boolean,
+    modifier: Modifier = Modifier
+) {
+    ExpressivePrimaryButton(
+        text = label,
+        onClick = onConfirm,
+        modifier = modifier,
+        icon = icon,
+        loading = loading,
+        enabled = enabled,
+        testTag = tag
+    )
 }
