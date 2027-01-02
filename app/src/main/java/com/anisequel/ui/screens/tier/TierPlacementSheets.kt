@@ -110,7 +110,11 @@ internal fun TierPlaceSheet(
             ) {
                 val placeholder = rememberVectorPainter(AppVectorIcons.List)
                 AsyncImage(
-                    model = coverUrl,
+                    model = rememberTierCoverRequest(
+                        coverUrl = coverUrl,
+                        widthDp = 40f,
+                        heightDp = 60f
+                    ),
                     contentDescription = null,
                     modifier = Modifier
                         .size(width = 40.dp, height = 60.dp)
@@ -325,7 +329,11 @@ private fun TierCandidateRow(candidate: TierCandidate, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         AsyncImage(
-            model = candidate.coverUrl,
+            model = rememberTierCoverRequest(
+                coverUrl = candidate.coverUrl,
+                widthDp = 32f,
+                heightDp = 48f
+            ),
             contentDescription = null,
             modifier = Modifier
                 .size(width = 32.dp, height = 48.dp)

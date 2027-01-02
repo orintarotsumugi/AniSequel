@@ -248,6 +248,14 @@ internal fun TierDropCaret() {
     LaunchedEffect(Unit) {
         bloom.animateTo(1f, ExpressiveMotion.FastSpatial)
     }
+    // One shape for both the layer's shadow and the clip: two capsules that match
+    // now could drift apart, and a shadow whose shape is not the drawn shape shows
+    // as a halo on only the corners.
+    val caretShape = remember { RoundedCornerShape(percent = 50) }
+    val fill = listOf(
+        MaterialTheme.colorScheme.primary,
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+    )
 
     Box(
         modifier = Modifier
@@ -256,9 +264,13 @@ internal fun TierDropCaret() {
                 scaleX = bloom.value
                 scaleY = 0.55f + 0.45f * bloom.value
                 alpha = bloom.value.coerceIn(0f, 1f)
+                // Lifted off the artwork the way the carried ghost is, so the mark
+                // reads as sitting above the row rather than being a notch in it.
+                shadowElevation = 3.dp.toPx()
+                shape = caretShape
             }
-            .clip(ExpressiveShapes.pill)
-            .background(MaterialTheme.colorScheme.primary)
+            .clip(caretShape)
+            .background(Brush.verticalGradient(fill))
             .testTag("tier_drop_caret")
     )
 }
@@ -325,28 +337,8 @@ internal fun TierPosterTile(
     val shape = remember(width, tileCorners) {
         RoundedCornerShape(tierTileCornerRadius(width, tileCorners).dp)
     }
-    // The decode size, not the drawn size. See [tierCoverDecodePx]: the tile grows
-    // every frame of a pinch, and a request that followed it frame for frame was
-    // cancelled before it could finish, leaving the previous - smaller - bitmap
-    // stretched over the new tile for the whole gesture.
-    //
-    // Remembered on the *pixel* pair rather than on `width`: the ladder is what
-    // makes the request stable, and keying this on the continuous dp value would
-    // rebuild an equal request every frame for no change in what is asked for.
-    val density = LocalDensity.current.density
-    val decodeWidth = remember(width, density) { tierCoverDecodePx((width * density).roundToInt()) }
-    val decodeHeight = remember(posterHeight, density) {
-        tierCoverDecodePx((posterHeight * density).roundToInt())
-    }
-    val context = LocalContext.current
-    val coverRequest = remember(candidate?.coverUrl, context, decodeWidth, decodeHeight) {
-        candidate?.coverUrl?.let { url ->
-            ImageRequest.Builder(context)
-                .data(url)
-                .size(decodeWidth, decodeHeight)
-                .build()
-        }
-    }
+    // The decode size, not the drawn size. See [rememberTierCoverRequest].
+    val coverRequest = rememberTierCoverRequest(candidate?.coverUrl, width, posterHeight)
     val titleOnCover = showTitle && titlePosition == TierTitlePosition.ON_COVER
     val titleUnderCover = showTitle && titlePosition == TierTitlePosition.UNDER_COVER
     // The floor is 25dp a tile, and text does not scale with the board. A
@@ -627,6 +619,46 @@ internal fun TierDragGhost(
  * 175% reading size produces: the lines collided inside the band that was reserved
  * for them. As factors they keep the design at 100% and grow with the text.
  */
+/**
+ * A cover request decoded at the size the tile is drawn, on the shared decode ladder.
+ *
+ * Passing a bare URL let Coil decode the full-size cover for a 64dp tray tile or a
+ * 92dp search cell, and every surface built its own request with its own idea of
+ * what size to ask for. One builder means the ladder, the crossfade and the memory
+ * cache key cannot drift apart between the board, the tray, search and the sheets.
+ *
+ * The request is keyed on the *pixel* pair rather than on the continuous dp size:
+ * the ladder is what keeps it stable, and keying on dp would rebuild an equal
+ * request every frame of a pinch for no change in what is asked for.
+ */
+@Composable
+internal fun rememberTierCoverRequest(
+    coverUrl: String?,
+    widthDp: Float,
+    heightDp: Float
+): ImageRequest? {
+    val density = LocalDensity.current.density
+    val decodeWidth = remember(widthDp, density) {
+        tierCoverDecodePx((widthDp * density).roundToInt())
+    }
+    val decodeHeight = remember(heightDp, density) {
+        tierCoverDecodePx((heightDp * density).roundToInt())
+    }
+    val context = LocalContext.current
+    return remember(coverUrl, context, decodeWidth, decodeHeight) {
+        coverUrl?.let { url ->
+            ImageRequest.Builder(context)
+                .data(url)
+                .size(decodeWidth, decodeHeight)
+                .crossfade(TIER_COVER_CROSSFADE_MS)
+                .build()
+        }
+    }
+}
+
+/** Short enough that a fling never waits on a cover fading in. */
+private const val TIER_COVER_CROSSFADE_MS = 180
+
 private const val COVER_TITLE_LEADING_FACTOR = 13f / 15f
 
 private const val TITLE_BAND_LEADING_FACTOR = 14f / 15f

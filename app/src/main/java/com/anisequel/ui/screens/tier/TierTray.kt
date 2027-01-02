@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -57,7 +58,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -65,7 +65,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.anisequel.domain.tier.TierCandidate
 import com.anisequel.domain.tier.tierTileCornerRadius
 import com.anisequel.ui.components.AppVectorIcons
@@ -73,7 +72,6 @@ import com.anisequel.ui.components.expressive.ExpressiveCountBadge
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
-import kotlin.math.roundToInt
 import kotlinx.coroutines.isActive
 
 // ---------------------------------------------------------------------------
@@ -243,6 +241,11 @@ internal fun TierTray(
     // gesture must survive the pool changing under it, or the handler is replaced
     // without delivering `onDragCancel` and the ghost stays frozen.
     val latestCandidates by rememberUpdatedState(candidates)
+    // Read through `rememberUpdatedState` for the same reason: an in-flight drag
+    // must not call the callback from the composition that installed the handler,
+    // which may have captured a lock state or a parent callback that has since
+    // changed.
+    val latestOnDrop by rememberUpdatedState(onDrop)
 
     LaunchedEffect(enabled, collapsed) {
         // Both locking and collapsing remove the pointer handler underneath a live
@@ -283,6 +286,17 @@ internal fun TierTray(
         listState = listState,
         density = density.density
     )
+
+    // Whether the row can travel each way, read in the draw phase by the edge
+    // fades below. The fades used to be unconditional, so at the start of the
+    // pool the left band dimmed the first poster under a gradient that had
+    // nothing to fade into.
+    val canScrollBack = remember(listState) {
+        derivedStateOf { listState.canScrollBackward }
+    }
+    val canScrollForward = remember(listState) {
+        derivedStateOf { listState.canScrollForward }
+    }
 
     val trayShape = RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner)
     // The card's height is animated (fold and unfold) and the poster row is
@@ -372,7 +386,7 @@ internal fun TierTray(
                             // required to have recomposed anything, and a drop that
                             // lands a frame behind the finger is a drop into the
                             // wrong row.
-                            onDrop(mediaId, drag.windowX, drag.windowY)
+                            latestOnDrop(mediaId, drag.windowX, drag.windowY)
                         }
                         drag.mediaId = null
                     },
@@ -433,6 +447,9 @@ internal fun TierTray(
                     .align(Alignment.CenterStart)
                     .fillMaxHeight()
                     .width(20.dp)
+                    // Read in the draw phase: scrolling the row invalidates the
+                    // layer rather than recomposing the tray on every frame.
+                    .graphicsLayer { alpha = if (canScrollBack.value) 1f else 0f }
                     .background(
                         Brush.horizontalGradient(listOf(fadeColor, fadeColor.copy(alpha = 0f)))
                     )
@@ -442,6 +459,7 @@ internal fun TierTray(
                     .align(Alignment.CenterEnd)
                     .fillMaxHeight()
                     .width(20.dp)
+                    .graphicsLayer { alpha = if (canScrollForward.value) 1f else 0f }
                     .background(
                         Brush.horizontalGradient(
                             listOf(fadeColor.copy(alpha = 0f), fadeColor)
@@ -566,22 +584,29 @@ private fun TierTrayHeader(
                     TierTrayHeaderAction.COLLAPSED -> Unit
                 }
             }
+            // One chevron rotated by the collapse state rather than two glyphs
+            // swapped in a frame: the fold is an animated height, and an icon
+            // that flipped instantly read as a different control arriving.
+            val chevronRotation: State<Float> = animateFloatAsState(
+                targetValue = if (collapsed) 0f else 180f,
+                animationSpec = ExpressiveMotion.FastSpatial,
+                label = "tier_tray_chevron"
+            )
             IconButton(
                 onClick = onToggleCollapsed,
                 modifier = Modifier.testTag("tier_tray_toggle")
             ) {
                 Icon(
-                    imageVector = if (collapsed) {
-                        AppVectorIcons.ExpandMore
-                    } else {
-                        AppVectorIcons.ExpandLess
-                    },
+                    imageVector = AppVectorIcons.ExpandMore,
                     contentDescription = if (collapsed) {
                         "Expand the unranked tray"
                     } else {
                         "Collapse the unranked tray"
                     },
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.graphicsLayer {
+                        rotationZ = chevronRotation.value
+                    }
                 )
             }
         }
@@ -715,35 +740,6 @@ private fun TierTrayEdgeAutoScroll(
     }
 }
 
-/**
- * The tray poster's cover request, decoded at the tray tile's size on the shared
- * decode ladder.
- *
- * Passing the bare URL let Coil decode the full-size cover for a 64dp tile, and
- * the ghost and tile each built their own request for the same image. A sized
- * request keyed on the rung keeps both on one bitmap and avoids re-requesting it
- * during a drag.
- */
-@Composable
-private fun rememberTrayCoverRequest(coverUrl: String?): ImageRequest? {
-    val density = LocalDensity.current.density
-    val decodeWidth = remember(density) {
-        tierCoverDecodePx((TIER_TRAY_ITEM_WIDTH.value * density).roundToInt())
-    }
-    val decodeHeight = remember(density) {
-        tierCoverDecodePx((TIER_TRAY_ITEM_HEIGHT.value * density).roundToInt())
-    }
-    val context = LocalContext.current
-    return remember(coverUrl, context, decodeWidth, decodeHeight) {
-        coverUrl?.let { url ->
-            ImageRequest.Builder(context)
-                .data(url)
-                .size(decodeWidth, decodeHeight)
-                .build()
-        }
-    }
-}
-
 /** One unranked poster in the tray. */
 @Composable
 private fun TierTrayTile(
@@ -754,7 +750,11 @@ private fun TierTrayTile(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val placeholder = rememberVectorPainter(AppVectorIcons.List)
-    val coverRequest = rememberTrayCoverRequest(candidate.coverUrl)
+    val coverRequest = rememberTierCoverRequest(
+        coverUrl = candidate.coverUrl,
+        widthDp = TIER_TRAY_ITEM_WIDTH.value,
+        heightDp = TIER_TRAY_ITEM_HEIGHT.value
+    )
     val shape = remember {
         RoundedCornerShape(tierTileCornerRadius(TIER_TRAY_ITEM_WIDTH.value).dp)
     }
@@ -813,7 +813,11 @@ private fun TierTrayTile(
 @Composable
 internal fun TierTrayGhost(candidate: TierCandidate, modifier: Modifier = Modifier) {
     val placeholder = rememberVectorPainter(AppVectorIcons.List)
-    val coverRequest = rememberTrayCoverRequest(candidate.coverUrl)
+    val coverRequest = rememberTierCoverRequest(
+        coverUrl = candidate.coverUrl,
+        widthDp = TIER_TRAY_ITEM_WIDTH.value,
+        heightDp = TIER_TRAY_ITEM_HEIGHT.value
+    )
     val shape = remember {
         RoundedCornerShape(tierTileCornerRadius(TIER_TRAY_ITEM_WIDTH.value).dp)
     }

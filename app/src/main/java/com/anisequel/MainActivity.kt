@@ -43,6 +43,7 @@ import com.anisequel.data.repository.ThemeMode
 import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.ui.components.RateLimitToastHost
+import com.anisequel.ui.components.star.StarPromptGate
 import com.anisequel.ui.components.update.UpdateController
 import com.anisequel.ui.components.update.UpdatePromptHost
 import com.anisequel.ui.components.update.rememberUpdateController
@@ -555,6 +556,12 @@ class MainActivity : ComponentActivity() {
                                     if (!isLocked) {
                                         UpdatePromptHost(controller = updateController)
                                     }
+                                    // Outside the lock-gated branch so the star
+                                    // prompt's usage timer survives a lock round trip.
+                                    StarPromptGate(
+                                        updateController = updateController,
+                                        locked = isLocked
+                                    )
                                 }
                             }
                             // Outside the launch gate on purpose: the notice

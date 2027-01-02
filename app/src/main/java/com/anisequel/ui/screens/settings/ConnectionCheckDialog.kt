@@ -1,38 +1,50 @@
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 
 package com.anisequel.ui.screens.settings
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.network.ApiReachability
 import com.anisequel.data.network.friendlyCopy
@@ -41,6 +53,9 @@ import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.HeartRepairScene
 import com.anisequel.ui.components.HeartbreakScene
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
+import com.anisequel.ui.components.expressive.ExpressiveShapes
+import com.anisequel.ui.components.rememberFullHeightSheetState
+import com.anisequel.ui.components.rememberSheetDismissal
 import com.anisequel.ui.theme.AniSequelTheme
 import com.anisequel.ui.viewmodel.ApiStatusProbeState
 import com.anisequel.ui.viewmodel.ApiStatusUi
@@ -49,13 +64,17 @@ import kotlinx.coroutines.delay
 /**
  * The Settings-side reachability check, with the same heart as the error screen.
  *
- * ## Why a dialog rather than a row that silently updates
+ * ## Why a sheet rather than a row that silently updates
  *
  * The check is a request and, when it fails, a *moment*: the heart breaks, the
  * status explains itself, and there are exactly two honest things to do - try
  * again or go outside. Hiding that behind a row whose text quietly changes would
  * waste the one place the app explains an outage that no other screen is showing
- * yet.
+ * yet. It was a fixed centered dialog first; the drawer gives the verdict the
+ * width its status strip needs, keeps the actions pinned clear of the navigation
+ * bar, and matches every other transient surface in the app. The public name
+ * stays [ConnectionCheckDialog] because the Settings host and its tag predate
+ * the sheet.
  *
  * ## Why the check has no random jokes
  *
@@ -103,7 +122,7 @@ fun ConnectionCheckDialog(
     // rather than the message because retrying the same broken check produces
     // the same message - an effect keyed on an unchanged string would stay
     // silent for exactly the tap the reader just made.
-    var toastedFailures by remember { mutableStateOf(status.failureCount) }
+    var toastedFailures by remember { mutableIntStateOf(status.failureCount) }
     LaunchedEffect(status.failureCount) {
         val failures = status.failureCount
         if (failures <= toastedFailures) return@LaunchedEffect
@@ -148,64 +167,241 @@ fun ConnectionCheckDialog(
         celebrating = false
     }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 6.dp,
-            modifier = Modifier
-                .widthIn(max = 380.dp)
-                .testTag("api_status_dialog")
-        ) {
+    val sheetState = rememberFullHeightSheetState()
+    val dismissSheet = rememberSheetDismissal(sheetState, onDismiss)
+    val stage = when {
+        celebrating -> ConnectionStage.Repair
+        !requested || status.isChecking -> ConnectionStage.Checking
+        touchingGrass -> ConnectionStage.Grass
+        // A check that never produced a verdict is not a failure. It
+        // used to fall into the broken-heart branch below, so a probe
+        // that could not run announced "Ani-chan is confused" beside a
+        // heart breaking over a question nobody had answered yet.
+        status.reachability == ApiReachability.UNKNOWN -> ConnectionStage.Unknown
+        status.reachability.isReachable -> ConnectionStage.Awake
+        else -> ConnectionStage.Broken
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = { dismissSheet() },
+        sheetState = sheetState,
+        // Full safeDrawing inset set: the three-button navigation bar can move
+        // to the side in landscape, and a cutout can sit there too. Passing the
+        // whole set keeps the body and the pinned actions clear on every
+        // orientation instead of only padding the top and bottom.
+        contentWindowInsets = { WindowInsets.safeDrawing },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
+            )
+        },
+        modifier = Modifier.testTag("api_status_dialog")
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
+                    .fillMaxWidth()
+                    // One weighted scroll region for the verdict. Short states
+                    // stay compact (fill = false), while a broken state with the
+                    // status strip and long explanation scrolls against the
+                    // window with the actions pinned instead of being clipped.
+                    .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                    .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                when {
-                    celebrating -> RepairContent()
-                    !requested || status.isChecking -> CheckingContent()
-                    touchingGrass -> GrassContent(
-                        onBack = {
-                            touchingGrass = false
-                            probe.probe()
-                        },
-                        onClose = onDismiss
-                    )
-
-                    // A check that never produced a verdict is not a failure. It
-                    // used to fall into the broken-heart branch below, so a probe
-                    // that could not run announced "Ani-chan is confused" beside a
-                    // heart breaking over a question nobody had answered yet.
-                    status.reachability == ApiReachability.UNKNOWN -> UnknownContent(
-                        onCheck = { probe.probe() }
-                    )
-
-                    status.reachability.isReachable -> AwakeContent(
+                when (stage) {
+                    ConnectionStage.Repair -> RepairContent()
+                    ConnectionStage.Checking -> CheckingContent()
+                    ConnectionStage.Grass -> GrassContent()
+                    ConnectionStage.Unknown -> UnknownContent()
+                    ConnectionStage.Awake -> AwakeContent(
                         reachability = status.reachability,
                         detail = status.reachability.detail(status.latencyMillis)
                     )
-
-                    else -> BrokenContent(
+                    ConnectionStage.Broken -> BrokenContent(
                         probe = probe,
                         reachability = status.reachability,
                         latencyMillis = status.latencyMillis,
-                        isChecking = status.isChecking,
-                        onTouchGrass = { touchingGrass = true }
-                    )
-                }
-
-                if (!celebrating && !touchingGrass) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    SettingsButton(
-                        text = "Close",
-                        variant = SettingsButtonVariant.Text,
-                        onClick = onDismiss
+                        isChecking = status.isChecking
                     )
                 }
             }
+            ConnectionActionFooter(
+                stage = stage,
+                onClose = dismissSheet,
+                onCheck = { probe.probe() },
+                onTouchGrass = { touchingGrass = true },
+                onBack = {
+                    touchingGrass = false
+                    probe.probe()
+                }
+            )
+        }
+    }
+}
+
+/** Which verdict surface the sheet is currently showing. */
+private enum class ConnectionStage {
+    Repair,
+    Checking,
+    Grass,
+    Unknown,
+    Awake,
+    Broken
+}
+
+/**
+ * The sheet's pinned action footer.
+ *
+ * The actions used to live at the bottom of the scrolling content, which meant
+ * a long failure explanation could push the one honest retry below the fold and
+ * the last text button sat in the scroll region with no inset of its own. Now
+ * the footer sits outside the scroll, the divider only appears when there are
+ * actions, and the repair celebration keeps its short uncluttered frame.
+ */
+@Composable
+private fun ConnectionActionFooter(
+    stage: ConnectionStage,
+    onClose: () -> Unit,
+    onCheck: () -> Unit,
+    onTouchGrass: () -> Unit,
+    onBack: () -> Unit
+) {
+    if (stage == ConnectionStage.Repair) return
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 20.dp),
+        color = AniSequelTheme.emphasis.divider
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        when (stage) {
+            ConnectionStage.Repair -> Unit
+            ConnectionStage.Checking,
+            ConnectionStage.Awake -> SettingsButton(
+                text = "Close",
+                variant = SettingsButtonVariant.Text,
+                onClick = onClose,
+                fillWidth = true
+            )
+            ConnectionStage.Unknown -> AdaptiveActionPair(
+                primaryLabel = "Check now",
+                onPrimary = onCheck,
+                secondaryLabel = "Close",
+                onSecondary = onClose
+            )
+            ConnectionStage.Broken -> {
+                AdaptiveActionPair(
+                    primaryLabel = "Try again",
+                    onPrimary = onCheck,
+                    secondaryLabel = "Go touch grass",
+                    onSecondary = onTouchGrass,
+                    secondaryIcon = AppVectorIcons.Grass
+                )
+                SettingsButton(
+                    text = "Close",
+                    variant = SettingsButtonVariant.Text,
+                    onClick = onClose,
+                    fillWidth = true
+                )
+            }
+            ConnectionStage.Grass -> AdaptiveActionPair(
+                primaryLabel = "I'm back",
+                onPrimary = onBack,
+                secondaryLabel = "Not now",
+                onSecondary = onClose
+            )
+        }
+    }
+}
+
+/**
+ * The footer's two-action pair, dismiss on the start edge and primary on the
+ * end edge on a normal sheet.
+ *
+ * A 320dp phone leaves under 300dp after the sheet margins, and at 1.5x text
+ * the two equal-weight labels start losing their last word. Stacking keeps both
+ * targets full width and above the 48dp floor; the dismiss stays first in both
+ * shapes so reading and focus order do not change with the window size.
+ */
+@Composable
+private fun AdaptiveActionPair(
+    primaryLabel: String,
+    onPrimary: () -> Unit,
+    secondaryLabel: String,
+    onSecondary: () -> Unit,
+    modifier: Modifier = Modifier,
+    secondaryIcon: ImageVector? = null
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val stacked = maxWidth < 300.dp || LocalDensity.current.fontScale >= 1.5f
+        if (stacked) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SettingsButton(
+                    text = secondaryLabel,
+                    variant = SettingsButtonVariant.Outlined,
+                    onClick = onSecondary,
+                    icon = secondaryIcon,
+                    fillWidth = true
+                )
+                SettingsButton(
+                    text = primaryLabel,
+                    variant = SettingsButtonVariant.Filled,
+                    onClick = onPrimary,
+                    fillWidth = true
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SettingsButton(
+                    text = secondaryLabel,
+                    variant = SettingsButtonVariant.Outlined,
+                    onClick = onSecondary,
+                    icon = secondaryIcon,
+                    modifier = Modifier.weight(1f)
+                )
+                SettingsButton(
+                    text = primaryLabel,
+                    variant = SettingsButtonVariant.Filled,
+                    onClick = onPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+/** A status glyph centred on its tonal disc, shared by the verdict states. */
+@Composable
+private fun StatusIconBadge(
+    icon: ImageVector,
+    tint: Color,
+    container: Color
+) {
+    Surface(
+        shape = ExpressiveShapes.full,
+        color = container,
+        modifier = Modifier.size(76.dp)
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(34.dp)
+            )
         }
     }
 }
@@ -230,16 +426,28 @@ private fun RepairContent() {
 
 @Composable
 private fun CheckingContent() {
-    Spacer(modifier = Modifier.height(8.dp))
-    ExpressiveLoadingIndicator(
-        modifier = Modifier.size(48.dp),
-        color = MaterialTheme.colorScheme.primary
-    )
+    Spacer(modifier = Modifier.height(4.dp))
+    Surface(
+        shape = ExpressiveShapes.full,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        modifier = Modifier.size(76.dp)
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            ExpressiveLoadingIndicator(
+                modifier = Modifier.size(40.dp),
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
+    }
     Spacer(modifier = Modifier.height(16.dp))
     Text(
         text = "Calling AniList…",
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.SemiBold
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center
     )
     Spacer(modifier = Modifier.height(4.dp))
     Text(
@@ -259,14 +467,13 @@ private fun CheckingContent() {
  * app had not earned.
  */
 @Composable
-private fun UnknownContent(onCheck: () -> Unit) {
-    Icon(
-        imageVector = AppVectorIcons.Info,
-        contentDescription = null,
+private fun UnknownContent() {
+    StatusIconBadge(
+        icon = AppVectorIcons.Info,
         tint = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.size(52.dp)
+        container = MaterialTheme.colorScheme.primaryContainer
     )
-    Spacer(modifier = Modifier.height(14.dp))
+    Spacer(modifier = Modifier.height(16.dp))
     Text(
         text = ApiReachability.UNKNOWN.label,
         style = MaterialTheme.typography.titleLarge,
@@ -288,12 +495,6 @@ private fun UnknownContent(onCheck: () -> Unit) {
         color = MaterialTheme.colorScheme.tertiary,
         textAlign = TextAlign.Center
     )
-    Spacer(modifier = Modifier.height(16.dp))
-    SettingsButton(
-        text = "Check now",
-        variant = SettingsButtonVariant.Filled,
-        onClick = onCheck
-    )
 }
 
 @Composable
@@ -301,13 +502,12 @@ private fun AwakeContent(
     reachability: ApiReachability,
     detail: String
 ) {
-    Icon(
-        imageVector = AppVectorIcons.HeartMended,
-        contentDescription = null,
-        tint = AniSequelTheme.statusColors.success,
-        modifier = Modifier.size(64.dp)
+    StatusIconBadge(
+        icon = AppVectorIcons.HeartMended,
+        tint = AniSequelTheme.statusColors.onSuccessContainer,
+        container = AniSequelTheme.statusColors.successContainer
     )
-    Spacer(modifier = Modifier.height(14.dp))
+    Spacer(modifier = Modifier.height(16.dp))
     Text(
         text = reachability.label,
         style = MaterialTheme.typography.titleLarge,
@@ -328,8 +528,7 @@ private fun BrokenContent(
     probe: ApiStatusProbeState,
     reachability: ApiReachability,
     latencyMillis: Long?,
-    isChecking: Boolean,
-    onTouchGrass: () -> Unit
+    isChecking: Boolean
 ) {
     val copy = reachability.friendlyCopy()
 
@@ -355,34 +554,21 @@ private fun BrokenContent(
             isChecking = isChecking
         ),
         onCheckAgain = { probe.probe() },
-        // The primary below runs the same probe; drawing the strip's own
-        // "Check" as well put two buttons with one job on one screen.
+        // The pinned primary below runs the same probe; drawing the strip's
+        // own "Check" as well put two buttons with one job on one screen.
         showCheckButton = false,
         modifier = Modifier.fillMaxWidth()
-    )
-    Spacer(modifier = Modifier.height(16.dp))
-    SettingsButton(
-        text = "Try again",
-        variant = SettingsButtonVariant.Filled,
-        onClick = { probe.probe() }
-    )
-    SettingsButton(
-        text = "Go touch grass",
-        variant = SettingsButtonVariant.Text,
-        icon = AppVectorIcons.Grass,
-        onClick = onTouchGrass
     )
 }
 
 @Composable
-private fun GrassContent(onBack: () -> Unit, onClose: () -> Unit) {
-    Icon(
-        imageVector = AppVectorIcons.Grass,
-        contentDescription = null,
-        tint = AniSequelTheme.statusColors.success,
-        modifier = Modifier.size(60.dp)
+private fun GrassContent() {
+    StatusIconBadge(
+        icon = AppVectorIcons.Grass,
+        tint = AniSequelTheme.statusColors.onSuccessContainer,
+        container = AniSequelTheme.statusColors.successContainer
     )
-    Spacer(modifier = Modifier.height(12.dp))
+    Spacer(modifier = Modifier.height(16.dp))
     Text(
         text = "Go touch grass",
         style = MaterialTheme.typography.titleLarge,
@@ -395,16 +581,5 @@ private fun GrassContent(onBack: () -> Unit, onClose: () -> Unit) {
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center
-    )
-    Spacer(modifier = Modifier.height(16.dp))
-    SettingsButton(
-        text = "I'm back",
-        variant = SettingsButtonVariant.Filled,
-        onClick = onBack
-    )
-    SettingsButton(
-        text = "Not now",
-        variant = SettingsButtonVariant.Text,
-        onClick = onClose
     )
 }
