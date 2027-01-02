@@ -104,14 +104,6 @@ open class UpdateManager(private val context: Context) {
      * with a message that can be shown verbatim.
      */
     open suspend fun checkForUpdate(): UpdateCheckResult = withContext(Dispatchers.IO) {
-        // Beta is a separate app with a separate signing key and manual
-        // distribution. Asking the stable manifest here could only ever offer
-        // an APK this package cannot install, so the beta build stops before
-        // making any network request at all.
-        if (BuildConfig.IS_BETA) {
-            return@withContext UpdateCheckResult.BetaManualUpdates
-        }
-
         val installedVersion = BuildConfig.VERSION_NAME
 
         val body = try {
@@ -189,12 +181,6 @@ open class UpdateManager(private val context: Context) {
         manifest: UpdateManifest,
         onProgress: (bytesRead: Long, totalBytes: Long) -> Unit = { _, _ -> }
     ): UpdateDownloadResult = withContext(Dispatchers.IO) {
-        // Defense in depth: no path in a beta build may fetch or hand off a
-        // stable APK, even if a caller somehow constructed a manifest itself.
-        if (BuildConfig.IS_BETA) {
-            return@withContext UpdateDownloadResult.Failed(BETA_MANUAL_UPDATE_MESSAGE)
-        }
-
         val directory = downloadDirectory()
         val target = targetFileFor(directory, manifest)
         val partFile = File(directory, "${target.name}.part")
@@ -399,11 +385,6 @@ open class UpdateManager(private val context: Context) {
      * positively identify.
      */
     private fun isSignedByThisApp(apk: File): Boolean {
-        // Beta does not install through the updater at all. Refusing here too
-        // means the stable signer branch below can never accept a stable APK
-        // from a beta build.
-        if (BuildConfig.IS_BETA) return false
-
         val packageManager = context.packageManager
 
         // `GET_SIGNING_CERTIFICATES` alone, with no `GET_SIGNATURES` fallback.

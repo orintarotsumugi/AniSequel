@@ -31,19 +31,66 @@ class UpdatePromptDesignTest {
         "app/src/main/java/com/anisequel/ui/components/ReleaseNotes.kt"
     )
 
+    private fun optionalPrompt(): String {
+        val start = dialogs.indexOf("fun UpdatePromptSheet")
+        assertTrue("the optional update drawer must exist", start >= 0)
+        val end = dialogs.indexOf("fun heroIcon", start)
+        assertTrue("the optional drawer must end before the shared helpers", end > start)
+        return dialogs.substring(start, end)
+    }
+
     @Test
-    fun `the update surfaces are custom expressive dialogs`() {
+    fun `the optional update prompt is a modal bottom sheet drawer`() {
+        val prompt = optionalPrompt()
         assertFalse(
             "UpdateDialogs still uses the stock AlertDialog",
             dialogs.contains("AlertDialog(")
         )
         assertTrue(
-            "the prompt must use the rounded expressive dialog surface",
-            dialogs.contains("ExpressiveShapes.extraLarge")
+            "the optional prompt must be a ModalBottomSheet drawer",
+            prompt.contains("ModalBottomSheet(")
+        )
+        assertFalse(
+            "the optional prompt must not fall back to a centre Dialog",
+            prompt.contains("Dialog(")
         )
         assertTrue(
-            "the prompt surface must carry the existing update_prompt tag",
-            dialogs.contains("testTag(\"update_prompt\")")
+            "the drawer must use the app's full-height sheet state",
+            prompt.contains("sheetState = rememberFullHeightSheetState()")
+        )
+        assertTrue(
+            "the drawer must show a drag handle",
+            prompt.contains("BottomSheetDefaults.DragHandle(")
+        )
+        assertTrue(
+            "the drawer surface must carry the existing update_prompt tag",
+            prompt.contains("testTag(\"update_prompt\")")
+        )
+        assertTrue(
+            "the sheet must apply the full safeDrawing inset set so the " +
+                "three-button bar (including a side bar in landscape), the gesture " +
+                "handle and display cutouts all clear the content and actions",
+            prompt.contains("contentWindowInsets = { WindowInsets.safeDrawing }")
+        )
+        assertFalse(
+            "the drawer must not add navigationBarsPadding on top of the sheet's " +
+                "own inset padding, or the bottom band is owned twice",
+            prompt.contains(".navigationBarsPadding()")
+        )
+        assertTrue(
+            "the drawer must use the tonal sheet container",
+            prompt.contains("containerColor = MaterialTheme.colorScheme.surfaceContainerLow")
+        )
+        assertTrue(
+            "the drawer actions must be pinned below a scrollable notes region",
+            prompt.contains(".weight(1f, fill = false)") &&
+                prompt.contains(".verticalScroll(rememberScrollState())") &&
+                prompt.indexOf(".weight(1f, fill = false)") <
+                prompt.indexOf("UpdateActionRow(")
+        )
+        assertTrue(
+            "a divider must separate the scrolling content from the pinned actions",
+            prompt.contains("HorizontalDivider(")
         )
         assertTrue(
             "the permission guide surface must keep its existing tag",
@@ -124,6 +171,58 @@ class UpdatePromptDesignTest {
         assertTrue(
             "the prompt must still pass a stable arrival key",
             dialogs.contains("rememberUpdateEntrance(manifest.version)")
+        )
+    }
+
+    @Test
+    fun `the drawer dismisses through its own exit and refuses dismissal while downloading`() {
+        val prompt = optionalPrompt()
+        assertTrue(
+            "dismissal must hide the sheet before resetting updater state",
+            prompt.contains("rememberSheetDismissal(sheetState)") &&
+                prompt.contains("if (!downloading) controller.reset()") &&
+                prompt.contains("onDismiss = { dismissSheet() }")
+        )
+        assertTrue(
+            "a download in flight must disable swipe and back/outside dismissal",
+            prompt.contains("sheetGesturesEnabled = !downloading") &&
+                prompt.contains("ModalBottomSheetProperties(") &&
+                prompt.contains("shouldDismissOnBackPress = !downloading") &&
+                prompt.contains("shouldDismissOnClickOutside = !downloading")
+        )
+        assertTrue(
+            "the sheet callback must check downloading before dismissing",
+            prompt.contains("onDismissRequest = { if (!downloading) dismissSheet() }")
+        )
+    }
+
+    @Test
+    fun `the action row stacks on compact widths and large text`() {
+        assertTrue(
+            "the action row must measure its own width instead of assuming a phone row fits",
+            parts.contains("BoxWithConstraints(")
+        )
+        assertTrue(
+            "a narrow sheet or large font scale must stack the actions full-width",
+            parts.contains("maxWidth < 300.dp") &&
+                parts.contains("LocalDensity.current.fontScale >= 1.5f") &&
+                parts.contains(".fillMaxWidth()")
+        )
+        assertTrue(
+            "the stacked layout must keep the same dismiss-then-confirm order",
+            parts.indexOf("UpdateDismissButton(") < parts.indexOf("UpdateConfirmButton(")
+        )
+    }
+
+    @Test
+    fun `the release notes scroll with their host instead of a nested 280dp box`() {
+        assertTrue(
+            "the prompt notes must still carry their existing tag",
+            dialogs.contains("testTag(\"update_prompt_notes\")")
+        )
+        assertFalse(
+            "a fixed 280dp inner scroller fights the drawer and wastes a short landscape window",
+            dialogs.contains("heightIn(max = 280.dp)")
         )
     }
 
@@ -225,7 +324,7 @@ class UpdatePromptDesignTest {
         )
         assertTrue(
             "outside taps must still be refused while downloading",
-            dialogs.contains("onDismissRequest = { if (!downloading) controller.reset() }")
+            dialogs.contains("onDismissRequest = { if (!downloading) dismissSheet() }")
         )
         assertTrue(
             "the required screen must still pass no dismiss action",

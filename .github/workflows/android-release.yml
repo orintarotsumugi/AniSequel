@@ -181,7 +181,7 @@ jobs:
           # means findings are reported, never fatal, so the fallback below is
           # unreachable by a finding - only by a lint task that could not run at
           # all, which is worth a warning rather than a silently skipped report.
-          ./gradlew lintRelease -PanisequelBeta=false || echo "::warning::lint reported issues (see annotations)"
+          ./gradlew lintRelease || echo "::warning::lint reported issues (see annotations)"
 
   build-and-release:
     name: Build APKs, Bug Check & Release
@@ -608,7 +608,7 @@ jobs:
           # was not found", indistinguishable from a bad plugin version. Retry only
           # repository/network-shaped failures, never a test or compile failure, and
           # keep the final exit status so a persistent problem still fails the job.
-          args=(test --stacktrace -PanisequelBeta=false)
+          args=(test --stacktrace)
           if [ -n "$GRADLE_PROFILE" ]; then
             args+=("$GRADLE_PROFILE")
           fi
@@ -699,7 +699,6 @@ jobs:
           GRADLE_PROFILE: ${{ inputs.profile && '--profile' || '' }}
         run: |
           ./gradlew "assemble${BUILD_VARIANT^}" \
-            -PanisequelBeta=false \
             -PanisequelVersionCode="${{ github.run_number }}" \
             -PanisequelVersionName="${{ steps.version.outputs.version_name }}" \
             ${GRADLE_PROFILE:+"$GRADLE_PROFILE"} --stacktrace
@@ -752,9 +751,9 @@ jobs:
           echo "Using apksigner at: $APKSIGNER"
           echo "Using aapt at: $AAPT"
 
-          # Identity check: this workflow must never publish a beta-identified
-          # APK as a stable release, even if a build flag is accidentally
-          # removed or overridden later.
+          # Identity check: verify the APK declares the production package id and
+          # label before publishing it, even if the build configuration is
+          # accidentally changed later.
           BADGING=$("$AAPT" dump badging "$APK")
           ACTUAL_PACKAGE=$(printf '%s\n' "$BADGING" \
             | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -n 1)

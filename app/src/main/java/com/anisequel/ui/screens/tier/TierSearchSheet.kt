@@ -35,6 +35,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -112,6 +113,12 @@ internal fun TierSearchSheet(
     }
     val pages = remember(results) { results.chunked(SEARCH_PAGE_SIZE) }
     val pager = rememberPagerState(pageCount = { pages.size })
+    // A new query is a new result set. The pager kept the page it was on, so
+    // narrowing from five pages to two while on page 4 opened the new results
+    // past their end (a blank pager until clamping) instead of at match one.
+    LaunchedEffect(query) {
+        if (pages.isNotEmpty() && pager.currentPage != 0) pager.scrollToPage(0)
+    }
     val sheetState = rememberFullHeightSheetState()
     // A pick leaves through the sheet's own exit, and only then hands over:
     // the host closed this sheet and opened the place sheet in the same state
@@ -330,7 +337,14 @@ private fun SearchPoster(candidate: TierCandidate, onPick: (TierCandidate) -> Un
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
         ) {
             AsyncImage(
-                model = candidate.coverUrl,
+                // Decoded at the grid cell, not the cover's full size: nine
+                // full covers decoded at once was the largest frame cost while
+                // typing in the field above.
+                model = rememberTierCoverRequest(
+                    coverUrl = candidate.coverUrl,
+                    widthDp = SEARCH_CELL_WIDTH.value,
+                    heightDp = SEARCH_CELL_WIDTH.value * 1.5f
+                ),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize(),

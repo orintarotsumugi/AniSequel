@@ -3,6 +3,7 @@ package com.anisequel.ui.screens.tier
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import com.anisequel.domain.tier.TierDefinition
@@ -614,7 +615,12 @@ internal class TierBoardViewport {
      * Null until the board has composed, so a drop in that first frame resolves to
      * no tier and un-files rather than filing under a guess.
      */
-    var dropResolver: ((windowX: Float, windowY: Float) -> TierDrop)? = null
+    // Snapshot state rather than a plain var: the tray's drop preview is a
+    // `derivedStateOf`, which only re-runs when something it read changes. A
+    // resolver swapped by a zoom or a list edit mid-drag now invalidates the
+    // preview instead of leaving it pointing through the old layout until the
+    // next pointer move.
+    var dropResolver by mutableStateOf<((windowX: Float, windowY: Float) -> TierDrop)?>(null)
 
     val viewportBottom: Float get() = viewportTop + viewportHeight
 }

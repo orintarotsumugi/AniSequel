@@ -69,6 +69,10 @@ internal class TierDragState {
     }
 
     fun moveBy(amount: Offset) {
+        // A long press that started in the gap between rows lifted nothing; the
+        // detector still reports moves, and writing travel for a drag that does
+        // not exist invalidates every reader of it for nothing.
+        if (mediaId == null) return
         travel.value += amount
     }
 
@@ -100,6 +104,12 @@ internal class TierDragState {
         scrollShift: Float = 0f
     ): TierDrop {
         val mediaId = mediaId ?: return TierDrop(tierId = null, beforeMediaId = null)
+        // A non-finite or zero scale would poison every coordinate downstream
+        // with NaN, the same way clampTierZoom documents for a pinch. Refusing
+        // the drop is the only honest answer when the scale is unusable.
+        if (!zoom.isFinite() || zoom <= 0f || !density.isFinite() || density <= 0f) {
+            return TierDrop(tierId = null, beforeMediaId = null)
+        }
         val position = origin + travel.value + Offset(0f, scrollShift)
         return tierDropPlacement(
             rows = arrangement.rows,
@@ -186,6 +196,9 @@ internal fun tierDropAtWindow(
     topLimitY: Float = Float.NEGATIVE_INFINITY
 ): TierDrop {
     if (windowY > bottomLimitY || windowY < topLimitY) {
+        return TierDrop(tierId = null, beforeMediaId = null)
+    }
+    if (!zoom.isFinite() || zoom <= 0f || !density.isFinite() || density <= 0f) {
         return TierDrop(tierId = null, beforeMediaId = null)
     }
     return tierDropPlacement(
@@ -289,9 +302,13 @@ internal fun TierDragHint(
     fromTray: Boolean = false
 ) {
     val hint = if (!dragging) null else tierDragHint(tiers, hoveredTierId, fromTray)
-    LaunchedEffect(hint) { onDragHintChanged(hint) }
+    // The dispose below outlives the composition that installed it; reading the
+    // callback through rememberUpdatedState is what stops it clearing a stale
+    // parent's hint slot.
+    val latestOnDragHintChanged by rememberUpdatedState(onDragHintChanged)
+    LaunchedEffect(hint) { latestOnDragHintChanged(hint) }
     DisposableEffect(Unit) {
-        onDispose { onDragHintChanged(null) }
+        onDispose { latestOnDragHintChanged(null) }
     }
 }
 
@@ -302,6 +319,7 @@ internal fun TierDragHint(
  * closes over the boxes it hit-tests, so a list that changed under an installed
  * handler would resolve presses against geometry that is no longer on screen.
  */
+@Composable
 internal fun Modifier.tierDragHandler(
     drag: TierDragState,
     arrangement: TierListLayout,
@@ -310,7 +328,13 @@ internal fun Modifier.tierDragHandler(
     haptics: HapticFeedback,
     viewport: TierBoardViewport,
     onMove: (mediaId: Int, tierId: String?, beforeMediaId: Int?) -> Unit
-): Modifier = pointerInput(arrangement, zoom) {
+): Modifier {
+    // The handler is installed once per arrangement/zoom, so a release used to
+    // call whichever onMove belonged to the composition that installed it - a
+    // lambda that may already close over a document or a lock state the screen
+    // has replaced.
+    val latestOnMove by rememberUpdatedState(onMove)
+    return pointerInput(arrangement, zoom, density) {
     detectDragGesturesAfterLongPress(
         onDragStart = { offset ->
             tierItemAt(
@@ -351,12 +375,13 @@ internal fun Modifier.tierDragHandler(
                     // move too but not a landing, so it stays unticked.
                     haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
                 }
-                onMove(mediaId, target.tierId, target.beforeMediaId)
+                latestOnMove(mediaId, target.tierId, target.beforeMediaId)
             }
             drag.reset()
         },
         onDragCancel = { drag.reset() }
     )
+    }
 }
 
 /** The lifted poster, drawn above the geometry while a drag is in flight. */

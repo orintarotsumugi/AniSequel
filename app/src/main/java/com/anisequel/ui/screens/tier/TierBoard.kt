@@ -569,16 +569,13 @@ private fun TierGeometry(
         visibleTierItems(arrangement.items, skipMediaId)
             .filter { box -> drawWindow == null || drawWindow.intersects(box.y, box.bottom) }
     }
-    // How many posters each row holds, for the count under its label. Counted
-    // from `arrangement.items` rather than `drawnItems` so the number does not
-    // drop by one while its poster is being carried - the row still holds it.
-    val memberCounts = remember(arrangement) {
-        arrangement.memberCounts.ifEmpty {
-            arrangement.rows.associate { row ->
-                row.tierId to arrangement.items.count { it.y >= row.y && it.bottom <= row.bottom }
-            }
-        }
-    }
+    // How many posters each row holds, for the count under its label. Read from
+    // the arrangement rather than counted from `items` so the number does not
+    // drop by one while its poster is being carried - the row still holds it -
+    // and without the old `ifEmpty` fallback: layoutTierList always writes a
+    // count for every tier, including the empty ones, so the fallback could only
+    // run against a layout nobody builds and cost a remembered item scan.
+    val memberCounts = arrangement.memberCounts
     // How many children the content lambda has to emit, in the order it emits
     // them: every row, then every drawn tile, then the caret if there is one.
     val positionCount = arrangement.rows.size + drawnItems.size + if (dropCaret != null) 1 else 0
@@ -642,6 +639,10 @@ private fun TierGeometry(
                 "TierGeometry emitted ${measurables.size} children for $positionCount " +
                     "positions; the content lambda and the measure policy must stay in step."
             }
+            // One scale for every box in this measure pass: the four Dp-to-px
+            // conversions per child went through the Density scope each time,
+            // and a pinch runs this policy on every frame.
+            val pxPerUnit = zoom * density
             // Exactly the order the content lambda emits in: rows, then the drawn
             // tiles, then the caret.
             val placeables = buildList(measurables.size) {
@@ -650,8 +651,8 @@ private fun TierGeometry(
                     add(
                         measurables[index++].measure(
                             Constraints.fixed(
-                                width = (row.width * zoom).dp.toPx().roundToInt(),
-                                height = (row.height * zoom).dp.toPx().roundToInt()
+                                width = (row.width * pxPerUnit).roundToInt(),
+                                height = (row.height * pxPerUnit).roundToInt()
                             )
                         )
                     )
@@ -660,8 +661,8 @@ private fun TierGeometry(
                     add(
                         measurables[index++].measure(
                             Constraints.fixed(
-                                width = (box.width * zoom).dp.toPx().roundToInt(),
-                                height = (box.height * zoom).dp.toPx().roundToInt()
+                                width = (box.width * pxPerUnit).roundToInt(),
+                                height = (box.height * pxPerUnit).roundToInt()
                             )
                         )
                     )
@@ -670,34 +671,34 @@ private fun TierGeometry(
                     add(
                         measurables[index++].measure(
                             Constraints.fixed(
-                                width = (TIER_CARET_WIDTH * zoom).dp.toPx().roundToInt(),
-                                height = (caret.height * zoom).dp.toPx().roundToInt()
+                                width = (TIER_CARET_WIDTH * pxPerUnit).roundToInt(),
+                                height = (caret.height * pxPerUnit).roundToInt()
                             )
                         )
                     )
                 }
             }
             layout(
-                width = (arrangement.width * zoom).dp.toPx().roundToInt(),
-                height = (arrangement.height * zoom).dp.toPx().roundToInt()
+                width = (arrangement.width * pxPerUnit).roundToInt(),
+                height = (arrangement.height * pxPerUnit).roundToInt()
             ) {
                 var index = 0
                 arrangement.rows.forEach { row ->
                     placeables[index++].place(
-                        x = (row.x * zoom).dp.toPx().roundToInt(),
-                        y = (row.y * zoom).dp.toPx().roundToInt()
+                        x = (row.x * pxPerUnit).roundToInt(),
+                        y = (row.y * pxPerUnit).roundToInt()
                     )
                 }
                 drawnItems.forEach { box ->
                     placeables[index++].place(
-                        x = (box.x * zoom).dp.toPx().roundToInt(),
-                        y = (box.y * zoom).dp.toPx().roundToInt()
+                        x = (box.x * pxPerUnit).roundToInt(),
+                        y = (box.y * pxPerUnit).roundToInt()
                     )
                 }
                 dropCaret?.let { caret ->
                     placeables[index++].place(
-                        x = ((caret.x - TIER_CARET_WIDTH / 2f) * zoom).dp.toPx().roundToInt(),
-                        y = (caret.y * zoom).dp.toPx().roundToInt()
+                        x = ((caret.x - TIER_CARET_WIDTH / 2f) * pxPerUnit).roundToInt(),
+                        y = (caret.y * pxPerUnit).roundToInt()
                     )
                 }
             }

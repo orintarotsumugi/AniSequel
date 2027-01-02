@@ -36,8 +36,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -53,11 +55,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -65,7 +67,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.anisequel.domain.tier.TierCandidate
 import com.anisequel.domain.tier.tierTileCornerRadius
 import com.anisequel.ui.components.AppVectorIcons
@@ -73,7 +74,6 @@ import com.anisequel.ui.components.expressive.ExpressiveCountBadge
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
-import kotlin.math.roundToInt
 import kotlinx.coroutines.isActive
 
 // ---------------------------------------------------------------------------
@@ -235,14 +235,21 @@ internal fun TierTray(
     val density = LocalDensity.current
     val listState = rememberLazyListState()
 
-    var trayWindowX by remember { mutableFloatStateOf(0f) }
-    var trayWindowY by remember { mutableFloatStateOf(0f) }
-    var trayWidthPx by remember { mutableFloatStateOf(0f) }
-    var trayHeightPx by remember { mutableFloatStateOf(0f) }
+    // State objects rather than delegated vars: the drag handler reads them
+    // from its pointer-input coroutine, which outlives recomposition.
+    val trayWindowX = remember { mutableFloatStateOf(0f) }
+    val trayWindowY = remember { mutableFloatStateOf(0f) }
+    val trayWidthPx = remember { mutableFloatStateOf(0f) }
+    val trayHeightPx = remember { mutableFloatStateOf(0f) }
     // Read through a State rather than keyed into `pointerInput`: an in-flight
     // gesture must survive the pool changing under it, or the handler is replaced
     // without delivering `onDragCancel` and the ghost stays frozen.
-    val latestCandidates by rememberUpdatedState(candidates)
+    val latestCandidates = rememberUpdatedState(candidates)
+    // Read through `rememberUpdatedState` for the same reason: an in-flight drag
+    // must not call the callback from the composition that installed the handler,
+    // which may have captured a lock state or a parent callback that has since
+    // changed.
+    val latestOnDrop = rememberUpdatedState(onDrop)
 
     LaunchedEffect(enabled, collapsed) {
         // Both locking and collapsing remove the pointer handler underneath a live
@@ -276,13 +283,24 @@ internal fun TierTray(
         mediaId = drag.mediaId,
         windowX = { drag.windowX },
         windowY = { drag.windowY },
-        trayLeft = { trayWindowX },
-        trayTop = { trayWindowY },
-        trayBottom = { trayWindowY + trayHeightPx },
-        trayWidthPx = { trayWidthPx },
+        trayLeft = { trayWindowX.floatValue },
+        trayTop = { trayWindowY.floatValue },
+        trayBottom = { trayWindowY.floatValue + trayHeightPx.floatValue },
+        trayWidthPx = { trayWidthPx.floatValue },
         listState = listState,
         density = density.density
     )
+
+    // Whether the row can travel each way, read in the draw phase by the edge
+    // fades below. The fades used to be unconditional, so at the start of the
+    // pool the left band dimmed the first poster under a gradient that had
+    // nothing to fade into.
+    val canScrollBack = remember(listState) {
+        derivedStateOf { listState.canScrollBackward }
+    }
+    val canScrollForward = remember(listState) {
+        derivedStateOf { listState.canScrollForward }
+    }
 
     val trayShape = RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner)
     // The card's height is animated (fold and unfold) and the poster row is
@@ -307,171 +325,221 @@ internal fun TierTray(
             .testTag("tier_tray")
             .onGloballyPositioned { coordinates ->
                 val window = coordinates.localToWindow(Offset.Zero)
-                trayWindowX = window.x
-                trayWindowY = window.y
-                trayWidthPx = coordinates.size.width.toFloat()
-                trayHeightPx = coordinates.size.height.toFloat()
+                trayWindowX.floatValue = window.x
+                trayWindowY.floatValue = window.y
+                trayWidthPx.floatValue = coordinates.size.width.toFloat()
+                trayHeightPx.floatValue = coordinates.size.height.toFloat()
             }
-            .pointerInput(listState, enabled, collapsed) {
-                if (!enabled || collapsed) return@pointerInput
-                // Read outside the block and closed over by value: inside it the
-                // receiver is the pointer-input scope, which carries no Density.
-                val pxPerDp = density.density
-                val tileWidthPx = TIER_TRAY_ITEM_WIDTH.value * pxPerDp
-                val tileHeightPx = TIER_TRAY_ITEM_HEIGHT.value * pxPerDp
-                val gapPx = TRAY_ITEM_GAP.value * pxPerDp
-                val paddingPx = TRAY_PADDING.value * pxPerDp
-                val postersTopPx = TIER_TRAY_HEADER_HEIGHT.value * pxPerDp
-
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { offset ->
-                        // The LazyRow's own scroll is part of where a poster is.
-                        // It used to be ignored, so after scrolling the pool
-                        // sideways a long-press picked up whichever poster was that
-                        // many slots from the *unscrolled* position - or nothing at
-                        // all, past the end of the unscrolled row - and then filed
-                        // that wrong title into the tier the drop landed on.
-                        val scroll = listState.firstVisibleItemIndex * (tileWidthPx + gapPx) +
-                            listState.firstVisibleItemScrollOffset
-                        val pool = latestCandidates
-                        val slot = trayItemAt(
-                            count = pool.size,
-                            pointerX = offset.x + scroll,
-                            pointerY = offset.y - postersTopPx,
-                            tileWidthPx = tileWidthPx,
-                            tileHeightPx = tileHeightPx,
-                            gapPx = gapPx,
-                            paddingPx = paddingPx
-                        )
-                        if (slot == null) return@detectDragGesturesAfterLongPress
-
-                        drag.mediaId = pool[slot].mediaId
-                        drag.windowX = trayWindowX + offset.x
-                        drag.windowY = trayWindowY + offset.y
-                        // The tile's own top edge, not half a poster above the
-                        // finger: the grip is preserved for the whole gesture, and
-                        // the ghost starts exactly where the poster was drawn.
-                        drag.liftedY = trayWindowY + postersTopPx
-                        drag.grabOffsetX = offset.x -
-                            (paddingPx + slot * (tileWidthPx + gapPx) - scroll)
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    },
-                    onDrag = { change, amount ->
-                        change.consume()
-                        // Both axes. `amount.x` used to be discarded, which is what
-                        // pinned the ghost to the left edge for the whole gesture.
-                        drag.windowX += amount.x
-                        drag.windowY += amount.y
-                        drag.liftedY += amount.y
-                    },
-                    onDragEnd = {
-                        val mediaId = drag.mediaId
-                        if (mediaId != null) {
-                            // The live drag position rather than whatever the last
-                            // composition saw: the final pointer move is not
-                            // required to have recomposed anything, and a drop that
-                            // lands a frame behind the finger is a drop into the
-                            // wrong row.
-                            onDrop(mediaId, drag.windowX, drag.windowY)
-                        }
-                        drag.mediaId = null
-                    },
-                    onDragCancel = { drag.mediaId = null }
-                )
-            }
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            TierTrayHeader(
-                count = candidates.size,
+            .tierTrayDragHandler(
+                drag = drag,
+                listState = listState,
                 enabled = enabled,
                 collapsed = collapsed,
-                onBrowse = onBrowse,
-                onToggleCollapsed = onToggleCollapsed
+                haptics = haptics,
+                pxPerDp = density.density,
+                candidatesState = latestCandidates,
+                onDropState = latestOnDrop,
+                trayX = trayWindowX,
+                trayY = trayWindowY
             )
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                TierTrayHeader(
+                    count = candidates.size,
+                    enabled = enabled,
+                    collapsed = collapsed,
+                    onBrowse = onBrowse,
+                    onToggleCollapsed = onToggleCollapsed
+                )
 
-            if (showPosters) {
-            // The posters, with a fade at each end: a sideways row clipped by the
-            // card's edge reads as cut off; dissolving into the card surface read
-            // as continuing. The fades are paint, not layout, and sit after the
-            // row so they draw over its ends without touching its hit test.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(TIER_TRAY_ITEM_HEIGHT)
-            ) {
-            LazyRow(
-                state = listState,
-                contentPadding = PaddingValues(horizontal = TRAY_PADDING),
-                horizontalArrangement = Arrangement.spacedBy(TRAY_ITEM_GAP),
-                modifier = Modifier
-                    .fillMaxSize()
-                    // Read in the draw phase, so flipping the lock fades the
-                    // shelf without re-measuring every poster in it.
-                    .graphicsLayer { alpha = posterAlpha.value }
-            ) {
-                items(candidates, key = { it.mediaId }) { candidate ->
-                    TierTrayTile(
-                        candidate = candidate,
+                if (showPosters) {
+                    TierTrayPosterRow(
+                        listState = listState,
+                        candidates = candidates,
                         enabled = enabled,
-                        onTap = { onItemTap(candidate.mediaId) },
-                        // Placement, so placing or removing a poster slides its
-                        // neighbours into the gap instead of teleporting them.
-                        // A drag in flight changes no list, so this stays out of
-                        // the gesture's way.
-                        modifier = Modifier.animateItem(
-                            placementSpec = ExpressiveMotion.DefaultSpatialOffset,
-                            fadeInSpec = ExpressiveMotion.ListItemFadeIn,
-                            fadeOutSpec = ExpressiveMotion.ListItemFadeOut
-                        )
+                        posterAlpha = posterAlpha,
+                        canScrollBack = canScrollBack,
+                        canScrollForward = canScrollForward,
+                        onItemTap = onItemTap
                     )
                 }
-            }
-            val fadeColor = MaterialTheme.colorScheme.surfaceContainer
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .fillMaxHeight()
-                    .width(20.dp)
-                    .background(
-                        Brush.horizontalGradient(listOf(fadeColor, fadeColor.copy(alpha = 0f)))
-                    )
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .fillMaxHeight()
-                    .width(20.dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(fadeColor.copy(alpha = 0f), fadeColor)
-                        )
-                    )
-            )
-            }
-            }
 
-            Spacer(modifier = Modifier.height(TIER_TRAY_BOTTOM_GAP))
-        }
-        // The handle: drawn over the header row's top edge, in the empty middle
-        // of it, so the collapsed tray can be grabbed back open at the same
-        // place a sheet's handle sits. It is decoration only - the chevron and
-        // the header itself are the targets.
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 4.dp)
-                .size(width = 36.dp, height = 4.dp)
-                .clip(ExpressiveShapes.pill)
-                .background(
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                )
-                .testTag("tier_tray_handle")
-        )
+                Spacer(modifier = Modifier.height(TIER_TRAY_BOTTOM_GAP))
+            }
+            // The handle: drawn over the header row's top edge, in the empty
+            // middle of it, so the collapsed tray can be grabbed back open at
+            // the same place a sheet's handle sits. It is decoration only - the
+            // chevron and the header itself are the targets.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 4.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .clip(ExpressiveShapes.pill)
+                    .background(
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                    )
+                    .testTag("tier_tray_handle")
+            )
         }
     }
 }
 
+
+/**
+ * The sideways poster row and its edge fades, split from [TierTray] so the
+ * tray body stays a composition of the header, the row and the handle rather
+ * than one function holding the drag gesture, the list and the chrome.
+ */
+@Composable
+private fun TierTrayPosterRow(
+    listState: LazyListState,
+    candidates: List<TierCandidate>,
+    enabled: Boolean,
+    posterAlpha: State<Float>,
+    canScrollBack: State<Boolean>,
+    canScrollForward: State<Boolean>,
+    onItemTap: (Int) -> Unit
+) {
+    // The posters, with a fade at each end: a sideways row clipped by the
+    // card's edge reads as cut off; dissolving into the card surface read
+    // as continuing. The fades are paint, not layout, and sit after the
+    // row so they draw over its ends without touching its hit test.
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(TIER_TRAY_ITEM_HEIGHT)
+    ) {
+        LazyRow(
+            state = listState,
+            contentPadding = PaddingValues(horizontal = TRAY_PADDING),
+            horizontalArrangement = Arrangement.spacedBy(TRAY_ITEM_GAP),
+            modifier = Modifier
+                .fillMaxSize()
+                // Read in the draw phase, so flipping the lock fades the
+                // shelf without re-measuring every poster in it.
+                .graphicsLayer { alpha = posterAlpha.value }
+        ) {
+            items(candidates, key = { it.mediaId }) { candidate ->
+                TierTrayTile(
+                    candidate = candidate,
+                    enabled = enabled,
+                    onTap = { onItemTap(candidate.mediaId) },
+                    // Placement, so placing or removing a poster slides its
+                    // neighbours into the gap instead of teleporting them.
+                    // A drag in flight changes no list, so this stays out of
+                    // the gesture's way.
+                    modifier = Modifier.animateItem(
+                        placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                        fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                        fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                    )
+                )
+            }
+        }
+        val fadeColor = MaterialTheme.colorScheme.surfaceContainer
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .fillMaxHeight()
+                .width(20.dp)
+                // Read in the draw phase: scrolling the row invalidates the
+                // layer rather than recomposing the tray on every frame.
+                .graphicsLayer { alpha = if (canScrollBack.value) 1f else 0f }
+                .background(
+                    Brush.horizontalGradient(listOf(fadeColor, fadeColor.copy(alpha = 0f)))
+                )
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .width(20.dp)
+                .graphicsLayer { alpha = if (canScrollForward.value) 1f else 0f }
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(fadeColor.copy(alpha = 0f), fadeColor)
+                    )
+                )
+        )
+    }
+}
+
+private fun Modifier.tierTrayDragHandler(
+    drag: TierTrayDrag,
+    listState: LazyListState,
+    enabled: Boolean,
+    collapsed: Boolean,
+    haptics: HapticFeedback,
+    pxPerDp: Float,
+    candidatesState: State<List<TierCandidate>>,
+    onDropState: State<(mediaId: Int, windowX: Float, windowY: Float) -> Unit>,
+    trayX: MutableFloatState,
+    trayY: MutableFloatState
+): Modifier = pointerInput(listState, enabled, collapsed) {
+    if (!enabled || collapsed) return@pointerInput
+    val tileWidthPx = TIER_TRAY_ITEM_WIDTH.value * pxPerDp
+    val tileHeightPx = TIER_TRAY_ITEM_HEIGHT.value * pxPerDp
+    val gapPx = TRAY_ITEM_GAP.value * pxPerDp
+    val paddingPx = TRAY_PADDING.value * pxPerDp
+    val postersTopPx = TIER_TRAY_HEADER_HEIGHT.value * pxPerDp
+
+    detectDragGesturesAfterLongPress(
+        onDragStart = { offset ->
+            // The LazyRow's own scroll is part of where a poster is. It used
+            // to be ignored, so after scrolling the pool sideways a
+            // long-press picked up whichever poster was that many slots from
+            // the *unscrolled* position - or nothing at all, past the end of
+            // the unscrolled row - and then filed that wrong title into the
+            // tier the drop landed on.
+            val scroll = listState.firstVisibleItemIndex * (tileWidthPx + gapPx) +
+                listState.firstVisibleItemScrollOffset
+            val pool = candidatesState.value
+            val slot = trayItemAt(
+                count = pool.size,
+                pointerX = offset.x + scroll,
+                pointerY = offset.y - postersTopPx,
+                tileWidthPx = tileWidthPx,
+                tileHeightPx = tileHeightPx,
+                gapPx = gapPx,
+                paddingPx = paddingPx
+            )
+            if (slot == null) return@detectDragGesturesAfterLongPress
+
+            drag.mediaId = pool[slot].mediaId
+            drag.windowX = trayX.floatValue + offset.x
+            drag.windowY = trayY.floatValue + offset.y
+            // The tile's own top edge, not half a poster above the finger:
+            // the grip is preserved for the whole gesture, and the ghost
+            // starts exactly where the poster was drawn.
+            drag.liftedY = trayY.floatValue + postersTopPx
+            drag.grabOffsetX = offset.x -
+                (paddingPx + slot * (tileWidthPx + gapPx) - scroll)
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        },
+        onDrag = { change, amount ->
+            change.consume()
+            // Both axes. amount.x used to be discarded, which is what pinned
+            // the ghost to the left edge for the whole gesture.
+            drag.windowX += amount.x
+            drag.windowY += amount.y
+            drag.liftedY += amount.y
+        },
+        onDragEnd = {
+            val mediaId = drag.mediaId
+            if (mediaId != null) {
+                // The live drag position rather than whatever the last
+                // composition saw: the final pointer move is not required to
+                // have recomposed anything, and a drop that lands a frame
+                // behind the finger is a drop into the wrong row.
+                onDropState.value(mediaId, drag.windowX, drag.windowY)
+            }
+            drag.mediaId = null
+        },
+        onDragCancel = { drag.mediaId = null }
+    )
+}
 
 /**
  * The tray's header row: title, count, the one command (browse, view-only note,
@@ -566,22 +634,29 @@ private fun TierTrayHeader(
                     TierTrayHeaderAction.COLLAPSED -> Unit
                 }
             }
+            // One chevron rotated by the collapse state rather than two glyphs
+            // swapped in a frame: the fold is an animated height, and an icon
+            // that flipped instantly read as a different control arriving.
+            val chevronRotation: State<Float> = animateFloatAsState(
+                targetValue = if (collapsed) 0f else 180f,
+                animationSpec = ExpressiveMotion.FastSpatial,
+                label = "tier_tray_chevron"
+            )
             IconButton(
                 onClick = onToggleCollapsed,
                 modifier = Modifier.testTag("tier_tray_toggle")
             ) {
                 Icon(
-                    imageVector = if (collapsed) {
-                        AppVectorIcons.ExpandMore
-                    } else {
-                        AppVectorIcons.ExpandLess
-                    },
+                    imageVector = AppVectorIcons.ExpandMore,
                     contentDescription = if (collapsed) {
                         "Expand the unranked tray"
                     } else {
                         "Collapse the unranked tray"
                     },
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.graphicsLayer {
+                        rotationZ = chevronRotation.value
+                    }
                 )
             }
         }
@@ -715,35 +790,6 @@ private fun TierTrayEdgeAutoScroll(
     }
 }
 
-/**
- * The tray poster's cover request, decoded at the tray tile's size on the shared
- * decode ladder.
- *
- * Passing the bare URL let Coil decode the full-size cover for a 64dp tile, and
- * the ghost and tile each built their own request for the same image. A sized
- * request keyed on the rung keeps both on one bitmap and avoids re-requesting it
- * during a drag.
- */
-@Composable
-private fun rememberTrayCoverRequest(coverUrl: String?): ImageRequest? {
-    val density = LocalDensity.current.density
-    val decodeWidth = remember(density) {
-        tierCoverDecodePx((TIER_TRAY_ITEM_WIDTH.value * density).roundToInt())
-    }
-    val decodeHeight = remember(density) {
-        tierCoverDecodePx((TIER_TRAY_ITEM_HEIGHT.value * density).roundToInt())
-    }
-    val context = LocalContext.current
-    return remember(coverUrl, context, decodeWidth, decodeHeight) {
-        coverUrl?.let { url ->
-            ImageRequest.Builder(context)
-                .data(url)
-                .size(decodeWidth, decodeHeight)
-                .build()
-        }
-    }
-}
-
 /** One unranked poster in the tray. */
 @Composable
 private fun TierTrayTile(
@@ -754,7 +800,11 @@ private fun TierTrayTile(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val placeholder = rememberVectorPainter(AppVectorIcons.List)
-    val coverRequest = rememberTrayCoverRequest(candidate.coverUrl)
+    val coverRequest = rememberTierCoverRequest(
+        coverUrl = candidate.coverUrl,
+        widthDp = TIER_TRAY_ITEM_WIDTH.value,
+        heightDp = TIER_TRAY_ITEM_HEIGHT.value
+    )
     val shape = remember {
         RoundedCornerShape(tierTileCornerRadius(TIER_TRAY_ITEM_WIDTH.value).dp)
     }
@@ -813,7 +863,11 @@ private fun TierTrayTile(
 @Composable
 internal fun TierTrayGhost(candidate: TierCandidate, modifier: Modifier = Modifier) {
     val placeholder = rememberVectorPainter(AppVectorIcons.List)
-    val coverRequest = rememberTrayCoverRequest(candidate.coverUrl)
+    val coverRequest = rememberTierCoverRequest(
+        coverUrl = candidate.coverUrl,
+        widthDp = TIER_TRAY_ITEM_WIDTH.value,
+        heightDp = TIER_TRAY_ITEM_HEIGHT.value
+    )
     val shape = remember {
         RoundedCornerShape(tierTileCornerRadius(TIER_TRAY_ITEM_WIDTH.value).dp)
     }
