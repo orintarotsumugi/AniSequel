@@ -31,7 +31,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,7 +38,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.anisequel.data.model.ThreadComment
 import com.anisequel.data.repository.AniListRepository
-import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.icons.Icons
+import com.anisequel.ui.components.icons.automirrored.filled.ArrowBack
 import com.anisequel.ui.components.novamarkdown.NovaMarkdownWithCovers
 import com.anisequel.ui.format.counted
 import com.anisequel.ui.screens.profile.formatFullTimestamp
@@ -89,19 +89,18 @@ internal fun NotificationThreadScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            imageVector = AppVectorIcons.ChevronRight,
-                            contentDescription = "Back",
-                            modifier = Modifier.graphicsLayer { rotationZ = 180f }
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back"
                         )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = MaterialTheme.colorScheme.surface,
                     scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
             )
         },
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = MaterialTheme.colorScheme.surface
     ) { padding ->
         LazyColumn(
             modifier = Modifier

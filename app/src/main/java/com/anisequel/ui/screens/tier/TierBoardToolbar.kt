@@ -28,6 +28,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -161,15 +163,17 @@ internal fun TierZoomControls(
         val resetSource = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
-                .width(44.dp)
-                .height(36.dp)
+                .width(48.dp)
+                .height(48.dp)
                 .clip(ExpressiveShapes.full)
                 .bouncyPress(pressedScale = 0.92f, interactionSource = resetSource)
                 .clickable(
                     interactionSource = resetSource,
                     role = Role.Button,
+                    onClickLabel = "Reset zoom to 100%",
                     onClick = onResetZoom
                 )
+                .semantics { contentDescription = "Reset zoom to 100%" }
                 .testTag("tier_zoom_reset"),
             contentAlignment = Alignment.Center
         ) {
@@ -226,7 +230,7 @@ private fun LockTierButton(
     val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
-            .size(36.dp)
+            .size(48.dp)
             .clip(ExpressiveShapes.full)
             // Press layer outside the fill; see `CompactTierButton`.
             .bouncyPress(pressedScale = 0.9f, interactionSource = interactionSource)
@@ -269,13 +273,11 @@ private fun LockTierButton(
 }
 
 /**
- * One 36dp icon in the floating toolbars.
+ * One compact icon in the floating toolbars, on a 48dp target.
  *
- * A plain `IconButton` cannot be this small: material3 wraps it in the 48dp
- * minimum interactive component, so `Modifier.size(36.dp)` changes the glyph's
- * box and not the space the row takes. A `Box` with `clickable` is the honest
- * way to ask for a smaller target; the content description on the icon is what
- * keeps it the same control to TalkBack.
+ * The glyph stays 18dp inside the target so the toolbar keeps its visual
+ * density, but the touch box never drops below the 48dp minimum - the old 36dp
+ * box made these the easiest controls on the board to miss.
  */
 @Composable
 private fun CompactTierButton(
@@ -308,7 +310,7 @@ private fun CompactTierButton(
     val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
-            .size(36.dp)
+            .size(48.dp)
             .clip(ExpressiveShapes.full)
             // `bouncyPress` before the fill. A draw modifier written above the
             // `graphicsLayer` it holds paints at the unscaled size, so the

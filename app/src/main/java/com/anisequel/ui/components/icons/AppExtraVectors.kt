@@ -243,14 +243,14 @@ object AppExtraVectors {
     }
 
     /**
-     * Three blades of grass over a ground line, for the "go touch grass"
-     * recovery action.
+     * Three blades of grass, for the "go touch grass" recovery action.
      *
-     * The ground stops short of both edges deliberately: a full-width bar at
-     * icon size reads as an underline beneath the blades, which is the one thing
-     * a lawn must not look like. The middle blade is straight and the outer two
-     * lean away from it, so the tuft still reads at 16dp where individual curves
-     * start to blur.
+     * Filled tapered blades, not three stroked arcs: the old round-capped curves
+     * from a ground rule read as three arches or rainbows at 16dp, and the rule
+     * itself turned the mark into an underline. Filling each blade gives it a
+     * broad base and a pointed tip, and leaving the ground out lets the silhouette
+     * say lawn without a bar beneath it. The middle blade is tallest and the outer
+     * two lean away, so the tuft stays legible where the curves blur.
      */
     val GrassTuft: ImageVector by lazy {
         ImageVector.Builder(
@@ -261,25 +261,27 @@ object AppExtraVectors {
             viewportHeight = 24f
         ).apply {
             path(
-                stroke = SolidColor(Color.White),
-                strokeLineWidth = 1.8f,
-                strokeLineCap = StrokeCap.Round
+                fill = SolidColor(Color.White),
+                pathFillType = PathFillType.NonZero
             ) {
-                // Ground.
-                moveTo(3.5f, 20f)
-                lineTo(20.5f, 20f)
+                // Left blade, leaning outward and separated from the centre
+                // blade at the base so the silhouette does not read as a crown.
+                moveTo(3.4f, 20f)
+                curveTo(4.2f, 15.8f, 4.8f, 12.2f, 6.4f, 8.4f)
+                curveTo(7.2f, 11.8f, 8f, 15.8f, 8.8f, 20f)
+                close()
 
-                // Left blade, leaning out.
-                moveTo(8f, 20f)
-                quadTo(6.5f, 14.5f, 9.5f, 10.5f)
+                // Centre blade, tallest.
+                moveTo(9.8f, 20f)
+                curveTo(11.1f, 14.4f, 11.6f, 9.8f, 12f, 4.8f)
+                curveTo(12.4f, 9.8f, 12.9f, 14.4f, 14.2f, 20f)
+                close()
 
-                // Centre blade, upright.
-                moveTo(12f, 20f)
-                quadTo(12.5f, 13f, 12f, 8.5f)
-
-                // Right blade, leaning out.
-                moveTo(16f, 20f)
-                quadTo(17.5f, 14.5f, 14.5f, 10.5f)
+                // Right blade, leaning outward.
+                moveTo(15.2f, 20f)
+                curveTo(16f, 15.8f, 16.8f, 11.8f, 17.6f, 8.4f)
+                curveTo(19.2f, 12.2f, 19.8f, 15.8f, 20.6f, 20f)
+                close()
             }
         }.build()
     }
@@ -933,7 +935,13 @@ object AppExtraVectors {
         }.build()
     }
 
-    /** Upvote chevron-arrow for Dantotsu comment voting. */
+    /**
+     * Filled upvote arrow for Dantotsu comment voting.
+     *
+     * It used to be a thin up arrow, which is the same glyph as
+     * [SortAscending] beside it in the sort sheet. A solid vote arrow separates
+     * the two: voting is a filled action, sorting is a line-and-bars setting.
+     */
     val VoteUp: ImageVector by lazy {
         ImageVector.Builder(
             name = "VoteUp",
@@ -943,22 +951,29 @@ object AppExtraVectors {
             viewportHeight = 24f
         ).apply {
             path(
-                stroke = SolidColor(Color.White),
-                strokeLineWidth = 2.2f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
+                fill = SolidColor(Color.White),
+                pathFillType = PathFillType.NonZero
             ) {
-                moveTo(12f, 5.5f)
-                lineTo(5.5f, 12.5f)
-                moveTo(12f, 5.5f)
-                lineTo(18.5f, 12.5f)
-                moveTo(12f, 5.5f)
-                lineTo(12f, 18.5f)
+                moveTo(12f, 4.2f)
+                curveTo(12.5f, 4.2f, 12.9f, 4.4f, 13.2f, 4.7f)
+                lineTo(19.5f, 11f)
+                curveTo(20.3f, 11.8f, 19.7f, 13.2f, 18.6f, 13.2f)
+                lineTo(14.2f, 13.2f)
+                lineTo(14.2f, 18.4f)
+                curveTo(14.2f, 19.3f, 13.5f, 20f, 12.6f, 20f)
+                lineTo(11.4f, 20f)
+                curveTo(10.5f, 20f, 9.8f, 19.3f, 9.8f, 18.4f)
+                lineTo(9.8f, 13.2f)
+                lineTo(5.4f, 13.2f)
+                curveTo(4.3f, 13.2f, 3.7f, 11.8f, 4.5f, 11f)
+                lineTo(10.8f, 4.7f)
+                curveTo(11.1f, 4.4f, 11.5f, 4.2f, 12f, 4.2f)
+                close()
             }
         }.build()
     }
 
-    /** Downvote chevron-arrow for Dantotsu comment voting. */
+    /** Filled downvote arrow, the mirror of [VoteUp]. */
     val VoteDown: ImageVector by lazy {
         ImageVector.Builder(
             name = "VoteDown",
@@ -968,17 +983,88 @@ object AppExtraVectors {
             viewportHeight = 24f
         ).apply {
             path(
+                fill = SolidColor(Color.White),
+                pathFillType = PathFillType.NonZero
+            ) {
+                moveTo(12f, 19.8f)
+                curveTo(12.5f, 19.8f, 12.9f, 19.6f, 13.2f, 19.3f)
+                lineTo(19.5f, 13f)
+                curveTo(20.3f, 12.2f, 19.7f, 10.8f, 18.6f, 10.8f)
+                lineTo(14.2f, 10.8f)
+                lineTo(14.2f, 5.6f)
+                curveTo(14.2f, 4.7f, 13.5f, 4f, 12.6f, 4f)
+                lineTo(11.4f, 4f)
+                curveTo(10.5f, 4f, 9.8f, 4.7f, 9.8f, 5.6f)
+                lineTo(9.8f, 10.8f)
+                lineTo(5.4f, 10.8f)
+                curveTo(4.3f, 10.8f, 3.7f, 12.2f, 4.5f, 13f)
+                lineTo(10.8f, 19.3f)
+                curveTo(11.1f, 19.6f, 11.5f, 19.8f, 12f, 19.8f)
+                close()
+            }
+        }.build()
+    }
+
+    /** Bars and an upward arrow marking a sort that runs in ascending order. */
+    val SortAscending: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "SortAscending",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
                 stroke = SolidColor(Color.White),
-                strokeLineWidth = 2.2f,
+                strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round
             ) {
-                moveTo(12f, 18.5f)
-                lineTo(5.5f, 11.5f)
-                moveTo(12f, 18.5f)
-                lineTo(18.5f, 11.5f)
-                moveTo(12f, 18.5f)
-                lineTo(12f, 5.5f)
+                // Bars grow downward, with the arrow pointing up.
+                moveTo(3.5f, 6f)
+                lineTo(9f, 6f)
+                moveTo(3.5f, 12f)
+                lineTo(11.5f, 12f)
+                moveTo(3.5f, 18f)
+                lineTo(14f, 18f)
+
+                moveTo(18.5f, 19f)
+                lineTo(18.5f, 5f)
+                moveTo(15.2f, 8.3f)
+                lineTo(18.5f, 5f)
+                lineTo(21.8f, 8.3f)
+            }
+        }.build()
+    }
+
+    /** Bars and a downward arrow marking a sort that runs in descending order. */
+    val SortDescending: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "SortDescending",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                // Bars shorten downward, with the arrow pointing down.
+                moveTo(3.5f, 6f)
+                lineTo(14f, 6f)
+                moveTo(3.5f, 12f)
+                lineTo(11.5f, 12f)
+                moveTo(3.5f, 18f)
+                lineTo(9f, 18f)
+
+                moveTo(18.5f, 5f)
+                lineTo(18.5f, 19f)
+                moveTo(15.2f, 15.7f)
+                lineTo(18.5f, 19f)
+                lineTo(21.8f, 15.7f)
             }
         }.build()
     }

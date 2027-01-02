@@ -497,7 +497,7 @@ internal fun NovaSequelPolaroid(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(2.dp)
-                            .size(40.dp)
+                            .size(48.dp)
                             .testTag("nova_sequel_polaroid_hide_${sequel.sequelId}")
                     ) {
                         Box(

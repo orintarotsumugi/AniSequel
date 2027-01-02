@@ -455,7 +455,7 @@ private fun CommentOverflowMenu(
     Box {
         IconButton(
             onClick = { menuExpanded = true },
-            modifier = Modifier.size(36.dp)
+            modifier = Modifier.size(48.dp)
         ) {
             Icon(
                 imageVector = AppVectorIcons.ActivityManage,
@@ -652,13 +652,8 @@ private fun VoteControl(
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
-            .size(36.dp)
+            .size(48.dp)
             .bouncyPress(interactionSource = interaction, pressedScale = 0.88f)
-            .clip(CircleShape)
-            .background(
-                if (selected) selectedTint.copy(alpha = 0.14f)
-                else MaterialTheme.colorScheme.surfaceContainerLow
-            )
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -667,12 +662,23 @@ private fun VoteControl(
             ),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = if (selected) selectedTint else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(
+                    if (selected) selectedTint.copy(alpha = 0.14f)
+                    else MaterialTheme.colorScheme.surfaceContainerLow
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (selected) selectedTint else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 }
 

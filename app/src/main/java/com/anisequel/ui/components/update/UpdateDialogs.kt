@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
@@ -461,12 +462,16 @@ private fun RequiredUpdateScreen(
         properties = DialogProperties(
             dismissOnBackPress = false,
             dismissOnClickOutside = false,
-            usePlatformDefaultWidth = false
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
         )
     ) {
         Surface(
-            modifier = Modifier.fillMaxSize().testTag("update_prompt_required"),
-            color = MaterialTheme.colorScheme.background
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .testTag("update_prompt_required"),
+            color = MaterialTheme.colorScheme.surface
         ) {
             Column(
                 modifier = Modifier
@@ -708,6 +713,7 @@ private fun PromptCallout(
     textColor: Color = content
 ) {
     Surface(
+        modifier = modifier,
         shape = ExpressiveShapes.medium,
         color = container,
         contentColor = content
@@ -726,8 +732,7 @@ private fun PromptCallout(
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodySmall,
-                color = textColor,
-                modifier = modifier
+                color = textColor
             )
         }
     }

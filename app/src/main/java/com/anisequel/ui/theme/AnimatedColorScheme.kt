@@ -94,11 +94,8 @@ internal fun rememberAnimatedColorScheme(
         onTertiary = target.onTertiary.animated("theme_on_tertiary", spec),
         tertiaryContainer = target.tertiaryContainer.animated("theme_tertiary_container", spec),
         onTertiaryContainer = target.onTertiaryContainer.animated("theme_on_tertiary_container", spec),
-        background = target.background.animated("theme_background", surfaceSpec),
-        onBackground = target.onBackground.animated("theme_on_background", surfaceSpec),
         surface = target.surface.animated("theme_surface", surfaceSpec),
         onSurface = target.onSurface.animated("theme_on_surface", surfaceSpec),
-        surfaceVariant = target.surfaceVariant.animated("theme_surface_variant", surfaceSpec),
         onSurfaceVariant = target.onSurfaceVariant.animated("theme_on_surface_variant", surfaceSpec),
         // The elevation tint is composited over the surfaces, so it rides the
         // surface spring: on the accent spring it used to finish recolouring a beat

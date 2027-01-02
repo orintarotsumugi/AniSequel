@@ -24,14 +24,14 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.detailFor
 import com.anisequel.data.model.mediaCoverKey
 import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.withSummaryProgress
 import com.anisequel.data.repository.AniListRepository
-import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.icons.Icons
+import com.anisequel.ui.components.icons.automirrored.filled.ArrowBack
 import com.anisequel.ui.components.detail.AnimeDetailSubject
 import com.anisequel.ui.components.detail.RepositoryEntryEditor
 import com.anisequel.ui.components.detail.SequelDetailSheet
@@ -205,9 +205,8 @@ private fun MediaMessage(
                 .padding(8.dp)
         ) {
             Icon(
-                imageVector = AppVectorIcons.ChevronRight,
-                contentDescription = "Back",
-                modifier = Modifier.graphicsLayer { rotationZ = 180f }
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Back"
             )
         }
         Column(

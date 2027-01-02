@@ -265,7 +265,7 @@ private fun AuthProgressCard(authenticated: Boolean) {
         },
         modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp)
+            .heightIn(min = 50.dp)
             .testTag("auth_progress_card")
     ) {
         Row(

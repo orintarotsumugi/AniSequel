@@ -117,7 +117,7 @@ internal fun ThemeSongHeaderAction(
     Box(
         modifier = Modifier
             .padding(start = 4.dp)
-            .size(44.dp)
+            .size(48.dp)
             .bouncyPress(pressedScale = 0.90f, interactionSource = interactionSource)
             .clip(CircleShape)
             .background(container)

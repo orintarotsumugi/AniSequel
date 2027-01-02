@@ -1,8 +1,7 @@
 package com.anisequel.ui.poster
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -35,8 +34,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -110,7 +109,7 @@ internal fun ContentTab(state: PosterExporterUiState, viewModel: PosterExporterV
                             label = element.label,
                             selected = visible,
                             onClick = { viewModel.toggleElement(element) },
-                            minTouchTargetHeight = 44.dp,
+                            minTouchTargetHeight = 48.dp,
                             role = Role.Checkbox,
                             onClickLabel = if (visible) {
                                 "Hide ${element.label.lowercase()}"
@@ -268,7 +267,7 @@ private fun GenrePicker(state: PosterExporterUiState, viewModel: PosterExporterV
                         label = genre,
                         selected = false,
                         onClick = { viewModel.showGenre(genre) },
-                        minTouchTargetHeight = 44.dp,
+                        minTouchTargetHeight = 48.dp,
                         onClickLabel = "Restore $genre"
                     )
                 }
@@ -552,7 +551,7 @@ private fun SynopsisEditor(state: PosterExporterUiState, viewModel: PosterExport
                     modifier = Modifier
                         .weight(1f)
                         .testTag("poster_synopsis_length_${option.name}"),
-                    minTouchTargetHeight = 44.dp,
+                    minTouchTargetHeight = 48.dp,
                     role = Role.RadioButton,
                     onClickLabel = "Show ${option.label.lowercase()} of the story"
                 )
@@ -586,16 +585,16 @@ private fun SignalChip(
         contentColor = contentColor,
         // A switch the reader can turn off, announced as one: a bare clickable
         // chip reported only its label, so TalkBack never said whether the note
-        // was on the poster or off it.
+        // was on the poster or off it. `toggleable` supplies the on/off state
+        // that a `Switch` role promises.
         modifier = Modifier
             .bouncyPress(interactionSource = interactionSource)
-            .semantics { this.selected = active }
-            .selectable(
-                selected = active,
+            .toggleable(
+                value = active,
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Switch,
-                onClick = onClick
+                onValueChange = { onClick() }
             )
     ) {
         Row(
@@ -615,23 +614,27 @@ private fun SignalChip(
 
 @Composable
 private fun GenreChip(label: String, onClick: () -> Unit) {
-    // A plain clickable chip, not a `combinedClickable` with its long-press
-    // wired to the same hide: TalkBack read out "double tap to hide" and "long
-    // press to hide" for one action, and the tag went through the generic click
-    // role rather than the checkbox one the hidden genres below already use.
-    // `clickable` rather than `selectable` because only the former carries
-    // `onClickLabel`; the checkbox role and the selected state are set here.
+    // A toggle chip, not a `combinedClickable` with its long-press wired to the
+    // same hide: TalkBack read out "double tap to hide" and "long press to hide"
+    // for one action. The chip is a checked checkbox while it is shown, so
+    // `toggleable` gives the reader the state a Checkbox role promises; the
+    // action label names what the tap does.
     val interactionSource = remember { MutableInteractionSource() }
     Surface(
         modifier = Modifier
-            .clickable(
+            .toggleable(
+                value = true,
                 interactionSource = interactionSource,
                 indication = null,
-                onClickLabel = "Hide $label",
                 role = Role.Checkbox,
-                onClick = onClick
+                onValueChange = { onClick() }
             )
-            .semantics { selected = true }
+            .semantics {
+                onClick(label = "Hide $label") {
+                    onClick()
+                    true
+                }
+            }
             .testTag("poster_genre_$label"),
         shape = ExpressiveShapes.full,
         color = MaterialTheme.colorScheme.secondaryContainer,

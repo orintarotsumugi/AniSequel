@@ -134,7 +134,7 @@ internal fun WrapUpOrderButton(
 ) {
     androidx.compose.foundation.layout.Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(48.dp)
             .clip(ExpressiveShapes.full)
             .clickable(
                 enabled = enabled,

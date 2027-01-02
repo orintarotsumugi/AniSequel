@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,6 +42,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -470,8 +472,13 @@ private fun HeroCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .clip(ExpressiveShapes.pill)
-                        .clickable(onClick = onOpenPicker)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = "Surprise me instead",
+                            onClick = onOpenPicker
+                        )
                         .padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
@@ -557,45 +564,66 @@ private fun NextUpQueuePreview(
 ) {
     NovaSurface(
         shape = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClickLabel = "Open details", onClick = onClick)
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            NextUpCover(
-                media = media,
-                modifier = Modifier.width(48.dp).height(66.dp),
-                corner = ExpressiveShapes.MediumCorner
-            )
-            Column(modifier = Modifier.weight(1f)) {
+            // The details target and the queue target are siblings rather than
+            // nested clickables. The old outer card click wrapped the inner
+            // "View queue" click, so the two actions competed for one node and
+            // the inner target was a 36dp pill under the 48dp minimum.
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
+                    .clickable(onClickLabel = "Open details", onClick = onClick)
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                NextUpCover(
+                    media = media,
+                    modifier = Modifier.width(48.dp).height(66.dp),
+                    corner = ExpressiveShapes.MediumCorner
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "NEXT IN QUEUE",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = media.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .clip(ExpressiveShapes.pill)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = "View queue",
+                        onClick = onOpenQueue
+                    )
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
                 Text(
-                    text = "NEXT IN QUEUE",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.ExtraBold,
+                    text = "View queue",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
-                Text(
-                    text = media.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
-            Text(
-                text = "View queue",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .clip(ExpressiveShapes.pill)
-                    .clickable(onClick = onOpenQueue)
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
-            )
         }
     }
 }

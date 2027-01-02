@@ -96,7 +96,7 @@ fun RecommendationScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(MaterialTheme.colorScheme.surface)
             .testTag("recommendation_screen")
     ) {
         LazyColumn(

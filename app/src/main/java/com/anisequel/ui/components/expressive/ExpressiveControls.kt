@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -38,6 +40,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -129,7 +132,10 @@ fun ExpressiveTabBar(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(44.dp)
+                    // A minimum, not a fixed height: the tab label scales with
+                    // the reader's Text size and a 44dp box clipped enlarged
+                    // text instead of growing to fit it.
+                    .heightIn(min = 48.dp)
                     .graphicsLayer {
                         val combined = pressScale.value * selectionScale.value
                         scaleX = combined
@@ -137,18 +143,16 @@ fun ExpressiveTabBar(
                     }
                     .clip(ExpressiveShapes.pill)
                     .background(container)
-                    .clickable(
+                    .selectable(
+                        selected = selected,
                         interactionSource = interactionSource,
                         indication = null,
+                        role = Role.Tab,
                         onClick = {
                             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                             onSelect(index)
                         }
                     )
-                    .semantics {
-                        this.selected = selected
-                        role = Role.Tab
-                    }
                     .testTag("${EXPRESSIVE_TAG}tab_$label"),
                 contentAlignment = Alignment.Center
             ) {
@@ -262,8 +266,9 @@ fun ExpressivePolygonSegmentedBar(
                     // at 175% two lines of it are ~70sp in a 44dp box and the bar cut
                     // the second line through the middle. The bar grows instead; the
                     // outer row's `IntrinsicSize.Min` is what keeps every segment the
-                    // same height while one of them needs two lines.
-                    .heightIn(min = 44.dp)
+                    // same height while one of them needs two lines. The floor is
+                    // 48dp so the segment meets the touch-target minimum.
+                    .heightIn(min = 48.dp)
                     .fillMaxHeight()
                     .bouncyPress(pressedScale = 0.94f, interactionSource = interactionSource)
                     .graphicsLayer {
@@ -419,8 +424,9 @@ fun ExpressiveSegmentedBar(
                     .weight(1f)
                     // A minimum, not a height: the segment grows with its label
                     // and the outer row's intrinsic height keeps the strip
-                    // even. See the outer Row above for why 38dp was wrong.
-                    .heightIn(min = 38.dp)
+                    // even. See the outer Row above for why 38dp was wrong, and
+                    // the 48dp floor is the touch-target minimum.
+                    .heightIn(min = 48.dp)
                     .fillMaxHeight()
                     .bouncyPress(pressedScale = 0.94f, interactionSource = interactionSource)
                     .graphicsLayer {
@@ -556,6 +562,28 @@ fun ExpressiveStateChip(
 
     val interactionSource = remember { MutableInteractionSource() }
 
+    // Checkbox chips are a toggle and radio chips are an exclusive choice, so
+    // the semantics come from selectable/toggleable rather than a click action
+    // with a role bolted on. A screen reader then announces the real state
+    // instead of reading a button whose checked state never changes.
+    val selectionModifier = if (role == Role.RadioButton) {
+        Modifier.selectable(
+            selected = selected,
+            interactionSource = interactionSource,
+            indication = null,
+            role = Role.RadioButton,
+            onClick = onClick
+        )
+    } else {
+        Modifier.toggleable(
+            value = selected,
+            interactionSource = interactionSource,
+            indication = null,
+            role = role,
+            onValueChange = { onClick() }
+        )
+    }
+
     Box(
         modifier = modifier
             .bouncyPress(pressedScale = 0.95f, interactionSource = interactionSource)
@@ -577,19 +605,14 @@ fun ExpressiveStateChip(
             // padding the chip after the fact.
             .defaultMinSize(minHeight = minTouchTargetHeight)
             .background(background)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClickLabel = onClickLabel,
-                role = role,
-                onClick = onClick
-            )
+            .then(selectionModifier)
             .semantics {
-                // Without this a screen reader heard the filter's name but not
-                // whether it was on, so the only way to tell the active filters
-                // was the colour that changed.
-                this.selected = selected
-                this.role = role
+                if (onClickLabel != null) {
+                    onClick(label = onClickLabel) {
+                        onClick()
+                        true
+                    }
+                }
             }
             .padding(horizontal = 14.dp, vertical = 7.dp)
             .testTag(testTag),

@@ -1120,7 +1120,7 @@ fun AppNavigation(
             Box(
                 modifier = modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
+                    .background(MaterialTheme.colorScheme.surface)
                     // Mounted once, above the graph, so every scrollable page
                     // reaches the bar's hide-on-scroll rule without a single
                     // screen having to know it exists. The connection never

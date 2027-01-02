@@ -157,7 +157,7 @@ internal fun WrapUpPeriodChips(
                 label = label,
                 selected = itemSelection == selection,
                 onClick = { onSelect(itemSelection) },
-                minTouchTargetHeight = 40.dp,
+                minTouchTargetHeight = 48.dp,
                 role = Role.RadioButton
             )
         }

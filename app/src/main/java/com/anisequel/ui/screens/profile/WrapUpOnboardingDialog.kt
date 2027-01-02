@@ -157,7 +157,7 @@ internal fun WrapUpOnboardingDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("wrapup_tour_dialog"),
-            color = MaterialTheme.colorScheme.background
+            color = MaterialTheme.colorScheme.surface
         ) {
             Column(
                 modifier = Modifier

@@ -248,7 +248,7 @@ fun ProfileAppearancesByYear(
                         // below is, so they get a full tap target rather than the
                         // chip's natural ~30dp - the same call the messages
                         // inbox's filter row makes.
-                        minTouchTargetHeight = 40.dp,
+                        minTouchTargetHeight = 48.dp,
                         modifier = Modifier.testTag(
                             "profile_work_filter_${option.name.lowercase()}"
                         )

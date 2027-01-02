@@ -214,15 +214,24 @@ object AppVectorIcons {
                 fill = SolidColor(Color.White),
                 pathFillType = PathFillType.NonZero
             ) {
-                moveTo(7.5f, 5.5f)
-                horizontalLineTo(10.2f)
-                verticalLineTo(18.5f)
-                horizontalLineTo(7.5f)
+                // Rounded capsules rather than hard rectangles: the glyph
+                // sits inside a circular transport button, where square bar
+                // ends read as a different weight from the rounded play icon.
+                moveTo(8.9f, 5.2f)
+                curveTo(9.8f, 5.2f, 10.5f, 5.9f, 10.5f, 6.8f)
+                verticalLineTo(17.2f)
+                curveTo(10.5f, 18.1f, 9.8f, 18.8f, 8.9f, 18.8f)
+                curveTo(8f, 18.8f, 7.3f, 18.1f, 7.3f, 17.2f)
+                verticalLineTo(6.8f)
+                curveTo(7.3f, 5.9f, 8f, 5.2f, 8.9f, 5.2f)
                 close()
-                moveTo(13.8f, 5.5f)
-                horizontalLineTo(16.5f)
-                verticalLineTo(18.5f)
-                horizontalLineTo(13.8f)
+                moveTo(15.1f, 5.2f)
+                curveTo(16f, 5.2f, 16.7f, 5.9f, 16.7f, 6.8f)
+                verticalLineTo(17.2f)
+                curveTo(16.7f, 18.1f, 16f, 18.8f, 15.1f, 18.8f)
+                curveTo(14.2f, 18.8f, 13.5f, 18.1f, 13.5f, 17.2f)
+                verticalLineTo(6.8f)
+                curveTo(13.5f, 5.9f, 14.2f, 5.2f, 15.1f, 5.2f)
                 close()
             }
         }.build()
@@ -432,6 +441,8 @@ object AppVectorIcons {
     val FullscreenCollapse = AppCustomVectors.FullscreenCollapse
     val VoteUp = AppExtraVectors.VoteUp
     val VoteDown = AppExtraVectors.VoteDown
+    val SortAscending = AppExtraVectors.SortAscending
+    val SortDescending = AppExtraVectors.SortDescending
     val SortOrder = AppExtraVectors.SortOrder
     val CommunityRules = AppExtraVectors.CommunityRules
 

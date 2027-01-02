@@ -37,6 +37,8 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.graphics.shapes.Morph
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
@@ -137,7 +139,15 @@ fun RefreshAnimationRenderer(
             bounds.top < hostView.height
         if (visibleInWindow != visible) visibleInWindow = visible
     }
-    val visibleModifier = modifier.then(visibilityModifier)
+    val isRefreshing = stillPose == null && refreshing()
+    val accessibilityModifier = if (stillPose == null) {
+        Modifier.semantics {
+            contentDescription = if (isRefreshing) "Refreshing" else "Pull down to refresh"
+        }
+    } else {
+        Modifier
+    }
+    val visibleModifier = modifier.then(visibilityModifier).then(accessibilityModifier)
     if (stillPose != null) {
         // Every still caller - the picker's chips - comes here first,
         // including the custom-GIF chip.
@@ -160,34 +170,16 @@ fun RefreshAnimationRenderer(
         return
     }
     if (style == RefreshAnimationStyle.CUSTOM_GIF) {
-        val config = LocalCustomRefreshGif.current
-        val selection = config.selection
-        // The null check stays beside the gate (not inside it) so `selection`
-        // smart-casts for the figure below; shouldPlayCustomGif owns the
-        // resumed/instant half of the decision and its fallback matrix.
-        when {
-            selection == null -> {
-                ReportCustomRefreshGifLoadState(RefreshGifLoadState.NO_SELECTION, onCustomGifLoadState)
-                StaticRefreshFigure(RefreshAnimationStyle.MORPH, progress, refreshing, visibleModifier)
-            }
-            !customGifPlaybackEnabled || !shouldPlayCustomGif(
-                selection = selection,
-                resumed = resumed,
-                instantMotion = ExpressiveMotion.speed == MotionStyle.INSTANT
-            ) -> {
-                ReportCustomRefreshGifLoadState(RefreshGifLoadState.PAUSED, onCustomGifLoadState)
-                StaticRefreshFigure(RefreshAnimationStyle.MORPH, progress, refreshing, visibleModifier)
-            }
-            else -> CustomRefreshGifFigure(
-                selection = selection,
-                userScale = customGifScale ?: config.scale,
-                progress = progress,
-                refreshing = refreshing,
-                modifier = visibleModifier,
-                retryKey = customGifRetryKey,
-                onLoadState = onCustomGifLoadState
-            )
-        }
+        CustomRefreshGifOrFallback(
+            progress = progress,
+            refreshing = refreshing,
+            visibleModifier = visibleModifier,
+            customGifScale = customGifScale,
+            customGifRetryKey = customGifRetryKey,
+            customGifPlaybackEnabled = customGifPlaybackEnabled,
+            onCustomGifLoadState = onCustomGifLoadState,
+            resumed = resumed
+        )
         return
     }
     val animated = refreshing() &&
@@ -198,6 +190,53 @@ fun RefreshAnimationRenderer(
         AnimatedRefreshFigure(style, progress, refreshing, visibleModifier)
     } else {
         StaticRefreshFigure(style, progress, refreshing, visibleModifier)
+    }
+}
+
+/**
+ * The custom-GIF branch of [RefreshAnimationRenderer].
+ *
+ * Kept out of the renderer so its three-way selection (no selection, paused,
+ * playing) does not push the main composable over the complexity ceiling that
+ * CodeFactor enforces. The null check stays beside the gate (not inside it) so
+ * `selection` smart-casts for the figure; shouldPlayCustomGif owns the
+ * resumed/instant half of the decision and its fallback matrix.
+ */
+@Composable
+private fun CustomRefreshGifOrFallback(
+    progress: () -> Float,
+    refreshing: () -> Boolean,
+    visibleModifier: Modifier,
+    customGifScale: Float?,
+    customGifRetryKey: Int,
+    customGifPlaybackEnabled: Boolean,
+    onCustomGifLoadState: ((RefreshGifLoadState) -> Unit)?,
+    resumed: Boolean
+) {
+    val config = LocalCustomRefreshGif.current
+    val selection = config.selection
+    when {
+        selection == null -> {
+            ReportCustomRefreshGifLoadState(RefreshGifLoadState.NO_SELECTION, onCustomGifLoadState)
+            StaticRefreshFigure(RefreshAnimationStyle.MORPH, progress, refreshing, visibleModifier)
+        }
+        !customGifPlaybackEnabled || !shouldPlayCustomGif(
+            selection = selection,
+            resumed = resumed,
+            instantMotion = ExpressiveMotion.speed == MotionStyle.INSTANT
+        ) -> {
+            ReportCustomRefreshGifLoadState(RefreshGifLoadState.PAUSED, onCustomGifLoadState)
+            StaticRefreshFigure(RefreshAnimationStyle.MORPH, progress, refreshing, visibleModifier)
+        }
+        else -> CustomRefreshGifFigure(
+            selection = selection,
+            userScale = customGifScale ?: config.scale,
+            progress = progress,
+            refreshing = refreshing,
+            modifier = visibleModifier,
+            retryKey = customGifRetryKey,
+            onLoadState = onCustomGifLoadState
+        )
     }
 }
 

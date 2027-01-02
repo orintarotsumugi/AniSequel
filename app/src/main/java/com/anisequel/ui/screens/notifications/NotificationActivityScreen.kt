@@ -29,7 +29,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -43,7 +42,8 @@ import com.anisequel.data.model.ProfileActivity
 import com.anisequel.data.repository.AniListRepository
 import com.anisequel.data.repository.CommentMediaSettings
 import com.anisequel.data.repository.MediaPreferences
-import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.icons.Icons
+import com.anisequel.ui.components.icons.automirrored.filled.ArrowBack
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.screens.profile.ActivityCard
 import com.anisequel.ui.screens.profile.ActivityCommentsSheet
@@ -123,14 +123,13 @@ internal fun NotificationActivityScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            imageVector = AppVectorIcons.ChevronRight,
-                            contentDescription = "Back",
-                            modifier = Modifier.graphicsLayer { rotationZ = 180f }
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back"
                         )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = MaterialTheme.colorScheme.surface,
                     scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
             )

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,6 +51,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -797,11 +799,16 @@ private fun TierBoardLockBanner(
     ) {
         Row(
             modifier = Modifier
+                .heightIn(min = 48.dp)
                 .clip(ExpressiveShapes.pill)
                 .background(MaterialTheme.colorScheme.secondaryContainer)
                 // The whole pill is the way out, not just the words: a target the
                 // finger already knows the position of.
-                .clickable(onClick = onUnlock)
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = "Unlock board",
+                    onClick = onUnlock
+                )
                 .padding(horizontal = 14.dp, vertical = 9.dp)
                 .testTag("tier_lock_banner"),
             verticalAlignment = Alignment.CenterVertically

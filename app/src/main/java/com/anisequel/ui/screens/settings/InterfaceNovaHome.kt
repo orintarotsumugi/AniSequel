@@ -353,7 +353,7 @@ private fun NovaShelfRow(
                 contentDescription = "Drag ${section.title} to reorder",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                     .testTag("nova_home_section_handle_${section.storageValue}")

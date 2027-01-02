@@ -250,7 +250,7 @@ private fun WatchOrderFilterRow(
                     label = option.label,
                     selected = option == filter,
                     onClick = { onFilterChange(option) },
-                    minTouchTargetHeight = 44.dp,
+                    minTouchTargetHeight = 48.dp,
                     role = Role.RadioButton,
                     onClickLabel = "Show ${option.label.lowercase()} in the order",
                     modifier = Modifier.testTag("watch_order_filter_${option.name.lowercase()}")
@@ -345,7 +345,7 @@ private fun WatchOrderHeader(
                     selected = option == mode,
                     onClick = { onModeChange(option) },
                     modifier = Modifier.weight(1f),
-                    minTouchTargetHeight = 44.dp,
+                    minTouchTargetHeight = 48.dp,
                     role = Role.RadioButton,
                     onClickLabel = "Show ${option.label.lowercase()}",
                 )

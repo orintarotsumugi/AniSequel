@@ -228,7 +228,7 @@ private fun ThemeTransportSkip(
     }
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(48.dp)
             .bouncyPress(pressedScale = 0.86f, interactionSource = interactionSource)
             .clip(CircleShape)
             .background(container)

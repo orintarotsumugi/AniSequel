@@ -62,7 +62,7 @@ internal fun PosterChipRow(options: List<ChipOption>) {
                         selected = option.selected,
                         onClick = option.onClick,
                         modifier = Modifier.weight(1f),
-                        minTouchTargetHeight = 44.dp,
+                        minTouchTargetHeight = 48.dp,
                         role = Role.RadioButton,
                         onClickLabel = option.onClickLabel
                     )

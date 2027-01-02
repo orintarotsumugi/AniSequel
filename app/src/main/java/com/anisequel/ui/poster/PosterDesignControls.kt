@@ -448,7 +448,7 @@ private fun PosterSurfaceSwatch(
     Surface(
         onClick = onClick,
         modifier = modifier
-            .size(44.dp)
+            .size(48.dp)
             .semantics {
                 selected = isSelected
                 contentDescription = label

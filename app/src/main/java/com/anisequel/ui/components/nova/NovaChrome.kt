@@ -117,7 +117,7 @@ fun NovaBackdrop(
     val blurEnabled = LocalNovaBackdropBlur.current
 
     Box(
-        modifier = modifier.background(MaterialTheme.colorScheme.background)
+        modifier = modifier.background(MaterialTheme.colorScheme.surface)
     ) {
         Box(
             modifier = Modifier
@@ -240,7 +240,7 @@ fun NovaTopBar(
                     IconButton(
                         onClick = onOpenSearch,
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(48.dp)
                             .bouncyPress(pressedScale = 0.9f, interactionSource = searchSource)
                             .testTag("nova_top_search"),
                         interactionSource = searchSource
@@ -258,7 +258,7 @@ fun NovaTopBar(
                     IconButton(
                         onClick = onOpenTiers,
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(48.dp)
                             .bouncyPress(pressedScale = 0.9f, interactionSource = tiersSource)
                             .testTag("nova_top_tiers"),
                         interactionSource = tiersSource
@@ -276,7 +276,7 @@ fun NovaTopBar(
                     IconButton(
                         onClick = onOpenNotifications,
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(48.dp)
                             .bouncyPress(pressedScale = 0.9f, interactionSource = inboxSource)
                             .testTag("nova_top_notifications"),
                         interactionSource = inboxSource
@@ -293,7 +293,7 @@ fun NovaTopBar(
                 IconButton(
                     onClick = onOpenSettings,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .bouncyPress(pressedScale = 0.9f, interactionSource = settingsSource),
                     interactionSource = settingsSource
                 ) {

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -205,8 +207,13 @@ fun ActiveFilterSummary(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 18.dp, vertical = 2.dp)
+            .heightIn(min = 48.dp)
             .clip(MaterialTheme.shapes.large)
-            .clickable(onClick = onOpenFilters)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = "Open filters",
+                onClick = onOpenFilters
+            )
             .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f))
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically

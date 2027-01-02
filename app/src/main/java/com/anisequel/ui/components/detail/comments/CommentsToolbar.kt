@@ -68,16 +68,22 @@ internal fun CommentsTopBar(
         IconButton(
             onClick = onClose,
             modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .size(48.dp)
                 .testTag("comments_close")
         ) {
-            Icon(
-                imageVector = AppVectorIcons.Close,
-                contentDescription = "Close",
-                modifier = Modifier.size(20.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = AppVectorIcons.Close,
+                    contentDescription = "Close",
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {

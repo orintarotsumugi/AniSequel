@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -52,6 +53,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,8 +108,8 @@ internal fun PosterExportSheet(
     val haptics = LocalHapticFeedback.current
     val result = rememberUpdatedState(onResult)
     val sheetState = rememberFullHeightSheetState()
-    var caption by remember { mutableStateOf("") }
-    var copied by remember { mutableStateOf(false) }
+    var caption by rememberSaveable { mutableStateOf("") }
+    var copied by rememberSaveable { mutableStateOf(false) }
     val shareText = posterShareText(
         title = composition.content.title,
         design = composition.design,
@@ -354,7 +356,7 @@ internal fun PosterExportSheet(
                 shape = ExpressiveShapes.full,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
+                    .heightIn(min = 50.dp)
                     .testTag("poster_copy_details_button")
             ) {
                 Icon(
@@ -389,7 +391,7 @@ internal fun PosterExportSheet(
                 shape = ExpressiveShapes.full,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
+                    .heightIn(min = 50.dp)
                     .testTag("poster_share_button")
             ) {
                 Icon(

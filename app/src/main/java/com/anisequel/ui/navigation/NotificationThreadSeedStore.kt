@@ -37,7 +37,7 @@ class NotificationThreadSeedStore {
 
     fun find(threadId: Int, commentId: Int?): ThreadComment? =
         seed?.takeIf {
-            it.threadId == threadId && (commentId == null || it.id == commentId)
+            commentId != null && it.threadId == threadId && it.id == commentId
         }
 }
 

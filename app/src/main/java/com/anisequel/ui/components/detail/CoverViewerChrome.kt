@@ -214,28 +214,39 @@ private fun CoverViewerTopBar(
                     onClick = onSave,
                     enabled = saveState != CoverSaveState.SAVING,
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(buttonContainer)
+                        .size(48.dp)
                         .testTag("cover_save_button")
                 ) {
-                    SaveButtonIcon(saveState, tint = buttonContent)
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(buttonContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        SaveButtonIcon(saveState, tint = buttonContent)
+                    }
                 }
             }
 
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(buttonContainer)
+                modifier = Modifier.size(48.dp)
             ) {
-                Icon(
-                    imageVector = AppVectorIcons.Close,
-                    contentDescription = "Close full screen",
-                    tint = buttonContent,
-                    modifier = Modifier.size(22.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(buttonContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = AppVectorIcons.Close,
+                        contentDescription = "Close full screen",
+                        tint = buttonContent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
         }
     }

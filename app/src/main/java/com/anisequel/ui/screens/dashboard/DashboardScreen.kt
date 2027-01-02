@@ -402,7 +402,7 @@ fun DashboardScreen(
                     end = paddingValues.calculateEndPadding(layoutDirection),
                     top = paddingValues.calculateTopPadding()
                 )
-                .background(MaterialTheme.colorScheme.background),
+                .background(MaterialTheme.colorScheme.surface),
             contentAlignment = Alignment.TopCenter
         ) {
             StateCrossfade(

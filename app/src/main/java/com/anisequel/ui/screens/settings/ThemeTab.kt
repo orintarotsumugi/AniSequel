@@ -549,10 +549,10 @@ private fun ThemeModeTile(
                             // own background outright.
                             if (mode == ThemeMode.SYSTEM) {
                                 Brush.horizontalGradient(
-                                    listOf(LightColorScheme.background, DarkColorScheme.background)
+                                    listOf(LightColorScheme.surface, DarkColorScheme.surface)
                                 )
                             } else {
-                                Brush.verticalGradient(listOf(scheme.background, scheme.background))
+                                Brush.verticalGradient(listOf(scheme.surface, scheme.surface))
                             }
                         )
                         .padding(6.dp)

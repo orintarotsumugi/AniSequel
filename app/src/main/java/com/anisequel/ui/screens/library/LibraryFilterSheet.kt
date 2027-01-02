@@ -320,7 +320,7 @@ private fun SortSection(
                     val next = selectSort(option)
                     onSortChange(next.first, next.second)
                 },
-                minTouchTargetHeight = 38.dp,
+                minTouchTargetHeight = 48.dp,
                 role = Role.RadioButton
             )
         }
@@ -329,17 +329,17 @@ private fun SortSection(
         Spacer(modifier = Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ExpressiveStateChip(
-                label = "Ascending ↑",
+                label = "Ascending",
                 selected = ascending,
                 onClick = { onSortChange(sort, true) },
-                minTouchTargetHeight = 38.dp,
+                minTouchTargetHeight = 48.dp,
                 role = Role.RadioButton
             )
             ExpressiveStateChip(
-                label = "Descending ↓",
+                label = "Descending",
                 selected = !ascending,
                 onClick = { onSortChange(sort, false) },
-                minTouchTargetHeight = 38.dp,
+                minTouchTargetHeight = 48.dp,
                 role = Role.RadioButton
             )
         }
@@ -369,7 +369,7 @@ private fun FormatSection(
                         )
                     )
                 },
-                minTouchTargetHeight = 38.dp
+                minTouchTargetHeight = 48.dp
             )
         }
     }
@@ -392,7 +392,7 @@ private fun YearSection(
                 label = year?.toString() ?: "Any",
                 selected = selected == year,
                 onClick = { onSelect(year) },
-                minTouchTargetHeight = 38.dp,
+                minTouchTargetHeight = 48.dp,
                 role = Role.RadioButton
             )
         }
@@ -416,7 +416,7 @@ private fun ScoreSection(
                     label = label,
                     selected = selected == score,
                     onClick = { onSelect(score) },
-                    minTouchTargetHeight = 38.dp,
+                    minTouchTargetHeight = 48.dp,
                     role = Role.RadioButton
                 )
             }
@@ -457,7 +457,7 @@ private fun GenreSection(
                         )
                     )
                 },
-                minTouchTargetHeight = 38.dp
+                minTouchTargetHeight = 48.dp
             )
         }
     }

@@ -131,7 +131,7 @@ internal fun PosterControlsPanel(
                             selected = tab == index,
                             onClick = { tab = index },
                             modifier = Modifier.weight(1f),
-                            minTouchTargetHeight = 44.dp,
+                            minTouchTargetHeight = 48.dp,
                             role = Role.Tab,
                             onClickLabel = "Show $label controls"
                         )

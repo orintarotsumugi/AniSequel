@@ -1,6 +1,39 @@
 {
   "versions": [
     {
+      "version": "3.8.0",
+      "entries": [
+        {
+          "title": "Selected controls no longer clip or overlap",
+          "detail": "Settings choice chips no longer grow the selected pill beyond its measured bounds, which had let it clip against card edges and paint over neighbouring chips. Selection now recesses unselected choices slightly and clamps the draw scale, so the chosen pill stays inside the row."
+        },
+        {
+          "title": "Refreshed custom icon set",
+          "detail": "The hand-drawn vector icons were audited and refined: Home gained a chimney, rounded doorway and attic window, the production studio has softer corners, surface tones use a filled front card for depth, grass reads as filled blades instead of arches, trailer play is a distinct disc badge, and vote and sort controls no longer share the same arrow shape. Pause bars and the spoiler block are rounded to match the rest of the set."
+        },
+        {
+          "title": "Material 3 UI audit and accessibility pass",
+          "detail": "Deprecated Material 3 color roles were replaced with the current surface and container roles across screens and dialogs, and small controls received full 48dp touch targets. Screen readers now hear selection state, button actions, loading progress and badge counts from the right control."
+        },
+        {
+          "title": "Expressive controls and icons",
+          "detail": "Chips, tabs, segments and navigation items use proper selectable or toggleable semantics, notification back buttons use an auto-mirrored back arrow, and remaining rating-star glyphs are drawn as vector icons."
+        },
+        {
+          "title": "Safer login, updater and notification flows",
+          "detail": "The manual token field is a single-line password field without autocorrect, the required update prompt respects system insets, notification thread seeds no longer reuse a different comment's cache entry, and OAuth progress cards can grow with larger text."
+        },
+        {
+          "title": "Library, profile and tier-board polish",
+          "detail": "Sort and filter controls no longer announce text arrows, the Next Up queue preview has separate accessible targets, and toolbar, profile, comment, cover-viewer and home controls are easier to tap."
+        },
+        {
+          "title": "Refresh animation and slider stability",
+          "detail": "Refresh canvases expose their pull-to-refresh state to accessibility services, the wavy slider keeps its pulse handler current without stale reads, and loading indicators report indeterminate progress."
+        }
+      ]
+    },
+    {
       "version": "3.7.9",
       "entries": [
         {
