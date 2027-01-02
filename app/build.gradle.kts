@@ -200,6 +200,19 @@ android {
   // nothing in the run says why. CI already restores the key from secrets; this
   // makes a local `assembleRelease` fail with the reason instead.
   val releaseSigningForGuard = signingConfigs.getByName("release")
+  // Snapshot everything the packaging guard needs before entering the task action.
+  // Reading script properties, signingConfigs or Project.file() inside doFirst
+  // captures the Gradle script/Project and breaks configuration cache serialization:
+  // the 3.7.9 release run failed with "cannot serialize Gradle script object
+  // references" after these reads moved back into doFirst during the beta removal.
+  // Only plain values and Files cross this line.
+  val debugKeystore = file("${rootDir}/debug.keystore")
+  val releaseStoreFile = releaseSigningForGuard.storeFile
+  val releaseSigningMissing = buildList {
+    if (releaseSigningForGuard.storePassword.isNullOrBlank()) add("STORE_PASSWORD")
+    if (releaseSigningForGuard.keyPassword.isNullOrBlank()) add("KEY_PASSWORD")
+    if (releaseSigningForGuard.keyAlias.isNullOrBlank()) add("KEY_ALIAS")
+  }
   val releasePackagingTasks = setOf(
     "assembleRelease",
     "bundleRelease",
@@ -210,7 +223,7 @@ android {
   tasks.matching { it.name in releasePackagingTasks }
     .configureEach {
       doFirst {
-        val store = releaseSigningForGuard.storeFile
+        val store = releaseStoreFile
         if (store == null || !store.exists()) {
           throw org.gradle.api.GradleException(
             "Refusing to package an unsigned/debug-signed release. Set KEYSTORE_PATH " +
@@ -222,7 +235,7 @@ android {
               "every existing AniSequel install."
           )
         }
-        if (store.canonicalFile == file("${rootDir}/debug.keystore").canonicalFile) {
+        if (store.canonicalFile == debugKeystore.canonicalFile) {
           throw org.gradle.api.GradleException(
             "Refusing to sign a release with debug.keystore. Point KEYSTORE_PATH at " +
               "the real release keystore (the same key the workflow restores from " +
@@ -231,15 +244,10 @@ android {
               "offline backup; do not generate a new signing key."
           )
         }
-        val missing = buildList {
-          if (releaseSigningForGuard.storePassword.isNullOrBlank()) add("STORE_PASSWORD")
-          if (releaseSigningForGuard.keyPassword.isNullOrBlank()) add("KEY_PASSWORD")
-          if (releaseSigningForGuard.keyAlias.isNullOrBlank()) add("KEY_ALIAS")
-        }
-        if (missing.isNotEmpty()) {
+        if (releaseSigningMissing.isNotEmpty()) {
           throw org.gradle.api.GradleException(
             "Refusing to package a release without signing credentials: " +
-              "${missing.joinToString(", ")} not set. Export the release keystore " +
+              "${releaseSigningMissing.joinToString(", ")} not set. Export the release keystore " +
               "passwords and alias, or build \"debug\" for a local test APK. The " +
               "passwords are not stored in this repository: recover them from your " +
               "password manager or offline release-keystore backup. Never print them " +
