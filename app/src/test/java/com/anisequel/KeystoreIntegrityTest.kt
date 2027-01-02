@@ -409,6 +409,26 @@ class KeystoreIntegrityTest {
     }
 
     @Test
+    fun `release packaging guard only captures plain values for the configuration cache`() {
+        val buildScript = read("app", "build.gradle.kts")
+        val guardBlock = buildScript
+            .substringAfter("tasks.matching { it.name in releasePackagingTasks }")
+            .substringBefore("compileOptions {")
+
+        assertFalse(
+            "the release packaging guard must not read signingConfigs inside doFirst; " +
+                "capturing the signing config breaks configuration cache serialization for " +
+                "assembleRelease and packageRelease.",
+            guardBlock.contains("releaseSigningForGuard")
+        )
+        assertFalse(
+            "the release packaging guard must not call Project.file() or read rootDir inside " +
+                "doFirst; capturing the Project breaks configuration cache serialization.",
+            guardBlock.contains("file(") || guardBlock.contains("rootDir")
+        )
+    }
+
+    @Test
     fun `signing guard errors explain safe credential recovery without replacing the key`() {
         val buildScript = read("app", "build.gradle.kts")
         val readme = read("README.md")
