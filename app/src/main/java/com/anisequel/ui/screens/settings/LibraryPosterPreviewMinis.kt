@@ -3,12 +3,16 @@ package com.anisequel.ui.screens.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +32,7 @@ import com.anisequel.domain.card.CardTitlePlacement
 import com.anisequel.domain.card.MediaCardStyle
 import com.anisequel.domain.card.metaCornerFor
 import com.anisequel.domain.card.scoreCornerOf
+import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.cards.ListOwner
 import com.anisequel.ui.components.cards.libraryRating
 import com.anisequel.ui.components.cards.toAlignment
@@ -160,16 +165,13 @@ private fun MiniCaptionScore(entry: MediaListEntryItem?, style: MediaCardStyle) 
     val banner = style.scorePlacement == CardScorePlacement.BANNER_BELOW_TITLE
     val bannerShape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner)
     Spacer(Modifier.height(1.dp))
-    Text(
-        text = "★ ${rating.label}",
-        style = miniCaptionStyle(),
-        fontWeight = FontWeight.Bold,
-        color = if (banner) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        maxLines = 1,
+    val scoreColor = if (banner) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = if (banner) {
             Modifier
                 .fillMaxWidth()
@@ -179,7 +181,22 @@ private fun MiniCaptionScore(entry: MediaListEntryItem?, style: MediaCardStyle) 
         } else {
             Modifier
         }
-    )
+    ) {
+        Icon(
+            imageVector = AppVectorIcons.Star,
+            contentDescription = null,
+            tint = scoreColor,
+            modifier = Modifier.size(10.dp)
+        )
+        Spacer(Modifier.width(2.dp))
+        Text(
+            text = rating.label,
+            style = miniCaptionStyle(),
+            fontWeight = FontWeight.Bold,
+            color = scoreColor,
+            maxLines = 1
+        )
+    }
 }
 
 @Composable
@@ -199,15 +216,26 @@ internal fun MiniScoreBadge(
     modifier: Modifier = Modifier
 ) {
     val rating = entry?.let { libraryRating(it, ListOwner.MINE) } ?: return
-    Text(
-        text = "★ ${rating.label}",
-        style = miniCaptionStyle(),
-        fontWeight = FontWeight.Bold,
-        color = Color.White,
-        maxLines = 1,
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.72f))
             .padding(horizontal = 4.dp, vertical = 1.dp)
-    )
+    ) {
+        Icon(
+            imageVector = AppVectorIcons.Star,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(9.dp)
+        )
+        Spacer(Modifier.width(2.dp))
+        Text(
+            text = rating.label,
+            style = miniCaptionStyle(),
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            maxLines = 1
+        )
+    }
 }

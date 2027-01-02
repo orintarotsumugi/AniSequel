@@ -54,7 +54,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -418,7 +417,7 @@ private fun ThemeSongsLoading() {
                 modifier = Modifier
                     .size(width = 212.dp, height = 124.dp)
                     .background(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.22f),
                         shape = ExpressiveShapes.medium
                     )
             ) {
@@ -432,7 +431,7 @@ private fun ThemeSongsLoading() {
                         modifier = Modifier
                             .size(width = 48.dp, height = 16.dp)
                             .background(
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.30f),
                                 shape = ExpressiveShapes.full
                             )
                     )
@@ -441,7 +440,7 @@ private fun ThemeSongsLoading() {
                             .fillMaxWidth(0.74f)
                             .height(10.dp)
                             .background(
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.30f),
                                 shape = ExpressiveShapes.full
                             )
                     )
@@ -450,7 +449,7 @@ private fun ThemeSongsLoading() {
                             .fillMaxWidth(0.46f)
                             .height(8.dp)
                             .background(
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.24f),
                                 shape = ExpressiveShapes.full
                             )
                     )

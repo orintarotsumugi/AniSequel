@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -38,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -247,7 +249,15 @@ fun FilterSortSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { genreSectionOpen = !genreSectionOpen }
+                    .heightIn(min = 48.dp)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = if (genreSectionOpen) {
+                            "Collapse genres"
+                        } else {
+                            "Expand genres"
+                        }
+                    ) { genreSectionOpen = !genreSectionOpen }
                     .padding(vertical = 4.dp)
                     .testTag("genre_section_toggle"),
                 verticalAlignment = Alignment.CenterVertically
@@ -266,11 +276,7 @@ fun FilterSortSheet(
                     } else {
                         AppVectorIcons.ExpandMore
                     },
-                    contentDescription = if (genreSectionOpen) {
-                        "Collapse genres"
-                    } else {
-                        "Expand genres"
-                    },
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp)
                 )

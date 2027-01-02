@@ -342,8 +342,6 @@ data class ThemePalettePreview(
  * this only decides what the cards, borders and sheets around them look like.
  */
 private fun ColorScheme.withBrandDarkNeutralLadder(): ColorScheme = copy(
-    background = DarkColorScheme.background,
-    onBackground = DarkColorScheme.onBackground,
     surface = DarkColorScheme.surface,
     onSurface = DarkColorScheme.onSurface,
     surfaceVariant = DarkColorScheme.surfaceVariant,
@@ -406,8 +404,6 @@ private fun paletteLight(
     onTertiary = onTertiary,
     tertiaryContainer = tertiaryContainer,
     onTertiaryContainer = onTertiaryContainer,
-    background = LightBgMain,
-    onBackground = LightTextPrimary,
     surface = LightSurface,
     onSurface = LightTextPrimary,
     surfaceVariant = LightSurfaceContainer,

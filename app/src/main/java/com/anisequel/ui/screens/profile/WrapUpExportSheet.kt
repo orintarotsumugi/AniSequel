@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -496,7 +497,7 @@ internal fun WrapUpExportSheet(
                     shape = ExpressiveShapes.full,
                     modifier = Modifier
                         .weight(1f)
-                        .height(50.dp)
+                        .heightIn(min = 50.dp)
                         .testTag("wrapup_copy_link_button")
                 ) {
                     Icon(
@@ -513,7 +514,7 @@ internal fun WrapUpExportSheet(
                     shape = ExpressiveShapes.full,
                     modifier = Modifier
                         .weight(1f)
-                        .height(50.dp)
+                        .heightIn(min = 50.dp)
                         .testTag("wrapup_share_button")
                 ) {
                     Icon(
@@ -558,7 +559,7 @@ private fun WrapUpTemplateDots(
             )
             Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(48.dp)
                     .clip(ExpressiveShapes.full)
                     .clickable(role = Role.Tab) { onSelect(index) }
                     .semantics {

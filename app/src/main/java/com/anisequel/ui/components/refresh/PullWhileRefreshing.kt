@@ -52,7 +52,7 @@ internal fun Modifier.pullWhileRefreshing(
 ): Modifier {
     val latestOnPull by rememberUpdatedState(onPullIntent)
     val threshold = with(LocalDensity.current) { PULL_INTENT_DP.dp.toPx() }
-    val connection = remember { PullCatcher(thresholdPx = threshold) { latestOnPull() } }
+    val connection = remember(threshold) { PullCatcher(thresholdPx = threshold) { latestOnPull() } }
     return this.nestedScroll(connection)
 }
 

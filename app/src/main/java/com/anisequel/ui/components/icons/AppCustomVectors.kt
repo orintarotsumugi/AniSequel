@@ -43,8 +43,15 @@ object AppCustomVectors {
                 fill = SolidColor(Color.White),
                 pathFillType = PathFillType.EvenOdd
             ) {
-                // The roof, with a little overhang past both walls.
+                // The roof, with a chimney carried on its right slope and a
+                // little overhang past both walls. The chimney is part of the
+                // same outline rather than a second subpath: EvenOdd would cut
+                // it out of the house instead of adding it.
                 moveTo(12f, 2.1f)
+                lineTo(14.6f, 4.3f)
+                lineTo(14.6f, 2.6f)
+                lineTo(17.1f, 2.6f)
+                lineTo(17.1f, 6.4f)
                 lineTo(22.1f, 10.5f)
                 curveTo(22.7f, 11f, 22.4f, 11.9f, 21.6f, 11.9f)
                 lineTo(20.4f, 11.9f)
@@ -57,12 +64,19 @@ object AppCustomVectors {
                 curveTo(1.6f, 11.9f, 1.3f, 11f, 1.9f, 10.5f)
                 close()
 
-                // The doorway, cut out of the wall it stands in.
+                // Attic window, cut from the wall for the same reason. Two
+                // half-arcs, the idiom the other round dots in this set use.
+                moveTo(10.7f, 9.3f)
+                arcTo(1.3f, 1.3f, 0f, false, true, 13.3f, 9.3f)
+                arcTo(1.3f, 1.3f, 0f, false, true, 10.7f, 9.3f)
+                close()
+
+                // The rounded doorway, cut out of the wall it stands in.
                 moveTo(9.5f, 21.6f)
-                lineTo(9.5f, 15.4f)
-                curveTo(9.5f, 14.9f, 9.9f, 14.5f, 10.4f, 14.5f)
-                lineTo(13.6f, 14.5f)
-                curveTo(14.1f, 14.5f, 14.5f, 14.9f, 14.5f, 15.4f)
+                lineTo(9.5f, 15.8f)
+                curveTo(9.5f, 14.8f, 10.3f, 14.2f, 11.3f, 14.2f)
+                lineTo(12.7f, 14.2f)
+                curveTo(13.7f, 14.2f, 14.5f, 14.8f, 14.5f, 15.8f)
                 lineTo(14.5f, 21.6f)
                 close()
             }
@@ -85,13 +99,13 @@ object AppCustomVectors {
                 pathFillType = PathFillType.NonZero
             ) {
                 moveTo(4f, 21f)
-                lineTo(4f, 3f)
-                curveTo(4f, 2.45f, 4.45f, 2f, 5f, 2f)
-                lineTo(13f, 2f)
-                curveTo(13.55f, 2f, 14f, 2.45f, 14f, 3f)
+                lineTo(4f, 3.6f)
+                curveTo(4f, 2.7f, 4.7f, 2f, 5.6f, 2f)
+                lineTo(12.4f, 2f)
+                curveTo(13.3f, 2f, 14f, 2.7f, 14f, 3.6f)
                 lineTo(14f, 7f)
-                lineTo(19f, 7f)
-                curveTo(19.55f, 7f, 20f, 7.45f, 20f, 8f)
+                lineTo(18.4f, 7f)
+                curveTo(19.3f, 7f, 20f, 7.7f, 20f, 8.6f)
                 lineTo(20f, 21f)
                 lineTo(22f, 21f)
                 lineTo(22f, 23f)
@@ -258,6 +272,12 @@ object AppCustomVectors {
 
     /**
      * Trailer Play badge vector icon.
+     *
+     * A filled disc with the play triangle cut out, not a rounded rectangle:
+     * the rounded-rectangle play is [com.anisequel.ui.components.AppVectorIcons.YouTubeEmbed]
+     * and the two sat beside each other on the detail page as the same picture.
+     * A circular badge reads as a trailer/play control while the YouTube mark
+     * stays the platform badge.
      */
     val TrailerPlay: ImageVector by lazy {
         ImageVector.Builder(
@@ -269,27 +289,18 @@ object AppCustomVectors {
         ).apply {
             path(
                 fill = SolidColor(Color.White),
-                pathFillType = PathFillType.NonZero
+                pathFillType = PathFillType.EvenOdd
             ) {
-                moveTo(21.58f, 7.19f)
-                curveTo(21.35f, 6.33f, 20.67f, 5.65f, 19.81f, 5.42f)
-                curveTo(18.25f, 5f, 12f, 5f, 12f, 5f)
-                curveTo(12f, 5f, 5.75f, 5f, 4.19f, 5.42f)
-                curveTo(3.33f, 5.65f, 2.65f, 6.33f, 2.42f, 7.19f)
-                curveTo(2f, 8.75f, 2f, 12f, 2f, 12f)
-                curveTo(2f, 12f, 2f, 15.25f, 2.42f, 16.81f)
-                curveTo(2.65f, 17.67f, 3.33f, 18.35f, 4.19f, 18.58f)
-                curveTo(5.75f, 19f, 12f, 19f, 12f, 19f)
-                curveTo(12f, 19f, 18.25f, 19f, 19.81f, 18.58f)
-                curveTo(20.67f, 18.35f, 21.35f, 17.67f, 21.58f, 16.81f)
-                curveTo(22f, 15.25f, 22f, 12f, 22f, 12f)
-                curveTo(22f, 12f, 22f, 8.75f, 21.58f, 7.19f)
+                // Disc.
+                moveTo(2f, 12f)
+                arcTo(10f, 10f, 0f, false, true, 22f, 12f)
+                arcTo(10f, 10f, 0f, false, true, 2f, 12f)
                 close()
 
-                moveTo(10f, 15.5f)
-                verticalLineTo(8.5f)
-                lineTo(16f, 12f)
-                lineTo(10f, 15.5f)
+                // Play triangle, cut cleanly out of the disc.
+                moveTo(9.8f, 8.2f)
+                lineTo(16.2f, 12f)
+                lineTo(9.8f, 15.8f)
                 close()
             }
         }.build()
@@ -411,8 +422,13 @@ object AppCustomVectors {
                 verticalLineTo(8f)
                 quadTo(6f, 6f, 8f, 6f)
                 close()
-
-                // Front plane, nearest the viewer.
+            }
+            // The nearest plane is filled: three outlines read as one tangle at
+            // 20dp, while a solid front card makes the stack read as depth.
+            path(
+                fill = SolidColor(Color.White),
+                pathFillType = PathFillType.NonZero
+            ) {
                 moveTo(5f, 9f)
                 horizontalLineTo(14f)
                 quadTo(16f, 9f, 16f, 11f)
@@ -786,14 +802,19 @@ object AppCustomVectors {
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round
             ) {
-                moveTo(4.5f, 7f)
-                lineTo(19.5f, 7f)
-                lineTo(19.5f, 17f)
-                lineTo(4.5f, 17f)
+                moveTo(6.6f, 7f)
+                lineTo(17.4f, 7f)
+                quadTo(19.5f, 7f, 19.5f, 9.1f)
+                lineTo(19.5f, 14.9f)
+                quadTo(19.5f, 17f, 17.4f, 17f)
+                lineTo(6.6f, 17f)
+                quadTo(4.5f, 17f, 4.5f, 14.9f)
+                lineTo(4.5f, 9.1f)
+                quadTo(4.5f, 7f, 6.6f, 7f)
                 close()
 
-                moveTo(5.5f, 18.5f)
-                lineTo(18.5f, 5.5f)
+                moveTo(6f, 18.2f)
+                lineTo(18f, 5.8f)
             }
         }.build()
     }

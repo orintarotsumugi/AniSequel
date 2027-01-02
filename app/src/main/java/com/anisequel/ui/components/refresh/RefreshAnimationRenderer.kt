@@ -37,6 +37,8 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.graphics.shapes.Morph
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
@@ -137,7 +139,15 @@ fun RefreshAnimationRenderer(
             bounds.top < hostView.height
         if (visibleInWindow != visible) visibleInWindow = visible
     }
-    val visibleModifier = modifier.then(visibilityModifier)
+    val isRefreshing = stillPose == null && refreshing()
+    val accessibilityModifier = if (stillPose == null) {
+        Modifier.semantics {
+            contentDescription = if (isRefreshing) "Refreshing" else "Pull down to refresh"
+        }
+    } else {
+        Modifier
+    }
+    val visibleModifier = modifier.then(visibilityModifier).then(accessibilityModifier)
     if (stillPose != null) {
         // Every still caller - the picker's chips - comes here first,
         // including the custom-GIF chip.

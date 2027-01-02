@@ -469,9 +469,9 @@ private fun MessageDetailHeader(
         IconButton(
             onClick = onDismiss,
             modifier = Modifier
-                // 44dp: the sheet's only explicit close, and the smallest target a
+                // 48dp: the sheet's only explicit close, and the smallest target a
                 // reader can leave a full-screen message with.
-                .size(44.dp)
+                .size(48.dp)
                 .bouncyPress(pressedScale = 0.9f)
                 .testTag("message_detail_close")
         ) {

@@ -176,7 +176,7 @@ private fun TierBarAction(
     IconButton(
         onClick = onClick,
         modifier = Modifier
-            .size(size.dp)
+            .size(48.dp)
             .bouncyPress(pressedScale = 0.9f, interactionSource = interactionSource)
             .testTag(testTag),
         interactionSource = interactionSource

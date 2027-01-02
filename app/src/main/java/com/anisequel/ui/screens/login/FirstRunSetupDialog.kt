@@ -133,7 +133,7 @@ fun FirstRunSetupHost(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(MaterialTheme.colorScheme.surface)
         )
         return
     }
@@ -504,7 +504,7 @@ internal fun FirstRunSetupDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("first_run_setup"),
-            color = MaterialTheme.colorScheme.background
+            color = MaterialTheme.colorScheme.surface
         ) {
             Column(
                 modifier = Modifier

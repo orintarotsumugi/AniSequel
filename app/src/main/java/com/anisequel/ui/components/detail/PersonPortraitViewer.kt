@@ -206,7 +206,7 @@ internal fun PersonPortraitViewer(
                         IconButton(
                             onClick = onDismiss,
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .testTag("portrait_viewer_close")
                         ) {
                             Icon(
@@ -245,14 +245,14 @@ internal fun PersonPortraitViewer(
                                 label = "Fit",
                                 selected = !fill,
                                 onClick = { fill = false },
-                                minTouchTargetHeight = 40.dp,
+                                minTouchTargetHeight = 48.dp,
                                 modifier = Modifier.testTag("portrait_viewer_fit")
                             )
                             ExpressiveStateChip(
                                 label = "Fill",
                                 selected = fill,
                                 onClick = { fill = true },
-                                minTouchTargetHeight = 40.dp,
+                                minTouchTargetHeight = 48.dp,
                                 modifier = Modifier.testTag("portrait_viewer_fill")
                             )
                         }

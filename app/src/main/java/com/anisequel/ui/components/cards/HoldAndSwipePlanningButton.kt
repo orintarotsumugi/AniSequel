@@ -328,7 +328,7 @@ private fun ActiveQuickAddPlanningButton(
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(44.dp)
+                .heightIn(min = 48.dp)
                 .graphicsLayer {
                     scaleX = buttonScale.value
                     scaleY = buttonScale.value
@@ -513,7 +513,7 @@ private fun PlanningConfirmSquare(
 
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(48.dp)
             .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
             .background(container)
             .clickable(

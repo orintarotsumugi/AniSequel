@@ -33,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -179,16 +181,27 @@ fun ExpressiveIconBadge(
     modifier: Modifier = Modifier,
     badge: String? = null
 ) {
+    val accessibilityLabel = if (badge != null) {
+        "$contentDescription, $badge"
+    } else {
+        contentDescription
+    }
     Box(modifier = modifier) {
         val interactionSource = remember { MutableInteractionSource() }
         IconButton(
             onClick = onClick,
             modifier = Modifier
                 .bouncyPress(pressedScale = 0.92f, interactionSource = interactionSource)
+                // The badge used to be a sibling of the IconButton, so its count
+                // never reached the button's own accessibility node and a screen
+                // reader announced "Notifications" without saying there were 4.
+                .semantics {
+                    this.contentDescription = accessibilityLabel
+                }
                 .testTag("${EXPRESSIVE_TAG}icon_badge_$contentDescription"),
             interactionSource = interactionSource
         ) {
-            Icon(imageVector = icon, contentDescription = contentDescription)
+            Icon(imageVector = icon, contentDescription = null)
         }
         if (badge != null) {
             Box(

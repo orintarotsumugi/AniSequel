@@ -35,6 +35,10 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.repository.MotionStyle
 import com.anisequel.domain.motion.WaveGeometry
@@ -67,7 +71,12 @@ fun ExpressiveLoadingIndicator(
     color: Color = MaterialTheme.colorScheme.primary
 ) {
     val (visible, visibility) = rememberLoadingVisibility()
-    val gated = modifier.then(visibility)
+    val gated = modifier
+        .then(visibility)
+        .semantics {
+            contentDescription = "Loading"
+            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+        }
     if (rememberIsResumed() && visible && ExpressiveMotion.speed != MotionStyle.INSTANT) {
         LoadingIndicator(
             modifier = gated.testTag("${EXPRESSIVE_TAG}loading_indicator"),
@@ -97,7 +106,12 @@ fun ExpressiveContainedLoadingIndicator(
     indicatorColor: Color = MaterialTheme.colorScheme.primary
 ) {
     val (visible, visibility) = rememberLoadingVisibility()
-    val gated = modifier.then(visibility)
+    val gated = modifier
+        .then(visibility)
+        .semantics {
+            contentDescription = "Loading"
+            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+        }
     if (rememberIsResumed() && visible && ExpressiveMotion.speed != MotionStyle.INSTANT) {
         ContainedLoadingIndicator(
             modifier = gated.testTag("${EXPRESSIVE_TAG}contained_loading_indicator"),
@@ -252,6 +266,10 @@ fun WavyIndeterminateProgressBar(
     val gated = modifier
         .then(visibility)
         .heightIn(min = 12.dp)
+        .semantics {
+            contentDescription = "Loading"
+            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+        }
         .testTag("${EXPRESSIVE_TAG}wavy_indeterminate")
     if (rememberIsResumed() && visible && ExpressiveMotion.speed != MotionStyle.INSTANT) {
         AnimatedWavyLine(

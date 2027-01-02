@@ -1295,7 +1295,7 @@ private fun LibraryControls(
                     // use: the filter row under it already had it, and these two rows
                     // were left at 40 - the type chip a reader hits to load a whole
                     // manga list is the last control that should need aiming.
-                    minTouchTargetHeight = 44.dp,
+                    minTouchTargetHeight = 48.dp,
                     modifier = Modifier.testTag("library_type_${option.name.lowercase(java.util.Locale.ROOT)}")
                 )
             }
@@ -1314,7 +1314,7 @@ private fun LibraryControls(
                     label = "${option.labelFor(scopeIsManga)} ($count)",
                     selected = option == filter,
                     onClick = { onFilter(option) },
-                    minTouchTargetHeight = 44.dp,
+                    minTouchTargetHeight = 48.dp,
                     modifier = Modifier.testTag("library_filter_${option.name.lowercase(java.util.Locale.ROOT)}")
                 )
             }
@@ -1345,20 +1345,29 @@ private fun LibraryControls(
                     items(LibrarySort.entries, key = { it.name }, contentType = { "sort_option" }) { option ->
                         val active = option == sort
                         ExpressiveStateChip(
-                            // The direction is only on the chip that is already
-                            // active, so it cannot contradict itself: the chip you
-                            // did not touch has no direction to show. It used to be
-                            // drawn on every directional chip, which claimed each
-                            // one would sort the way the current sort does.
-                            label = when {
-                                // No arrow on a sort that has no direction: an arrow
-                                // that cannot change is a lie about the control.
-                                !option.isDirectional -> option.label
-                                !active -> option.label
-                                sortAscending -> "${option.label} ↑"
-                                else -> "${option.label} ↓"
+                            // The direction icon is only on the chip that is
+                            // already active, so it cannot contradict itself: the
+                            // chip you did not touch has no direction to show. It
+                            // used to be drawn on every directional chip, which
+                            // claimed each one would sort the way the current sort
+                            // does. It is a vector rather than a text arrow so a
+                            // screen reader never announces the glyph.
+                            label = option.label,
+                            icon = if (active && option.isDirectional) {
+                                if (sortAscending) {
+                                    AppVectorIcons.SortAscending
+                                } else {
+                                    AppVectorIcons.SortDescending
+                                }
+                            } else {
+                                null
                             },
                             selected = active,
+                            onClickLabel = if (active && option.isDirectional) {
+                                "Reverse ${option.label} order"
+                            } else {
+                                "Sort by ${option.label}"
+                            },
                             // Selecting a chip is not the same gesture as re-tapping
                             // the active one. Every chip used to call `toggleSort`
                             // with the *current* sort, so pressing "Score" while
@@ -1373,7 +1382,7 @@ private fun LibraryControls(
                                 onSortChange(next.first, next.second)
                             },
                             // 44dp for the same reason the type chip above says.
-                            minTouchTargetHeight = 44.dp,
+                            minTouchTargetHeight = 48.dp,
                             modifier = Modifier.testTag("library_sort_${option.name.lowercase(java.util.Locale.ROOT)}")
                         )
                     }

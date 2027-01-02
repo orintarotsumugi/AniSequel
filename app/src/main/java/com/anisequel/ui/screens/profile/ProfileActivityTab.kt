@@ -776,7 +776,7 @@ private fun ComposeActivityButton(onClick: () -> Unit) {
     FilledIconButton(
         onClick = onClick,
         modifier = Modifier
-            .size(38.dp)
+            .size(48.dp)
             .bouncyPress(pressedScale = 0.9f)
             .testTag("activity_compose_button")
     ) {

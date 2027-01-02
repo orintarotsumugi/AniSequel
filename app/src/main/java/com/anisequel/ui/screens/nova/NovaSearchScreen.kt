@@ -663,10 +663,10 @@ private fun SearchResultCard(media: MediaNode, onOpen: () -> Unit) {
     val interactionSource = remember { MutableInteractionSource() }
     val coverColor = media.posterColor.toCoverColorOrNull() ?: MaterialTheme.colorScheme.surfaceContainerHigh
     val posterUrl = cardPosterUrl(media)
+    val score = media.averageScore?.takeIf { it > 0 }
     val metadata = listOfNotNull(
         media.type?.lowercase(Locale.ROOT)?.replaceFirstChar { it.uppercase(Locale.ROOT) },
         media.format?.takeIf { it.isNotBlank() },
-        media.averageScore?.takeIf { it > 0 }?.let { "★ $it" },
         media.seasonYear?.toString()
     ).joinToString(" · ")
     NovaSurface(
@@ -729,13 +729,37 @@ private fun SearchResultCard(media: MediaNode, onOpen: () -> Unit) {
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = metadata.ifBlank { "Tap for details" },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (metadata.isNotBlank() || score == null) {
+                        Text(
+                            text = metadata.ifBlank { "Tap for details" },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                    if (score != null) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = AppVectorIcons.Star,
+                            contentDescription = "Score",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Text(
+                            text = score.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1
+                        )
+                    }
+                }
                 val listStatus = media.mediaListEntry?.status
                 if (listStatus != null) {
                     Text(

@@ -265,7 +265,7 @@ private fun RecommendationMoreCard(
         onClick = onLoadMore,
         enabled = !isLoading,
         shape = RoundedCornerShape(ExpressiveShapes.MediumCorner),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
         modifier = Modifier
             .width(108.dp)
             .height(154.dp)

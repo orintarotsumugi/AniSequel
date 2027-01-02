@@ -68,7 +68,7 @@ internal fun TierNewListDialog(
                                 selected = scope == selected,
                                 onClick = { selected = scope },
                                 role = Role.RadioButton,
-                                minTouchTargetHeight = 44.dp,
+                                minTouchTargetHeight = 48.dp,
                                 onClickLabel = scope.description(mediaType)
                             )
                             if (scope == selected) {

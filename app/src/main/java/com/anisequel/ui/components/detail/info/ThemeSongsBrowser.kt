@@ -400,7 +400,7 @@ private fun ThemeBrowserRow(
                 modifier = Modifier
                     .size(width = 92.dp, height = 58.dp)
                     .clip(ExpressiveShapes.medium)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             ) {
                 artworkUrl?.let { art ->
                     AsyncImage(

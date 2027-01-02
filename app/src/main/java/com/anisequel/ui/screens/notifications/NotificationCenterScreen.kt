@@ -45,7 +45,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -61,6 +60,8 @@ import com.anisequel.domain.notifications.NotificationSection
 import com.anisequel.domain.notifications.NotificationSectionSlice
 import com.anisequel.domain.notifications.buildNotificationSections
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.icons.Icons
+import com.anisequel.ui.components.icons.automirrored.filled.ArrowBack
 import com.anisequel.ui.components.expressive.ExpressiveEmptyOrb
 import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
@@ -132,7 +133,7 @@ fun NotificationCenterScreen(
         modifier = modifier
             .fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             InboxTopBar(
                 // Before the first page resolves there is no honest count to
@@ -222,9 +223,8 @@ private fun InboxTopBar(
                 modifier = Modifier.bouncyPress(pressedScale = 0.9f)
             ) {
                 Icon(
-                    imageVector = AppVectorIcons.ChevronRight,
-                    contentDescription = "Back",
-                    modifier = Modifier.graphicsLayer { rotationZ = 180f }
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back"
                 )
             }
         },
@@ -251,7 +251,7 @@ private fun InboxTopBar(
         },
         scrollBehavior = scrollBehavior,
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = MaterialTheme.colorScheme.surface,
             scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
         )
     )
@@ -278,7 +278,7 @@ private fun FilterRow(
                     label = filter.label,
                     selected = selected == filter,
                     onClick = { onSelect(filter) },
-                    minTouchTargetHeight = 46.dp,
+                    minTouchTargetHeight = 48.dp,
                     role = androidx.compose.ui.semantics.Role.RadioButton,
                     onClickLabel = "Show ${filter.label.lowercase(Locale.ROOT)}"
                 )

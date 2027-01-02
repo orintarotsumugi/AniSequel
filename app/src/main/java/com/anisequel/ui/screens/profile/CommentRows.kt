@@ -146,7 +146,7 @@ internal fun CommentRow(
     } else if (isOwnComment) {
         MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
     } else {
-        MaterialTheme.colorScheme.surfaceVariant
+        MaterialTheme.colorScheme.surfaceContainerHighest
     }
     // Animated toward a settled colour, and read only by the draw phase. The tint
     // used to be `clip` + `background` + 16dp of horizontal padding on the content

@@ -173,22 +173,28 @@ internal fun ProfileHero(
             state.siteUrl?.let { siteUrl ->
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(48.dp)
                         .bouncyPress(pressedScale = 0.9f)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.34f))
                         .clickable(onClickLabel = "Open on AniList") {
                             openExternalUrl(context, siteUrl)
                         }
                         .testTag("profile_anilist_button"),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = AppVectorIcons.OpenInBrowser,
-                        contentDescription = "Open on AniList",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.34f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = AppVectorIcons.OpenInBrowser,
+                            contentDescription = "Open on AniList",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }

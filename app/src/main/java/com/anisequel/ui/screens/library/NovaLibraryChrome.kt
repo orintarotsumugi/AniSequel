@@ -11,6 +11,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -283,18 +284,18 @@ internal fun NovaLibraryTools(
         verticalAlignment = Alignment.CenterVertically
     ) {
         ExpressiveStateChip(
-            label = sortLabel(sort, ascending = sortAscending),
+            label = sortLabel(sort),
             selected = true,
             onClick = onOpenFilters,
-            minTouchTargetHeight = 36.dp,
+            minTouchTargetHeight = 48.dp,
             modifier = Modifier.testTag("nova_library_sort_summary")
         )
         if (sort.isDirectional) {
             ExpressiveStateChip(
-                label = if (sortAscending) "Ascending ↑" else "Descending ↓",
+                label = if (sortAscending) "Ascending" else "Descending",
                 selected = false,
                 onClick = onToggleDirection,
-                minTouchTargetHeight = 36.dp,
+                minTouchTargetHeight = 48.dp,
                 modifier = Modifier.testTag("nova_library_sort_direction")
             )
         }
@@ -336,14 +337,7 @@ internal fun NovaLibraryTools(
     }
 }
 
-private fun sortLabel(
-    option: LibrarySort,
-    ascending: Boolean
-): String = when {
-    !option.isDirectional -> "Sort · ${option.label}"
-    ascending -> "Sort · ${option.label} ↑"
-    else -> "Sort · ${option.label} ↓"
-}
+private fun sortLabel(option: LibrarySort): String = "Sort · ${option.label}"
 
 /** Anime/Manga, as the two-way switch the new look uses instead of an "All" bucket. */
 @Composable
@@ -538,18 +532,16 @@ private fun NovaFilterPill(
     Row(
         modifier = Modifier
             .bouncyPress(pressedScale = 0.96f, interactionSource = interactionSource)
+            .heightIn(min = 48.dp)
             .clip(ExpressiveShapes.pill)
             .background(container)
-            .clickable(
+            .selectable(
+                selected = selected,
                 interactionSource = interactionSource,
                 indication = ripple(),
                 role = Role.RadioButton,
                 onClick = onClick
             )
-            .semantics {
-                this.selected = selected
-                role = Role.RadioButton
-            }
             .padding(start = 14.dp, end = 10.dp, top = 9.dp, bottom = 9.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,

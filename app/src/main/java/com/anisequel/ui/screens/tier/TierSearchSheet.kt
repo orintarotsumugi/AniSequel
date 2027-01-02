@@ -357,7 +357,6 @@ private fun SearchPoster(candidate: TierCandidate, onPick: (TierCandidate) -> Un
             // the thing being chosen, and a row of buttons below the grid would
             // make the reader match a title to a control.
             Surface(
-                onClick = { onPick(candidate) },
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,

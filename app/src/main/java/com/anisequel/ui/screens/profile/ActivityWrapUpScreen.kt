@@ -167,7 +167,7 @@ fun ActivityWrapUpScreen(
         modifier = modifier
             .fillMaxSize()
             .testTag("activity_wrapup_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             WrapUpTopBar(
                 title = title,
@@ -275,7 +275,7 @@ private fun WrapUpTopBar(
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background
+            containerColor = MaterialTheme.colorScheme.surface
         )
     )
 }

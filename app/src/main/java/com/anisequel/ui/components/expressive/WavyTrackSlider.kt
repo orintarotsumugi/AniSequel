@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -236,16 +237,23 @@ private fun rememberStopPulse(state: SliderState, onValueChange: (Float) -> Unit
         if (state.value.roundToInt() != lastStop.roundToInt()) lastStop = state.value
     }
     val pulseScope = rememberCoroutineScope()
-    val handler: (Float) -> Unit = { raw ->
-        if (raw.roundToInt() != lastStop.roundToInt()) {
-            lastStop = raw
-            pulseJob?.cancel()
-            pulseJob = pulseScope.launch {
-                pulse.snapTo(1.35f)
-                pulse.animateTo(1f, ExpressiveMotion.BouncySpatial)
+    // The latest callback is read through a state holder so the handler itself
+    // can be remembered once. Rebuilding it on every recomposition invalidated
+    // the remembered StopPulse and forced the Slider to recompose even when no
+    // slider state had changed.
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val handler: (Float) -> Unit = remember(pulse, pulseScope) {
+        { raw ->
+            if (raw.roundToInt() != lastStop.roundToInt()) {
+                lastStop = raw
+                pulseJob?.cancel()
+                pulseJob = pulseScope.launch {
+                    pulse.snapTo(1.35f)
+                    pulse.animateTo(1f, ExpressiveMotion.BouncySpatial)
+                }
             }
+            latestOnValueChange(raw)
         }
-        onValueChange(raw)
     }
     return remember(pulse, handler) { StopPulse(pulse, handler) }
 }

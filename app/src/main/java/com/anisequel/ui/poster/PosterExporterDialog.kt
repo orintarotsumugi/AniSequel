@@ -618,7 +618,7 @@ private fun PosterTopBar(
                 icon = AppVectorIcons.Export,
                 onClick = onExport,
                 enabled = exportEnabled,
-                modifier = Modifier.height(42.dp),
+                modifier = Modifier.heightIn(min = 48.dp),
                 testTag = "poster_open_export"
             )
         }

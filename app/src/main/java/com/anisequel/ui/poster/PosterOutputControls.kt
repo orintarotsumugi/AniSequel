@@ -86,7 +86,7 @@ internal fun OutputTab(state: PosterExporterUiState, viewModel: PosterExporterVi
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("poster_export_resolution_${resolution.longSide}"),
-                            minTouchTargetHeight = 44.dp,
+                            minTouchTargetHeight = 48.dp,
                             role = Role.RadioButton,
                             onClickLabel = "Export at ${resolution.label}, " +
                                 resolution.detail.lowercase()

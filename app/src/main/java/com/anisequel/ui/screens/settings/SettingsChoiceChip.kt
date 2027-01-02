@@ -143,21 +143,22 @@ internal fun SettingsChoiceChip(
     // layout change, and a row of pills growing by half a dp re-flows under the
     // finger. `borderColor` above carries the selection instead.
     val borderWidth = 1.5.dp
-    // The chosen pill sits a hair larger than its neighbours, on the bouncy token:
-    // a selection that only changes colour is invisible to a reader glancing past
-    // the row, and the overshoot is what makes it read as the page *accepting* the
-    // tap.
+    // The chosen pill rests at full size and its neighbours sit a hair smaller.
+    // The old form grew the selected pill to 1.04, which draws outside the size
+    // the row measured for it: in a FlowRow beside a card edge the scale was cut
+    // by the parent and painted over the next chip (z-fighting). Selection now
+    // shrinks the *unselected* chips instead, and the layer clamps at 1f so a
+    // spring overshoot cannot leave the measured bounds either.
     //
-    // Only the selection gets the overshoot. `SuperBouncy` on the way *down* carries
-    // a 1.04-to-1 spring past its own resting size (to roughly 0.96) before it
-    // settles, so the chip the reader had just cleared drew visibly smaller than
-    // the four beside it and then grew back - a bounce for an answer nobody gave.
-    // The clear is a correction, not an arrival, so it takes the plain spatial
-    // token; the spec is remembered as a *value* by `animateFloatAsState`, so the
-    // change of token is picked up by the next target rather than restarting this
-    // one.
+    // Only the selection gets the bouncy token. `SuperBouncy` on the way down
+    // carries the spring past its resting value, so the chip the reader had just
+    // cleared drew visibly smaller than the four beside it and then grew back - a
+    // bounce for an answer nobody gave. The clear is a correction, not an arrival,
+    // so it takes the plain spatial token; the spec is remembered as a *value* by
+    // `animateFloatAsState`, so the change of token is picked up by the next
+    // target rather than restarting this one.
     val settleScale: State<Float> = animateFloatAsState(
-        targetValue = if (selected) 1.04f else 1f,
+        targetValue = if (selected) 1f else 0.95f,
         animationSpec = if (selected) {
             ExpressiveMotion.SuperBouncy
         } else {
@@ -175,8 +176,11 @@ internal fun SettingsChoiceChip(
     Row(
         modifier = Modifier
             .graphicsLayer {
-                scaleX = settleScale.value
-                scaleY = settleScale.value
+                // Clamp because the spring may overshoot its target; a scale above
+                // the measured bounds is what clipped against neighbouring chrome.
+                val settled = settleScale.value.coerceAtMost(1f)
+                scaleX = settled
+                scaleY = settled
             }
             .bouncyPress(pressedScale = 0.94f, interactionSource = interactionSource)
             .clip(MaterialTheme.shapes.extraLarge)
